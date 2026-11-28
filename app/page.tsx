@@ -1634,7 +1634,7 @@ const [cardContext, setCardContext] = useState<{
           <img
             src="/unnamed.png"
             alt="FALK – Startsida"
-            className="h-7 sm:h-8 w-auto object-contain"
+            className="h-14 sm:h-16 w-auto object-contain"
           />
         </button>
 
