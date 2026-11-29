@@ -262,11 +262,11 @@ export default function ActionModals({
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [dailyMoodPopupEnabled, setDailyMoodPopupEnabled] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
+    if (typeof window === 'undefined') return true;
     try {
-      return window.localStorage.getItem('falk_daily_mood_popup_enabled') === 'true';
+      return window.localStorage.getItem('falk_daily_mood_popup_enabled') !== 'false';
     } catch {
-      return false;
+      return true;
     }
   });
 

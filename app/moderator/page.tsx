@@ -2382,10 +2382,12 @@ export default function ModeratorPage() {
             <button
               type="submit"
               disabled={!input.trim() || isSending || isGeneratingCompass}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#4E5C4B] text-white text-xs font-medium disabled:opacity-40 hover:bg-[#3f4b3c] transition shrink-0"
+              aria-label="Skicka"
+              title="Skicka"
+              className="shrink-0 whitespace-nowrap flex items-center justify-center gap-1.5 p-2 sm:px-4 sm:py-2 rounded-xl bg-[#C57B57] hover:bg-[#B46B48] disabled:opacity-45 text-white text-sm font-medium transition"
             >
-              <Send className="w-3.5 h-3.5" />
-              <span>Skicka</span>
+              <Send className="w-4 h-4" />
+              <span className="hidden sm:inline">Skicka</span>
             </button>
           </form>
 

@@ -231,7 +231,7 @@ export default function SideDrawers({
             {/* Topp */}
             <div className="flex items-start justify-between border-b border-black/10 px-5 py-4">
               <div>
-                <span className="block text-xl font-bold tracking-[0.18em]">FALK</span>
+                <img src="/unnamed.png" alt="FALK" className="h-11 w-auto object-contain" />
                 <span className={`mt-0.5 block text-xs italic ${mutedText}`}>
                   En kompass med perspektiv
                 </span>

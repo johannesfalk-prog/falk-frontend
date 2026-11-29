@@ -245,6 +245,15 @@ const [cardContext, setCardContext] = useState<{
     isPremium &&
     getRightDrawerItemKeys().some((key) => !seenRightDrawerKeys.includes(key));
 
+  const [isInstalledApp, setIsInstalledApp] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mqStandalone = window.matchMedia?.('(display-mode: standalone)')?.matches;
+    const iosStandalone = Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone);
+    setIsInstalledApp(Boolean(mqStandalone || iosStandalone));
+  }, []);
+
   // Fokusreglage (0-100%, default 0% = Standard FALK)
   const [focusSliders, setFocusSliders] = useState<FocusSliders>(DEFAULT_FOCUS);
   const [isFocusOpen, setIsFocusOpen] = useState(false);
@@ -1481,7 +1490,7 @@ const [cardContext, setCardContext] = useState<{
     (k) => focusSliders[k] > 0
   ).length;
 
-  const [dailyMoodEnabled, setDailyMoodEnabled] = useState<boolean>(false);
+  const [dailyMoodEnabled, setDailyMoodEnabled] = useState<boolean>(true);
   const [showDailyMoodPopup, setShowDailyMoodPopup] = useState<boolean>(false);
 
   useEffect(() => {
@@ -1489,7 +1498,8 @@ const [cardContext, setCardContext] = useState<{
     const todayKey = new Date().toISOString().slice(0, 10);
     const syncAndCheck = () => {
       try {
-        const enabled = window.localStorage.getItem('falk_daily_mood_popup_enabled') === 'true';
+        const rawFlag = window.localStorage.getItem('falk_daily_mood_popup_enabled');
+        const enabled = rawFlag !== 'false';
         setDailyMoodEnabled(enabled);
         const lastShown = window.localStorage.getItem('falk_daily_mood_last_shown_date') || '';
         if (enabled && lastShown !== todayKey) {
@@ -1498,7 +1508,7 @@ const [cardContext, setCardContext] = useState<{
           setShowDailyMoodPopup(false);
         }
       } catch {
-        // ignore storage errors
+        setDailyMoodEnabled(true);
       }
     };
     syncAndCheck();
@@ -1508,79 +1518,104 @@ const [cardContext, setCardContext] = useState<{
   }, []);
 
   const DAILY_MOOD_OPTIONS: Array<{
-    id: string;
+    id: 'bad' | 'less_good' | 'good' | 'very_good' | 'excellent';
     label: string;
-    hint: string;
+    emoji: string;
     focusPatch: Record<string, number>;
-    promptNote: string;
+    compassDelta: Record<'Personlig' | 'Relation' | 'Arbete' | 'Liv', number>;
   }> = [
     {
-      id: 'grounded_clear',
-      label: '1. Stadig & klar',
-      hint: 'God riktning och lugn bas — kalibrerar mot inre riktning & mod.',
-      focusPatch: { motivation: 70, handlingskraft: 60, stresshantering: 20 },
-      promptNote: 'Min dagsform idag är stadig och klar. Hjälp mig kalibrera kompassen mot min riktning och nästa kloka steg.',
+      id: 'bad',
+      label: 'Dåligt',
+      emoji: '🌧️',
+      focusPatch: { stresshantering: 85, granssattning: 65, motivation: 25, handlingskraft: 20 },
+      compassDelta: { Personlig: -8, Relation: -4, Arbete: -6, Liv: -6 },
     },
     {
-      id: 'flowing_motivated',
-      label: '2. Framåtriktad & engagerad',
-      hint: 'Hög energi och vilja — kalibrerar mot handlingskraft & Mikromod.',
-      focusPatch: { handlingskraft: 80, motivation: 75, stresshantering: 25 },
-      promptNote: 'Min dagsform idag är framåtriktad och engagerad. Hjälp mig omsätta energi till ett tydligt litet steg.',
+      id: 'less_good',
+      label: 'Mindre bra',
+      emoji: '🌥️',
+      focusPatch: { stresshantering: 65, granssattning: 50, sjalvfortroende: 45, handlingskraft: 35 },
+      compassDelta: { Personlig: -4, Relation: -2, Arbete: -3, Liv: -3 },
     },
     {
-      id: 'mixed_shifting',
-      label: '3. Skiftande / mitt emellan',
-      hint: 'Blandade signaler — kalibrerar kompassen för att sortera läget.',
-      focusPatch: { sjalvfortroende: 55, motivation: 50, stresshantering: 45 },
-      promptNote: 'Min dagsform idag är lite skiftande. Hjälp mig stanna upp och sortera vad som är viktigast i min kompass just nu.',
+      id: 'good',
+      label: 'Bra',
+      emoji: '🌤️',
+      focusPatch: { motivation: 60, handlingskraft: 55, stresshantering: 30 },
+      compassDelta: { Personlig: 2, Relation: 2, Arbete: 2, Liv: 2 },
     },
     {
-      id: 'stretched_boundaries',
-      label: '4. Pressad / behov av gränser',
-      hint: 'Ytterkrav eller högt tempo — kalibrerar mot gränssättning & återhämtning.',
-      focusPatch: { granssattning: 75, stresshantering: 70 },
-      promptNote: 'Min dagsform idag känns pressad med behov av tydligare gränser. Hjälp mig kalibrera kompassen runt vad jag behöver säga ja eller nej till.',
+      id: 'very_good',
+      label: 'Väldigt bra',
+      emoji: '☀️',
+      focusPatch: { motivation: 75, handlingskraft: 75, sjalvfortroende: 70, stresshantering: 20 },
+      compassDelta: { Personlig: 5, Relation: 4, Arbete: 5, Liv: 5 },
     },
     {
-      id: 'heavy_drained',
-      label: '5. Tung & trött (behöver lugn)',
-      hint: 'Låg energi / belastning — sänker tempot och kalibrerar mot stresshantering.',
-      focusPatch: { stresshantering: 85, granssattning: 60 },
-      promptNote: 'Min dagsform idag är tung och trött. Möts mig lugnt och hjälp mig kalibrera kompassen för återhämtning.',
+      id: 'excellent',
+      label: 'Utmärkt',
+      emoji: '✨',
+      focusPatch: { motivation: 85, handlingskraft: 85, sjalvfortroende: 80, stresshantering: 15 },
+      compassDelta: { Personlig: 8, Relation: 6, Arbete: 7, Liv: 7 },
     },
   ];
 
-  const handleSelectDailyMood = (
-    opt: {
-      id: string;
-      label: string;
-      hint: string;
-      focusPatch: Record<string, number>;
-      promptNote: string;
-    },
-    options?: { openCalibration?: boolean; startChat?: boolean }
-  ) => {
+  const handleSelectDailyMood = (opt: {
+    id: 'bad' | 'less_good' | 'good' | 'very_good' | 'excellent';
+    label: string;
+    emoji: string;
+    focusPatch: Record<string, number>;
+    compassDelta: Record<'Personlig' | 'Relation' | 'Arbete' | 'Liv', number>;
+  }) => {
     const todayKey = new Date().toISOString().slice(0, 10);
-    try {
-      if (typeof window !== 'undefined') {
-        window.localStorage.setItem('falk_daily_mood_last_shown_date', todayKey);
-        window.localStorage.setItem('falk_daily_mood_today', opt.id);
-      }
-    } catch {
-      // ignore storage errors
-    }
+    const clampScore = (val: number) => Math.max(0, Math.min(100, Math.round(val)));
+
     setFocusSliders((prev: any) => ({
       ...(prev && typeof prev === 'object' ? prev : {}),
       ...opt.focusPatch,
     }));
-    setShowDailyMoodPopup(false);
-    if (options?.openCalibration) {
-      setIsCalibrationOpen(true);
-    } else if (options?.startChat) {
-      setActiveView('chat');
-      handleSendMessage(opt.promptNote);
+
+    let nextCompassScores: Record<string, number> | null = null;
+    setSavedCompassScores((prev) => {
+      const base =
+        prev && typeof prev === 'object'
+          ? prev
+          : { Personlig: 50, Relation: 50, Arbete: 50, Liv: 50 };
+      const updated: Record<string, number> = {
+        ...base,
+        Personlig: clampScore((typeof base.Personlig === 'number' ? base.Personlig : 50) + opt.compassDelta.Personlig),
+        Relation: clampScore((typeof base.Relation === 'number' ? base.Relation : 50) + opt.compassDelta.Relation),
+        Arbete: clampScore((typeof base.Arbete === 'number' ? base.Arbete : 50) + opt.compassDelta.Arbete),
+        Liv: clampScore((typeof base.Liv === 'number' ? base.Liv : 50) + opt.compassDelta.Liv),
+      };
+      nextCompassScores = updated;
+      return updated;
+    });
+
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('falk_daily_mood_last_shown_date', todayKey);
+        window.localStorage.setItem('falk_daily_mood_today', opt.id);
+        window.localStorage.setItem(
+          'falk_daily_mood_auto_calibration',
+          JSON.stringify({
+            date: todayKey,
+            moodId: opt.id,
+            moodLabel: opt.label,
+            focusPatch: opt.focusPatch,
+            compassDelta: opt.compassDelta,
+          })
+        );
+        if (nextCompassScores) {
+          window.localStorage.setItem('falk_latest_calibration', JSON.stringify(nextCompassScores));
+        }
+      }
+    } catch {
+      // ignore storage errors
     }
+
+    setShowDailyMoodPopup(false);
   };
 
   const handleDismissDailyMoodPopup = () => {
@@ -1612,17 +1647,52 @@ const [cardContext, setCardContext] = useState<{
             : 'bg-[#E8DCC4]/95 border-[#D5C7AC] text-[#111111]'
         } backdrop-blur-sm`}
       >
-        {/* Vänster: Hamburgermeny */}
-        <button
-          type="button"
-          onClick={() => setIsLeftOpen(true)}
-          aria-label="Öppna meny"
-          className={`p-2 rounded-xl transition ${
-            darkMode ? 'hover:bg-[#2A2824]' : 'hover:bg-[#DCD0B6]'
-          }`}
-        >
-          <Menu className="w-6 h-6" strokeWidth={2.2} />
-        </button>
+        {/* Vänster: Hamburgermeny + FALK/WAYJS-toggle (dold i installerad app) */}
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => setIsLeftOpen(true)}
+            aria-label="Öppna meny"
+            className={`p-2 rounded-xl transition ${
+              darkMode ? 'hover:bg-[#2A2824]' : 'hover:bg-[#DCD0B6]'
+            }`}
+          >
+            <Menu className="w-6 h-6" strokeWidth={2.2} />
+          </button>
+          {!isInstalledApp && (
+            <div
+              role="group"
+              aria-label="Växla mellan FALK och WAYJS"
+              className={`inline-flex items-center rounded-full border p-0.5 text-[10px] sm:text-[11px] font-semibold tracking-wide ${
+                darkMode
+                  ? 'bg-[#252320] border-[#3A3732] text-[#E6DEC8]'
+                  : 'bg-[#DFD2B8] border-[#C7B697] text-[#1E241D]'
+              }`}
+            >
+              <button
+                type="button"
+                aria-pressed="true"
+                className="rounded-full px-2 py-0.5 transition bg-[#4E5C4B] text-white"
+              >
+                FALK
+              </button>
+              <button
+                type="button"
+                aria-pressed="false"
+                onClick={() => {
+                  window.location.href = 'https://www.wayjs.com';
+                }}
+                className={`rounded-full px-2 py-0.5 transition ${
+                  darkMode
+                    ? 'text-[#C9C0AE] hover:text-white'
+                    : 'text-[#3D463B] hover:text-[#111111]'
+                }`}
+              >
+                WAYJS
+              </button>
+            </div>
+          )}
+        </div>
 
         {/* Mitten: FALK-logga */}
         <button
@@ -2797,19 +2867,16 @@ const [cardContext, setCardContext] = useState<{
         }}
         onExploreWithFalk={handleExploreCalibration}
       />
-          {/* Valbar daglig dagsformspopup (5 alternativ kopplade till kompasskalibrering) */}
+          {/* Daglig dagsformspoppup (5 snabbval kopplade till automatisk kalibrering) */}
       {dailyMoodEnabled && showDailyMoodPopup && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]">
-          <div className="w-full max-w-md rounded-2xl border border-[#4E5C4B]/25 bg-[#F7F2E8] p-6 text-[#1C211B] shadow-2xl space-y-4">
+          <div className="w-full max-w-sm rounded-2xl border border-[#4E5C4B]/25 bg-[#F7F2E8] p-5 text-[#1C211B] shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#4E5C4B]">
-                  DAGLIG DAGSFORM &middot; KOMPASSKALIBRERING
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#4E5C4B]">
+                  DAGLIG DAGSFORM
                 </p>
-                <h2 className="text-lg font-semibold mt-0.5">Hur känns din dagsform idag?</h2>
-                <p className="text-xs text-[#4E5C4B] mt-1">
-                  Välj ett av fem lägen för att kalibrera FALK:s fokusläge inför dagen.
-                </p>
+                <h2 className="text-base font-semibold mt-0.5">Hur mår du idag?</h2>
               </div>
               <button
                 type="button"
@@ -2821,33 +2888,20 @@ const [cardContext, setCardContext] = useState<{
               </button>
             </div>
 
-            <div className="space-y-2">
+            <div className="grid grid-cols-1 gap-2">
               {DAILY_MOOD_OPTIONS.map((opt) => (
-                <div
+                <button
                   key={opt.id}
-                  className="rounded-xl border border-[#4E5C4B]/15 bg-white/85 p-3 flex flex-col gap-2"
+                  type="button"
+                  onClick={() => handleSelectDailyMood(opt)}
+                  className="w-full rounded-xl border border-[#4E5C4B]/20 bg-white/90 px-3.5 py-2.5 text-left text-sm font-medium text-[#1C211B] hover:bg-[#E8DCC4]/70 transition flex items-center justify-between"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#1C211B]">{opt.label}</span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleSelectDailyMood(opt, { openCalibration: true })}
-                        className="rounded-lg border border-[#4E5C4B]/30 px-2.5 py-1 text-[11px] font-medium text-[#1C211B] hover:bg-[#E8DCC4]/70"
-                      >
-                        Kalibrera kompass
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSelectDailyMood(opt, { startChat: true })}
-                        className="rounded-lg bg-[#4E5C4B] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#3F4B3C]"
-                      >
-                        Kalibrera &amp; samtala
-                      </button>
-                    </div>
-                  </div>
-                  <p className="text-[11px] text-[#4E5C4B] leading-snug">{opt.hint}</p>
-                </div>
+                  <span className="flex items-center gap-2.5">
+                    <span aria-hidden="true" className="text-base leading-none">{opt.emoji}</span>
+                    <span>{opt.label}</span>
+                  </span>
+                  <span className="text-[11px] text-[#4E5C4B]">Kalibrera</span>
+                </button>
               ))}
             </div>
           </div>
