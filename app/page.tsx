@@ -470,18 +470,37 @@ const [cardContext, setCardContext] = useState<{
 
     let isOrgAdmin = false;
     try {
+      const adminRoles = new Set(['hr_admin', 'insurer_admin', 'org_admin', 'admin']);
       const { data: orgMembers, error: orgError } = await supabase
-        .from('org_members')
-        .select('role, status')
+        .from('organization_members')
+        .select('org_id, role, status')
         .eq('user_id', user.id)
+        .eq('status', 'active')
         .limit(10);
-      if (!orgError && Array.isArray(orgMembers)) {
-        isOrgAdmin = orgMembers.some((row) => {
-          const rec = row as Record<string, unknown>;
-          const st = String(rec?.status || 'active').toLowerCase();
-          const role = String(rec?.role || '').toLowerCase();
-          return st !== 'revoked' && st !== 'inactive' && role.includes('admin');
-        });
+      if (!orgError && Array.isArray(orgMembers) && orgMembers.length > 0) {
+        const candidateOrgIds = Array.from(
+          new Set(
+            orgMembers
+              .map((row) => {
+                const rec = row as Record<string, unknown>;
+                const role = String(rec?.role || '').toLowerCase();
+                const orgId = String(rec?.org_id || '').trim();
+                return adminRoles.has(role) && orgId ? orgId : '';
+              })
+              .filter(Boolean)
+          )
+        );
+        if (candidateOrgIds.length > 0) {
+          const { data: activeOrgs, error: activeOrgsError } = await supabase
+            .from('organizations')
+            .select('id, status')
+            .in('id', candidateOrgIds)
+            .eq('status', 'active')
+            .limit(10);
+          if (!activeOrgsError && Array.isArray(activeOrgs) && activeOrgs.length > 0) {
+            isOrgAdmin = true;
+          }
+        }
       }
     } catch {
       isOrgAdmin = false;
