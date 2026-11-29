@@ -2392,7 +2392,7 @@ export default function ModeratorPage() {
           </form>
 
           <p className="text-center text-[10px] tracking-[0.2em] text-[#1F241D]/45">
-            POWERED BY WAYJS
+            Powered with ❤️ by WAYJS
           </p>
         </div>
       </footer>

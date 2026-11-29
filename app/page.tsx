@@ -2823,7 +2823,7 @@ const [cardContext, setCardContext] = useState<{
           </form>
 
           <div className="text-center mt-1.5 text-[10px] tracking-[0.2em] uppercase opacity-55">
-            POWERED BY WAYJS
+            Powered with ❤️ by WAYJS
           </div>
         </div>
       </footer>
