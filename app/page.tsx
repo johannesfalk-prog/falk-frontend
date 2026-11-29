@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import Link from 'next/link';
 import {
   Menu,
   Plus,
@@ -180,6 +181,7 @@ const [cardContext, setCardContext] = useState<{
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const [hasOrgAdmin, setHasOrgAdmin] = useState<boolean>(false);
   const [variationLoadingId, setVariationLoadingId] = useState<string | null>(
     null
   );
@@ -449,6 +451,7 @@ const [cardContext, setCardContext] = useState<{
       setUserEmail('');
       setDisplayName('');
       setIsPremium(false);
+      setHasOrgAdmin(false);
       setConversations([]);
       setInsights([]);
       setReminders([]);
@@ -464,6 +467,26 @@ const [cardContext, setCardContext] = useState<{
       .select('display_name, email, is_premium')
       .eq('user_id', user.id)
       .maybeSingle();
+
+    let isOrgAdmin = false;
+    try {
+      const { data: orgMembers, error: orgError } = await supabase
+        .from('org_members')
+        .select('role, status')
+        .eq('user_id', user.id)
+        .limit(10);
+      if (!orgError && Array.isArray(orgMembers)) {
+        isOrgAdmin = orgMembers.some((row) => {
+          const rec = row as Record<string, unknown>;
+          const st = String(rec?.status || 'active').toLowerCase();
+          const role = String(rec?.role || '').toLowerCase();
+          return st !== 'revoked' && st !== 'inactive' && role.includes('admin');
+        });
+      }
+    } catch {
+      isOrgAdmin = false;
+    }
+    setHasOrgAdmin(isOrgAdmin);
 
     let effectiveIsPremium = false;
 
@@ -1691,6 +1714,20 @@ const [cardContext, setCardContext] = useState<{
                 WAYJS
               </button>
             </div>
+          )}
+          {hasOrgAdmin && (
+            <Link
+              href="/b2b"
+              aria-label="Organisation"
+              title="Gå till Organisation (B2B)"
+              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] sm:text-[11px] font-semibold tracking-wide transition ${
+                darkMode
+                  ? 'bg-[#252320] border-[#3A3732] text-[#E6DEC8] hover:bg-[#322F2B]'
+                  : 'bg-[#DFD2B8] border-[#C7B697] text-[#1E241D] hover:bg-[#D4C4A5]'
+              }`}
+            >
+              Organisation
+            </Link>
           )}
         </div>
 
