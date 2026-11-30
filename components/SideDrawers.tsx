@@ -82,7 +82,52 @@ interface SideDrawersProps {
   onDeleteReminder: (id: string) => void;
   onOpenCreateReminder: (initialContent?: string) => void;
   onJumpToSession?: (sessionId: string) => void;
+  onSubmitSurveyResponse?: (payload: {
+    reminderId: string;
+    surveyTitle: string;
+    surveyType: string;
+    questions: string[];
+    answers: string[];
+  }) => Promise<void> | void;
 }
+interface ParsedSurveyReminder {
+  isSurvey: boolean;
+  surveyType: string;
+  surveyTitle: string;
+  questions: string[];
+  rawBody: string;
+}
+
+function parseSurveyReminderContent(content?: string | null): ParsedSurveyReminder {
+  const raw = String(content || '').trim();
+  const match = raw.match(/^\[([^:\]]+):\s*([^\]]+)\]\s*(.*)$/);
+  if (!match) {
+    return {
+      isSurvey: false,
+      surveyType: '',
+      surveyTitle: '',
+      questions: [],
+      rawBody: raw,
+    };
+  }
+  const surveyType = match[1].trim();
+  const surveyTitle = match[2].trim();
+  const body = (match[3] || '').trim();
+  const questions = body
+    ? body
+        .split('|')
+        .map((q) => q.trim())
+        .filter(Boolean)
+    : [];
+  return {
+    isSurvey: true,
+    surveyType,
+    surveyTitle,
+    questions: questions.length > 0 ? questions : ['Dela dina tankar och svar på enkäten:'],
+    rawBody: body,
+  };
+}
+
 
 function formatSvDate(dateStr?: string | null): string {
   if (!dateStr) return '';
@@ -152,6 +197,7 @@ export default function SideDrawers({
   onDeleteReminder,
   onOpenCreateReminder,
   onJumpToSession,
+  onSubmitSurveyResponse,
 }: SideDrawersProps) {
   const [sortNewestFirst, setSortNewestFirst] = useState(true);
   const [openMenuConvId, setOpenMenuConvId] = useState<string | null>(null);
@@ -170,6 +216,11 @@ export default function SideDrawers({
   const [isSelectingSessions, setIsSelectingSessions] = useState(false);
   const [selectedConvIds, setSelectedConvIds] = useState<string[]>([]);
   const [rightFilter, setRightFilter] = useState<'all' | 'insights' | 'reminders'>('all');
+  const [activeSurveyReminder, setActiveSurveyReminder] = useState<DrawerReminder | null>(null);
+  const [surveyAnswers, setSurveyAnswers] = useState<string[]>([]);
+  const [surveySubmitting, setSurveySubmitting] = useState(false);
+  const [surveySubmitStatus, setSurveySubmitStatus] = useState<string | null>(null);
+  const [completedSurveyIds, setCompletedSurveyIds] = useState<string[]>([]);
 
   const sortedConversations = useMemo(() => {
     const copy = [...conversations];
@@ -759,34 +810,90 @@ export default function SideDrawers({
                 ))}
 
               {(rightFilter === 'all' || rightFilter === 'reminders') &&
-                reminders.map((rem) => (
-                  <div
-                    key={`reminder-${rem.id}`}
-                    className={`rounded-2xl border p-3.5 shadow-sm ${cardSurface}`}
-                  >
-                    <div className="mb-1.5 flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#C57B57]/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#9A5332]">
-                        <Clock className="h-3 w-3" />
-                        {formatFrequency(rem.frequency)}
+                reminders.map((rem) => {
+                  const parsed = parseSurveyReminderContent(rem.content);
+                  const isSubmitted = completedSurveyIds.includes(rem.id);
+                  const openSurveyModal = () => {
+                    if (!parsed.isSurvey) return;
+                    setActiveSurveyReminder(rem);
+                    setSurveyAnswers(parsed.questions.map(() => ''));
+                    setSurveySubmitStatus(null);
+                  };
+                  return (
+                    <div
+                      key={`reminder-${rem.id}`}
+                      onClick={parsed.isSurvey ? openSurveyModal : undefined}
+                      role={parsed.isSurvey ? 'button' : undefined}
+                      tabIndex={parsed.isSurvey ? 0 : undefined}
+                      onKeyDown={
+                        parsed.isSurvey
+                          ? (e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                openSurveyModal();
+                              }
+                            }
+                          : undefined
+                      }
+                      className={`rounded-2xl border p-3.5 shadow-sm transition ${cardSurface} ${
+                        parsed.isSurvey
+                          ? 'cursor-pointer hover:border-[#3E5C3A]/50 hover:ring-1 hover:ring-[#3E5C3A]/20'
+                          : ''
+                      }`}
+                    >
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#C57B57]/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#9A5332]">
+                            <Clock className="h-3 w-3" />
+                            {formatFrequency(rem.frequency)}
+                          </span>
+                          {parsed.isSurvey && (
+                            <span className="inline-flex items-center rounded-full bg-[#3E5C3A]/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#2F3B2D]">
+                              {parsed.surveyType}
+                            </span>
+                          )}
+                          {isSubmitted && (
+                            <span className="inline-flex items-center rounded-full bg-emerald-700/15 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                              Besvarad
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDeleteReminder(rem.id);
+                          }}
+                          title="Radera påminnelse"
+                          aria-label="Radera påminnelse"
+                          className="rounded-lg p-1 text-red-600 transition hover:bg-red-500/10"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      {parsed.isSurvey ? (
+                        <div>
+                          <p className="text-sm font-bold leading-snug">
+                            {parsed.surveyTitle}
+                          </p>
+                          <p className={`mt-1 line-clamp-2 text-xs leading-relaxed ${mutedText}`}>
+                            {parsed.questions.join(' • ')}
+                          </p>
+                          <span className="mt-2 inline-block text-[11px] font-semibold text-[#3E5C3A] underline">
+                            {isSubmitted ? 'Öppna eller skicka svar igen' : 'Tryck för att öppna och besvara enkäten'}
+                          </span>
+                        </div>
+                      ) : (
+                        <p className="text-sm leading-relaxed">{rem.content}</p>
+                      )}
+
+                      <span className={`mt-2 block text-[11px] font-medium ${mutedText}`}>
+                        Tidpunkt: {formatSvDateTime(rem.reminder_at || rem.remind_at)}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteReminder(rem.id)}
-                        title="Radera påminnelse"
-                        aria-label="Radera påminnelse"
-                        className="rounded-lg p-1 text-red-600 transition hover:bg-red-500/10"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
                     </div>
-
-                    <p className="text-sm leading-relaxed">{rem.content}</p>
-
-                    <span className={`mt-2 block text-[11px] font-medium ${mutedText}`}>
-                      Tidpunkt: {formatSvDateTime(rem.reminder_at || rem.remind_at)}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
 
               {((rightFilter === 'all' && insights.length === 0 && reminders.length === 0) ||
                 (rightFilter === 'insights' && insights.length === 0) ||
@@ -799,6 +906,118 @@ export default function SideDrawers({
           </aside>
         </div>
       )}
+
+      {activeSurveyReminder && (() => {
+        const parsedModal = parseSurveyReminderContent(activeSurveyReminder.content);
+        const handleSurveySubmit = async (e: React.FormEvent) => {
+          e.preventDefault();
+          const trimmedAnswers = surveyAnswers.map((a) => a.trim());
+          if (!trimmedAnswers.some(Boolean)) {
+            setSurveySubmitStatus('Fyll i minst ett svar innan du skickar in enkäten.');
+            return;
+          }
+          setSurveySubmitting(true);
+          setSurveySubmitStatus(null);
+          try {
+            if (onSubmitSurveyResponse) {
+              await onSubmitSurveyResponse({
+                reminderId: activeSurveyReminder.id,
+                surveyTitle: parsedModal.surveyTitle || 'Enkät',
+                surveyType: parsedModal.surveyType || 'Enkät',
+                questions: parsedModal.questions,
+                answers: trimmedAnswers,
+              });
+            }
+            setCompletedSurveyIds((prev) =>
+              prev.includes(activeSurveyReminder.id) ? prev : [...prev, activeSurveyReminder.id]
+            );
+            setSurveySubmitStatus('Dina enkätsvar är inskickade.');
+          } catch (err: any) {
+            setSurveySubmitStatus(err?.message || 'Kunde inte skicka in enkäten.');
+          } finally {
+            setSurveySubmitting(false);
+          }
+        };
+
+        return (
+          <div
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+            onClick={() => setActiveSurveyReminder(null)}
+          >
+            <div
+              className={`max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-2xl border p-5 shadow-2xl ${cardSurface}`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mb-3 flex items-start justify-between gap-3 border-b border-black/10 pb-3">
+                <div>
+                  <span className="inline-block rounded-full bg-[#3E5C3A]/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#2F3B2D]">
+                    {parsedModal.surveyType || 'Enkät'}
+                  </span>
+                  <h3 className="mt-1.5 text-base font-bold leading-snug">
+                    {parsedModal.surveyTitle || 'Enkät'}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveSurveyReminder(null)}
+                  aria-label="Stäng enkät"
+                  className="rounded-lg p-1.5 transition hover:bg-black/10"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSurveySubmit} className="space-y-3.5">
+                {parsedModal.questions.map((questionText, idx) => (
+                  <div key={`survey-q-${idx}`} className="space-y-1">
+                    <label
+                      htmlFor={`survey-answer-${idx}`}
+                      className="block text-xs font-bold leading-relaxed"
+                    >
+                      {idx + 1}. {questionText}
+                    </label>
+                    <textarea
+                      id={`survey-answer-${idx}`}
+                      rows={2}
+                      value={surveyAnswers[idx] ?? ''}
+                      onChange={(e) => {
+                        const next = [...surveyAnswers];
+                        next[idx] = e.target.value;
+                        setSurveyAnswers(next);
+                      }}
+                      placeholder="Skriv ditt svar här..."
+                      className={`w-full rounded-xl border px-3 py-2 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#3E5C3A]/40 ${cardSurface}`}
+                    />
+                  </div>
+                ))}
+
+                {surveySubmitStatus && (
+                  <p className="rounded-xl bg-[#3E5C3A]/10 px-3 py-2 text-xs font-semibold text-[#2F3B2D]">
+                    {surveySubmitStatus}
+                  </p>
+                )}
+
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSurveyReminder(null)}
+                    className="rounded-xl border border-black/15 px-3.5 py-2 text-xs font-semibold transition hover:bg-black/5"
+                  >
+                    Stäng
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={surveySubmitting}
+                    className="rounded-xl bg-[#3E5C3A] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#334d30] disabled:opacity-60"
+                  >
+                    {surveySubmitting ? 'Skickar in...' : 'Skicka in enkät'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
     </>
   );
 }
