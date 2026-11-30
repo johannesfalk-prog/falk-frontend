@@ -258,7 +258,7 @@ export default function B2BPortalPage() {
   const [b2bNavTab, setB2bNavTab] = useState<
     "oversikt" | "matningar" | "samtal" | "organisation" | "alla"
   >("oversikt");
-  const [b2bHelpOpen, setB2bHelpOpen] = useState(true);
+  const [b2bHelpOpen, setB2bHelpOpen] = useState(false);
   const [b2bHelpInput, setB2bHelpInput] = useState("");
   const [b2bHelpMessages, setB2bHelpMessages] = useState<
     Array<{ role: "falk" | "user"; text: string; suggestPersonalSession?: boolean }>
@@ -1207,12 +1207,12 @@ export default function B2BPortalPage() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-6 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)_300px] gap-6 items-start">
-          {/* Fast vänstermeny med filterlänkar & snabblänkar */}
+      <main className="min-h-[calc(100vh-4rem)] lg:pl-56">
+        <div className="max-w-5xl mx-auto px-4 sm:px-8 py-8">
+          {/* Fast vänstermeny längst ut i kanten */}
           <aside
             aria-label="B2B-filtermeny"
-            className="lg:sticky lg:top-24 bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-4 space-y-3"
+            className="mb-6 lg:mb-0 lg:fixed lg:left-0 lg:top-16 lg:bottom-0 lg:w-56 lg:overflow-y-auto bg-[#F7F2E8] border-b lg:border-b-0 lg:border-r border-[#4E5C4B]/20 p-4 space-y-3 z-20"
           >
             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#4E5C4B]">
               Filtermeny
@@ -3241,36 +3241,36 @@ export default function B2BPortalPage() {
           />
           </div>
 
-          {/* Höger chattruta med FALK för B2B-hjälp & länk till personlig session */}
-          <aside
-            aria-label="FALK B2B-chatt"
-            className="lg:sticky lg:top-24 bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-4 space-y-3"
-          >
-            <div className="flex items-center justify-between gap-2 border-b border-[#4E5C4B]/15 pb-2">
-              <div>
-                <div className="text-xs font-bold text-[#1C211B]">FALK · B2B-hjälp</div>
-                <div className="text-[11px] text-[#4E5C4B]">
-                  Stöd för B2B-portalen (alla roller)
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setB2bHelpOpen((v) => !v)}
-                className="px-2.5 py-1 rounded-lg border border-[#4E5C4B]/25 bg-white/80 text-[11px] font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
-              >
-                {b2bHelpOpen ? "Minimera" : "Öppna"}
-              </button>
-            </div>
-
+          {/* Liten chattbubbla i nedre högra hörnet för FALK B2B-hjälp */}
+          <div className="fixed bottom-5 right-5 z-30 flex flex-col items-end gap-2.5">
             {b2bHelpOpen && (
-              <>
-                <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
+              <aside
+                aria-label="FALK B2B-chatt"
+                className="w-80 sm:w-96 bg-[#F7F2E8] border border-[#4E5C4B]/25 rounded-2xl p-4 shadow-xl space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-[#4E5C4B]/15 pb-2">
+                  <div>
+                    <div className="text-xs font-bold text-[#1C211B]">FALK · B2B-hjälp</div>
+                    <div className="text-[11px] text-[#4E5C4B]">
+                      Hjälp med B2B-portalen · hänvisar till egen session vid privata teman
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setB2bHelpOpen(false)}
+                    className="px-2 py-1 rounded-lg border border-[#4E5C4B]/25 bg-white/80 text-[11px] font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+                  >
+                    Stäng
+                  </button>
+                </div>
+
+                <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
                   {b2bHelpMessages.map((msg, idx) => (
                     <div
                       key={idx}
                       className={`rounded-xl p-2.5 text-xs leading-relaxed ${
                         msg.role === "falk"
-                          ? "bg-white/90 border border-[#4E5C4B]/15 text-[#1C211B]"
+                          ? "bg-white/95 border border-[#4E5C4B]/15 text-[#1C211B]"
                           : "bg-[#4E5C4B] text-white ml-4"
                       }`}
                     >
@@ -3327,25 +3327,37 @@ export default function B2BPortalPage() {
                     ]);
                     setB2bHelpInput("");
                   }}
-                  className="space-y-2 pt-1"
+                  className="flex items-center gap-2 pt-1"
                 >
                   <input
                     type="text"
                     value={b2bHelpInput}
                     onChange={(e) => setB2bHelpInput(e.target.value)}
                     placeholder="Fråga om B2B-portalen..."
-                    className="w-full rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
+                    className="flex-1 rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
                   />
                   <button
                     type="submit"
-                    className="w-full rounded-xl bg-[#4E5C4B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#3F4B3C] transition"
+                    className="rounded-xl bg-[#4E5C4B] px-3 py-2 text-xs font-semibold text-white hover:bg-[#3F4B3C] transition shrink-0"
                   >
-                    Fråga FALK
+                    Skicka
                   </button>
                 </form>
-              </>
+              </aside>
             )}
-          </aside>
+
+            <button
+              type="button"
+              onClick={() => setB2bHelpOpen((v) => !v)}
+              aria-label="Öppna eller stäng FALK B2B-chattbubbla"
+              className="flex items-center gap-2 rounded-full bg-[#4E5C4B] px-4 py-2.5 text-xs font-semibold text-white shadow-lg hover:bg-[#3F4B3C] transition"
+            >
+              <span>FALK</span>
+              <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px]">
+                {b2bHelpOpen ? "Stäng" : "B2B-hjälp"}
+              </span>
+            </button>
+          </div>
         </div>
       </main>
     </div>
