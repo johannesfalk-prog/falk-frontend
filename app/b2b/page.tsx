@@ -256,7 +256,7 @@ export default function B2BPortalPage() {
   // 4. Integritet, Förtroende & Rapportering (minst 5 personer + export)
   const [reportFormatMsg, setReportFormatMsg] = useState<string | null>(null);
   const [b2bNavTab, setB2bNavTab] = useState<
-    "oversikt" | "matningar" | "samtal" | "organisation" | "alla"
+    "alla" | "oversikt" | "matningar" | "samtal" | "organisation" | "arkiv"
   >("oversikt");
   const [b2bHelpOpen, setB2bHelpOpen] = useState(false);
   const [archiveTab, setArchiveTab] = useState<"templates" | "surveys" | "sessions">("templates");
@@ -310,6 +310,7 @@ export default function B2BPortalPage() {
       if (h === "matningar") setB2bNavTab("matningar");
       else if (h === "samtal") setB2bNavTab("samtal");
       else if (h === "organisation") setB2bNavTab("organisation");
+      else if (h === "arkiv") setB2bNavTab("arkiv");
       else if (h === "alla") setB2bNavTab("alla");
       else if (h === "oversikt") setB2bNavTab("oversikt");
     };
@@ -319,7 +320,7 @@ export default function B2BPortalPage() {
   }, []);
 
   const handleSelectB2bTab = (
-    tab: "oversikt" | "matningar" | "samtal" | "organisation" | "alla"
+    tab: "alla" | "oversikt" | "matningar" | "samtal" | "organisation" | "arkiv"
   ) => {
     setB2bNavTab(tab);
     if (typeof window !== "undefined") {
@@ -1254,11 +1255,12 @@ export default function B2BPortalPage() {
             <nav aria-label="B2B-sektioner" className="flex flex-col gap-1.5">
               {(
                 [
+                  { id: "alla", label: "Alla delar", href: "#alla" },
                   { id: "oversikt", label: "Översikt & Uppföljning", href: "#oversikt" },
                   { id: "matningar", label: "Mätningar & Enkäter", href: "#matningar" },
                   { id: "samtal", label: "Samtal & Ledarskap", href: "#samtal" },
                   { id: "organisation", label: "Organisation & Integritet", href: "#organisation" },
-                  { id: "alla", label: "Alla delar", href: "#alla" },
+                  { id: "arkiv", label: "Arkiv", href: "#arkiv" },
                 ] as const
               ).map((item) => {
                 const active = b2bNavTab === item.id;
@@ -3323,7 +3325,7 @@ export default function B2BPortalPage() {
           </div>
         )}
           <B2BSuiteTools
-            activeTab={b2bNavTab}
+            activeTab={b2bNavTab === "arkiv" ? "oversikt" : b2bNavTab}
             orgName={orgInfo?.name || "Organisationen"}
           />
           </div>
@@ -3460,6 +3462,7 @@ export default function B2BPortalPage() {
         </section>
 
         {/* Arkiv för enkätmallar, tidigare enkäter och sessioner med medarbetare */}
+        {(b2bNavTab === "arkiv" || b2bNavTab === "alla") && (
         <section id="arkiv" className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -3577,6 +3580,7 @@ export default function B2BPortalPage() {
             </div>
           )}
         </section>
+        )}
 
                     {/* Liten chattbubbla i nedre högra hörnet för FALK B2B-hjälp */}
           <div className="fixed bottom-5 right-5 z-30 flex flex-col items-end gap-2.5">
