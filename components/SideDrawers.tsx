@@ -49,6 +49,8 @@ export interface DrawerReminder {
   frequency?: string | null;
   reminder_at?: string | null;
   remind_at?: string | null;
+  deadline_at?: string | null;
+  due_at?: string | null;
   is_active?: boolean;
   created_at?: string;
 }
@@ -90,42 +92,114 @@ interface SideDrawersProps {
     answers: string[];
   }) => Promise<void> | void;
 }
+
+interface ParsedSurveyQuestion {
+  prompt: string;
+  kind: 'text' | 'quick' | 'multi';
+  options: string[];
+  required: boolean;
+}
+
 interface ParsedSurveyReminder {
   isSurvey: boolean;
+  isInvite: boolean;
   surveyType: string;
   surveyTitle: string;
   questions: string[];
+  parsedQuestions: ParsedSurveyQuestion[];
+  deadlineIso: string | null;
   rawBody: string;
 }
 
-function parseSurveyReminderContent(content?: string | null): ParsedSurveyReminder {
+function parseSurveyQuestionToken(rawToken: string): ParsedSurveyQuestion {
+  let token = rawToken.trim();
+  let required = false;
+  if (token.startsWith('*')) {
+    required = true;
+    token = token.slice(1).trim();
+  }
+  const kindMatch = token.match(/^(.*?)\[(snabbval|flerval|fritext):([^\]]+)\]\s*$/i);
+  if (kindMatch) {
+    const prompt = (kindMatch[1] || '').trim() || 'Fråga';
+    const rawKind = kindMatch[2].toLowerCase();
+    const opts = kindMatch[3]
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean);
+    if (rawKind === 'snabbval' && opts.length > 0) {
+      return { prompt, kind: 'quick', options: opts, required };
+    }
+    if (rawKind === 'flerval' && opts.length > 0) {
+      return { prompt, kind: 'multi', options: opts, required };
+    }
+    return { prompt, kind: 'text', options: [], required };
+  }
+  const lower = token.toLowerCase();
+  if (lower.includes('snabbval') || lower.includes('1-5') || lower.includes('skala')) {
+    return {
+      prompt: token,
+      kind: 'quick',
+      options: ['1 – Låg', '2', '3 – Medel', '4', '5 – Hög'],
+      required,
+    };
+  }
+  return { prompt: token, kind: 'text', options: [], required };
+}
+
+function parseSurveyReminderContent(content?: string | null, rem?: DrawerReminder | null): ParsedSurveyReminder {
   const raw = String(content || '').trim();
   const match = raw.match(/^\[([^:\]]+):\s*([^\]]+)\]\s*(.*)$/);
+  const explicitDeadline = rem?.deadline_at || rem?.due_at || null;
   if (!match) {
     return {
       isSurvey: false,
+      isInvite: false,
       surveyType: '',
       surveyTitle: '',
       questions: [],
+      parsedQuestions: [],
+      deadlineIso: explicitDeadline,
       rawBody: raw,
     };
   }
   const surveyType = match[1].trim();
   const surveyTitle = match[2].trim();
-  const body = (match[3] || '').trim();
-  const questions = body
+  let body = (match[3] || '').trim();
+  let deadlineIso: string | null = explicitDeadline;
+  const deadlineMatch = body.match(/\{\{deadline:([^}]+)\}\}/i);
+  if (deadlineMatch) {
+    deadlineIso = deadlineMatch[1].trim() || deadlineIso;
+    body = body.replace(deadlineMatch[0], '').trim();
+  }
+  const rawParts = body
     ? body
         .split('|')
         .map((q) => q.trim())
         .filter(Boolean)
     : [];
+  const parsedQuestions =
+    rawParts.length > 0
+      ? rawParts.map(parseSurveyQuestionToken)
+      : [parseSurveyQuestionToken('Dela dina tankar och svar:')];
+  const questions = parsedQuestions.map((pq) => pq.prompt);
+  const isInvite = /kallelse|möte|samtal/i.test(surveyType) || /kallelse/i.test(surveyTitle);
   return {
     isSurvey: true,
+    isInvite,
     surveyType,
     surveyTitle,
-    questions: questions.length > 0 ? questions : ['Dela dina tankar och svar på enkäten:'],
+    questions,
+    parsedQuestions,
+    deadlineIso,
     rawBody: body,
   };
+}
+
+function isDeadlinePassed(deadlineIso?: string | null): boolean {
+  if (!deadlineIso) return false;
+  const ts = new Date(deadlineIso).getTime();
+  if (Number.isNaN(ts)) return false;
+  return Date.now() > ts;
 }
 
 
@@ -218,6 +292,7 @@ export default function SideDrawers({
   const [rightFilter, setRightFilter] = useState<'all' | 'insights' | 'reminders'>('all');
   const [activeSurveyReminder, setActiveSurveyReminder] = useState<DrawerReminder | null>(null);
   const [surveyAnswers, setSurveyAnswers] = useState<string[]>([]);
+  const [savedSurveyAnswersById, setSavedSurveyAnswersById] = useState<Record<string, string[]>>({});
   const [surveySubmitting, setSurveySubmitting] = useState(false);
   const [surveySubmitStatus, setSurveySubmitStatus] = useState<string | null>(null);
   const [completedSurveyIds, setCompletedSurveyIds] = useState<string[]>([]);
@@ -811,13 +886,25 @@ export default function SideDrawers({
 
               {(rightFilter === 'all' || rightFilter === 'reminders') &&
                 reminders.map((rem) => {
-                  const parsed = parseSurveyReminderContent(rem.content);
+                  const parsed = parseSurveyReminderContent(rem.content, rem);
                   const isSubmitted = completedSurveyIds.includes(rem.id);
+                  const deadlineExpired = isDeadlinePassed(parsed.deadlineIso);
                   const openSurveyModal = () => {
                     if (!parsed.isSurvey) return;
                     setActiveSurveyReminder(rem);
-                    setSurveyAnswers(parsed.questions.map(() => ''));
-                    setSurveySubmitStatus(null);
+                    const prior = savedSurveyAnswersById[rem.id];
+                    if (prior && prior.length === parsed.questions.length) {
+                      setSurveyAnswers([...prior]);
+                    } else {
+                      setSurveyAnswers(parsed.questions.map(() => ''));
+                    }
+                    setSurveySubmitStatus(
+                      deadlineExpired
+                        ? 'Svarstiden har löpt ut – svaren är låsta.'
+                        : isSubmitted
+                          ? 'Redan inskickad – du kan redigera dina svar fram till svarstiden.'
+                          : null
+                    );
                   };
                   return (
                     <div
@@ -854,7 +941,12 @@ export default function SideDrawers({
                           )}
                           {isSubmitted && (
                             <span className="inline-flex items-center rounded-full bg-emerald-700/15 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                              Besvarad
+                              Inskickad · Stängd (redigerbar)
+                            </span>
+                          )}
+                          {deadlineExpired && (
+                            <span className="inline-flex items-center rounded-full bg-red-700/15 px-2 py-0.5 text-[10px] font-bold text-red-800">
+                              Svarstid utgången
                             </span>
                           )}
                         </div>
@@ -881,8 +973,21 @@ export default function SideDrawers({
                             {parsed.questions.join(' • ')}
                           </p>
                           <span className="mt-2 inline-block text-[11px] font-semibold text-[#3E5C3A] underline">
-                            {isSubmitted ? 'Öppna eller skicka svar igen' : 'Tryck för att öppna och besvara enkäten'}
+                            {deadlineExpired
+                              ? 'Visa svar (svarstiden har löpt ut)'
+                              : isSubmitted
+                                ? parsed.isInvite
+                                  ? 'Kallelsen är bekräftad – tryck för att ändra svar före svarstid'
+                                  : 'Enkäten är inskickad – tryck för att redigera svar före svarstid'
+                                : parsed.isInvite
+                                  ? 'Tryck för att öppna och svara på kallelsen'
+                                  : 'Tryck för att öppna och besvara enkäten'}
                           </span>
+                          {parsed.deadlineIso && (
+                            <span className={`mt-1 block text-[11px] ${mutedText}`}>
+                              Svarstid senast: {formatSvDateTime(parsed.deadlineIso)}
+                            </span>
+                          )}
                         </div>
                       ) : (
                         <p className="text-sm leading-relaxed">{rem.content}</p>
@@ -908,12 +1013,25 @@ export default function SideDrawers({
       )}
 
       {activeSurveyReminder && (() => {
-        const parsedModal = parseSurveyReminderContent(activeSurveyReminder.content);
+        const parsedModal = parseSurveyReminderContent(activeSurveyReminder.content, activeSurveyReminder);
+        const lockedByDeadline = isDeadlinePassed(parsedModal.deadlineIso);
+        const alreadySubmitted = completedSurveyIds.includes(activeSurveyReminder.id);
+
         const handleSurveySubmit = async (e: React.FormEvent) => {
           e.preventDefault();
+          if (lockedByDeadline) {
+            setSurveySubmitStatus('Svarstiden har löpt ut och nya ändringar kan inte skickas in.');
+            return;
+          }
           const trimmedAnswers = surveyAnswers.map((a) => a.trim());
+          for (let i = 0; i < parsedModal.parsedQuestions.length; i++) {
+            if (parsedModal.parsedQuestions[i].required && !trimmedAnswers[i]) {
+              setSurveySubmitStatus(`Fråga ${i + 1} är obligatorisk och behöver besvaras.`);
+              return;
+            }
+          }
           if (!trimmedAnswers.some(Boolean)) {
-            setSurveySubmitStatus('Fyll i minst ett svar innan du skickar in enkäten.');
+            setSurveySubmitStatus('Fyll i minst ett svar innan du skickar in.');
             return;
           }
           setSurveySubmitting(true);
@@ -928,12 +1046,16 @@ export default function SideDrawers({
                 answers: trimmedAnswers,
               });
             }
+            setSavedSurveyAnswersById((prev) => ({
+              ...prev,
+              [activeSurveyReminder.id]: trimmedAnswers,
+            }));
             setCompletedSurveyIds((prev) =>
               prev.includes(activeSurveyReminder.id) ? prev : [...prev, activeSurveyReminder.id]
             );
-            setSurveySubmitStatus('Dina enkätsvar är inskickade.');
+            setActiveSurveyReminder(null);
           } catch (err: any) {
-            setSurveySubmitStatus(err?.message || 'Kunde inte skicka in enkäten.');
+            setSurveySubmitStatus(err?.message || 'Kunde inte skicka in svaren.');
           } finally {
             setSurveySubmitting(false);
           }
@@ -956,6 +1078,11 @@ export default function SideDrawers({
                   <h3 className="mt-1.5 text-base font-bold leading-snug">
                     {parsedModal.surveyTitle || 'Enkät'}
                   </h3>
+                  {parsedModal.deadlineIso && (
+                    <p className={`mt-1 text-[11px] ${mutedText}`}>
+                      Svarstid senast: {formatSvDateTime(parsedModal.deadlineIso)}
+                    </p>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -968,28 +1095,101 @@ export default function SideDrawers({
               </div>
 
               <form onSubmit={handleSurveySubmit} className="space-y-3.5">
-                {parsedModal.questions.map((questionText, idx) => (
-                  <div key={`survey-q-${idx}`} className="space-y-1">
-                    <label
-                      htmlFor={`survey-answer-${idx}`}
-                      className="block text-xs font-bold leading-relaxed"
-                    >
-                      {idx + 1}. {questionText}
-                    </label>
-                    <textarea
-                      id={`survey-answer-${idx}`}
-                      rows={2}
-                      value={surveyAnswers[idx] ?? ''}
-                      onChange={(e) => {
-                        const next = [...surveyAnswers];
-                        next[idx] = e.target.value;
-                        setSurveyAnswers(next);
-                      }}
-                      placeholder="Skriv ditt svar här..."
-                      className={`w-full rounded-xl border px-3 py-2 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#3E5C3A]/40 ${cardSurface}`}
-                    />
-                  </div>
-                ))}
+                {parsedModal.parsedQuestions.map((pq, idx) => {
+                  const currentVal = surveyAnswers[idx] ?? '';
+                  const selectedMulti = currentVal
+                    ? currentVal
+                        .split('; ')
+                        .map((s) => s.trim())
+                        .filter(Boolean)
+                    : [];
+                  return (
+                    <div key={`survey-q-${idx}`} className="space-y-1.5">
+                      <label
+                        htmlFor={`survey-answer-${idx}`}
+                        className="block text-xs font-bold leading-relaxed"
+                      >
+                        {idx + 1}. {pq.prompt}
+                        {pq.required ? ' *' : ''}
+                      </label>
+
+                      {pq.kind === 'quick' && pq.options.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {pq.options.map((opt) => {
+                            const activeOpt = currentVal === opt;
+                            return (
+                              <button
+                                key={opt}
+                                type="button"
+                                disabled={lockedByDeadline}
+                                onClick={() => {
+                                  const next = [...surveyAnswers];
+                                  next[idx] = opt;
+                                  setSurveyAnswers(next);
+                                }}
+                                className={`rounded-xl border px-2.5 py-1 text-[11px] font-semibold transition ${
+                                  activeOpt
+                                    ? 'border-[#3E5C3A] bg-[#3E5C3A] text-white'
+                                    : 'border-black/15 bg-white/70 text-[#1C211B] hover:bg-black/5'
+                                } disabled:opacity-60`}
+                              >
+                                {opt}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {pq.kind === 'multi' && pq.options.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {pq.options.map((opt) => {
+                            const isPicked = selectedMulti.includes(opt);
+                            return (
+                              <button
+                                key={opt}
+                                type="button"
+                                disabled={lockedByDeadline}
+                                onClick={() => {
+                                  const nextSet = isPicked
+                                    ? selectedMulti.filter((item) => item !== opt)
+                                    : [...selectedMulti, opt];
+                                  const next = [...surveyAnswers];
+                                  next[idx] = nextSet.join('; ');
+                                  setSurveyAnswers(next);
+                                }}
+                                className={`rounded-xl border px-2.5 py-1 text-[11px] font-semibold transition ${
+                                  isPicked
+                                    ? 'border-[#3E5C3A] bg-[#3E5C3A] text-white'
+                                    : 'border-black/15 bg-white/70 text-[#1C211B] hover:bg-black/5'
+                                } disabled:opacity-60`}
+                              >
+                                {opt}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <textarea
+                        id={`survey-answer-${idx}`}
+                        rows={2}
+                        disabled={lockedByDeadline}
+                        value={currentVal}
+                        onChange={(e) => {
+                          const next = [...surveyAnswers];
+                          next[idx] = e.target.value;
+                          setSurveyAnswers(next);
+                        }}
+                        placeholder={
+                          pq.kind === 'quick' || pq.kind === 'multi'
+                            ? 'Valfritt fritexttillägg eller val ovan...'
+                            : 'Skriv ditt svar här...'
+                        }
+                        className={`w-full rounded-xl border px-3 py-2 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#3E5C3A]/40 disabled:opacity-60 ${cardSurface}`}
+                      />
+                    </div>
+                  );
+                })}
 
                 {surveySubmitStatus && (
                   <p className="rounded-xl bg-[#3E5C3A]/10 px-3 py-2 text-xs font-semibold text-[#2F3B2D]">
@@ -1005,13 +1205,21 @@ export default function SideDrawers({
                   >
                     Stäng
                   </button>
-                  <button
-                    type="submit"
-                    disabled={surveySubmitting}
-                    className="rounded-xl bg-[#3E5C3A] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#334d30] disabled:opacity-60"
-                  >
-                    {surveySubmitting ? 'Skickar in...' : 'Skicka in enkät'}
-                  </button>
+                  {!lockedByDeadline && (
+                    <button
+                      type="submit"
+                      disabled={surveySubmitting}
+                      className="rounded-xl bg-[#3E5C3A] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#334d30] disabled:opacity-60"
+                    >
+                      {surveySubmitting
+                        ? 'Skickar in...'
+                        : alreadySubmitted
+                          ? 'Spara ändrat svar'
+                          : parsedModal.isInvite
+                            ? 'Skicka svar på kallelse'
+                            : 'Skicka in enkät'}
+                    </button>
+                  )}
                 </div>
               </form>
             </div>

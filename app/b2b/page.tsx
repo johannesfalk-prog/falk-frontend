@@ -258,6 +258,16 @@ export default function B2BPortalPage() {
   const [b2bNavTab, setB2bNavTab] = useState<
     "oversikt" | "matningar" | "samtal" | "organisation" | "alla"
   >("oversikt");
+  const [b2bHelpOpen, setB2bHelpOpen] = useState(true);
+  const [b2bHelpInput, setB2bHelpInput] = useState("");
+  const [b2bHelpMessages, setB2bHelpMessages] = useState<
+    Array<{ role: "falk" | "user"; text: string; suggestPersonalSession?: boolean }>
+  >([
+    {
+      role: "falk",
+      text: "Hej! Jag är FALK:s B2B-guide. Fråga mig om hur delarna i B2B-portalen fungerar (enkäter, kallelser, svarsstatistik, moderator eller roller). Rör det en personlig/privat session utanför B2B hänvisar jag dig till en ny session på ditt eget konto.",
+    },
+  ]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -1197,14 +1207,17 @@ export default function B2BPortalPage() {
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-6 py-8 space-y-8">
-        {/* B2B-meny med kategorier, delbara länkar & snabblänkar */}
-        <nav
-          aria-label="B2B-sektioner"
-          className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-4 space-y-3"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
+      <main className="max-w-7xl mx-auto px-6 py-8">
+        <div className="grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)_300px] gap-6 items-start">
+          {/* Fast vänstermeny med filterlänkar & snabblänkar */}
+          <aside
+            aria-label="B2B-filtermeny"
+            className="lg:sticky lg:top-24 bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-4 space-y-3"
+          >
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#4E5C4B]">
+              Filtermeny
+            </div>
+            <nav aria-label="B2B-sektioner" className="flex flex-col gap-1.5">
               {(
                 [
                   { id: "oversikt", label: "Översikt & Uppföljning", href: "#oversikt" },
@@ -1223,7 +1236,7 @@ export default function B2BPortalPage() {
                       e.preventDefault();
                       handleSelectB2bTab(item.id);
                     }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-medium transition border ${
+                    className={`px-3 py-2 rounded-xl text-xs font-medium transition border ${
                       active
                         ? "bg-[#4E5C4B] text-white border-[#4E5C4B]"
                         : "bg-white/80 text-[#1C211B] border-[#4E5C4B]/20 hover:bg-[#E8DCC4]/60"
@@ -1233,9 +1246,9 @@ export default function B2BPortalPage() {
                   </a>
                 );
               })}
-            </div>
+            </nav>
 
-            <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="flex flex-col gap-1.5 text-xs pt-2 border-t border-[#4E5C4B]/10">
               <a
                 href="/?reminders=1"
                 className="px-3 py-1.5 rounded-xl border border-[#4E5C4B]/25 bg-white/80 text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
@@ -1249,25 +1262,26 @@ export default function B2BPortalPage() {
                 Startsida / FALK →
               </a>
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#4E5C4B] pt-1 border-t border-[#4E5C4B]/10">
-            <span>
-              Aktiv vy: <strong className="text-[#1C211B]">#{b2bNavTab}</strong> (delbar länk)
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                if (typeof navigator !== "undefined" && navigator.clipboard) {
-                  navigator.clipboard.writeText(window.location.href).catch(() => {});
-                }
-              }}
-              className="underline hover:text-[#1C211B]"
-            >
-              Kopiera länk till denna vy
-            </button>
-          </div>
-        </nav>
+            <div className="text-[11px] text-[#4E5C4B] pt-2 border-t border-[#4E5C4B]/10 space-y-1">
+              <div>
+                Aktiv vy: <strong className="text-[#1C211B]">#{b2bNavTab}</strong>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof navigator !== "undefined" && navigator.clipboard) {
+                    navigator.clipboard.writeText(window.location.href).catch(() => {});
+                  }
+                }}
+                className="underline hover:text-[#1C211B] text-left"
+              >
+                Kopiera länk till denna vy
+              </button>
+            </div>
+          </aside>
+
+          <div className="min-w-0 space-y-8">
 
         {(b2bNavTab === "oversikt" || b2bNavTab === "alla") && (
           <div id="oversikt" className="space-y-8">
@@ -1442,12 +1456,20 @@ export default function B2BPortalPage() {
                     >
                       Övningar för ledarskap &amp; kommunikation
                     </a>
-                    <a
-                      href="/moderator?context=b2b"
-                      className="w-full text-center px-3.5 py-2 rounded-xl bg-[#C57B57] text-white text-xs font-medium hover:bg-[#B26B49] transition"
-                    >
-                      Neutralt moderatorsamtal (2 parter)
-                    </a>
+                    <div className="w-full space-y-1.5">
+                      <a
+                        href="/moderator?context=b2b&scope=relation"
+                        className="block w-full text-center px-3.5 py-2 rounded-xl bg-[#C57B57] text-white text-xs font-medium hover:bg-[#B26B49] transition"
+                      >
+                        Moderator (relation / privat – alla medlemmar)
+                      </a>
+                      <a
+                        href="/moderator?context=b2b&scope=team_b2b"
+                        className="block w-full text-center px-3.5 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition"
+                      >
+                        Organisation – Team B2B (alla medlemmar)
+                      </a>
+                    </div>
                   </div>
                 </div>
 
@@ -1871,7 +1893,7 @@ export default function B2BPortalPage() {
                 </button>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {safetyQuestions.map((q, idx) => (
                   <div key={idx} className="flex items-center gap-2">
                     <span className="text-[11px] font-semibold text-[#4E5C4B] w-5">
@@ -1888,6 +1910,57 @@ export default function B2BPortalPage() {
                       placeholder="Skriv fråga till trygghetsenkäten..."
                       className="flex-1 rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
                     />
+                    <select
+                      aria-label={`Frågetyp ${idx + 1}`}
+                      value={
+                        /\[snabbval:/i.test(q)
+                          ? "snabbval"
+                          : /\[flerval:/i.test(q)
+                            ? "flerval"
+                            : "fritext"
+                      }
+                      onChange={(e) => {
+                        const mode = e.target.value;
+                        const cleanBase = q
+                          .replace(/\[(snabbval|flerval|fritext):[^\]]+\]/gi, "")
+                          .trim();
+                        const suffix =
+                          mode === "snabbval"
+                            ? " [snabbval:1 – Låg,2,3 – Medel,4,5 – Hög]"
+                            : mode === "flerval"
+                              ? " [flerval:Arbetsbelastning,Kommunikation,Trygghet,Återhämtning]"
+                              : "";
+                        setSafetyQuestions((prev) =>
+                          prev.map((item, i) => (i === idx ? `${cleanBase}${suffix}`.trim() : item))
+                        );
+                      }}
+                      className="rounded-xl border border-[#4E5C4B]/25 bg-white px-2.5 py-2 text-xs text-[#1C211B]"
+                    >
+                      <option value="fritext">Fritext</option>
+                      <option value="snabbval">Snabbval (1–5)</option>
+                      <option value="flerval">Flerval (valbara alternativ)</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSafetyQuestions((prev) =>
+                          prev.map((item, i) => {
+                            if (i !== idx) return item;
+                            const trimmed = item.trim();
+                            return trimmed.startsWith("*")
+                              ? trimmed.replace(/^\*\s*/, "")
+                              : `* ${trimmed}`;
+                          })
+                        );
+                      }}
+                      className={`px-2.5 py-2 rounded-xl border text-xs font-medium transition ${
+                        q.trim().startsWith("*")
+                          ? "border-[#4E5C4B] bg-[#4E5C4B] text-white"
+                          : "border-[#4E5C4B]/25 bg-white text-[#1C211B] hover:bg-[#E8DCC4]/60"
+                      }`}
+                    >
+                      {q.trim().startsWith("*") ? "Obligatorisk *" : "Valfri"}
+                    </button>
                     {safetyQuestions.length > 1 && (
                       <button
                         type="button"
@@ -3166,6 +3239,114 @@ export default function B2BPortalPage() {
             activeTab={b2bNavTab}
             orgName={orgInfo?.name || "Organisationen"}
           />
+          </div>
+
+          {/* Höger chattruta med FALK för B2B-hjälp & länk till personlig session */}
+          <aside
+            aria-label="FALK B2B-chatt"
+            className="lg:sticky lg:top-24 bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-[#4E5C4B]/15 pb-2">
+              <div>
+                <div className="text-xs font-bold text-[#1C211B]">FALK · B2B-hjälp</div>
+                <div className="text-[11px] text-[#4E5C4B]">
+                  Stöd för B2B-portalen (alla roller)
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setB2bHelpOpen((v) => !v)}
+                className="px-2.5 py-1 rounded-lg border border-[#4E5C4B]/25 bg-white/80 text-[11px] font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+              >
+                {b2bHelpOpen ? "Minimera" : "Öppna"}
+              </button>
+            </div>
+
+            {b2bHelpOpen && (
+              <>
+                <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
+                  {b2bHelpMessages.map((msg, idx) => (
+                    <div
+                      key={idx}
+                      className={`rounded-xl p-2.5 text-xs leading-relaxed ${
+                        msg.role === "falk"
+                          ? "bg-white/90 border border-[#4E5C4B]/15 text-[#1C211B]"
+                          : "bg-[#4E5C4B] text-white ml-4"
+                      }`}
+                    >
+                      <div>{msg.text}</div>
+                      {msg.suggestPersonalSession && (
+                        <div className="mt-2 pt-2 border-t border-[#4E5C4B]/15">
+                          <a
+                            href="/?new_session=1"
+                            className="inline-block rounded-lg bg-[#3E5C3A] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#334d30] transition"
+                          >
+                            Starta ny session på ditt konto →
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const q = b2bHelpInput.trim();
+                    if (!q) return;
+                    const lower = q.toLowerCase();
+                    const isPersonalNonB2b =
+                      /(relation|partner|sambo|make|maka|dejting|ångest|depression|självkänsla|privat|familj|barn|sorg|terapi|min egen session|personlig)/i.test(
+                        lower
+                      ) && !/(b2b|enkät|kallelse|moderator|organisation|arbetsmiljö|roll|filter|påminnelse)/i.test(lower);
+
+                    let replyText =
+                      "I B2B-portalen kan du använda vänstermenyn för att filtrera sektioner, anpassa frågor (snabbval, flerval, fritext, obligatorisk flagga) i enkäterna, se anonym svarsstatistik (antal mottagare vs. besvarade) och öppna moderatorn (relation/privat samt Organisation – Team B2B) som medlem.";
+                    if (lower.includes("enkät") || lower.includes("kallelse") || lower.includes("svara")) {
+                      replyText =
+                        "Utskickade enkäter och kallelser landar i medlemmarnas Påminnelser. Man kan öppna, besvara och skicka in – och redigera sina svar så länge svarstiden inte har löpt ut.";
+                    } else if (lower.includes("moderator") || lower.includes("team b2b")) {
+                      replyText =
+                        "Både relations-/privatmoderatorn och Organisation – Team B2B är öppna för alla anslutna organisationsmedlemmar.";
+                    } else if (lower.includes("filter") || lower.includes("meny")) {
+                      replyText =
+                        "Filterlänkarna (Översikt & Uppföljning, Mätningar & Enkäter, Samtal & Ledarskap, Organisation & Integritet, Alla delar) sitter i den fasta menyn till vänster så du slipper skrolla upp.";
+                    } else if (isPersonalNonB2b) {
+                      replyText =
+                        "Det här låter som ett personligt eller privat samtalsämne som hör hemma i en egen session utanför B2B-portalen. Öppna en ny session på ditt eget konto så får du fullt stöd där.";
+                    }
+
+                    setB2bHelpMessages((prev) => [
+                      ...prev,
+                      { role: "user", text: q },
+                      {
+                        role: "falk",
+                        text: replyText,
+                        suggestPersonalSession: isPersonalNonB2b,
+                      },
+                    ]);
+                    setB2bHelpInput("");
+                  }}
+                  className="space-y-2 pt-1"
+                >
+                  <input
+                    type="text"
+                    value={b2bHelpInput}
+                    onChange={(e) => setB2bHelpInput(e.target.value)}
+                    placeholder="Fråga om B2B-portalen..."
+                    className="w-full rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
+                  />
+                  <button
+                    type="submit"
+                    className="w-full rounded-xl bg-[#4E5C4B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#3F4B3C] transition"
+                  >
+                    Fråga FALK
+                  </button>
+                </form>
+              </>
+            )}
+          </aside>
+        </div>
       </main>
     </div>
   );
