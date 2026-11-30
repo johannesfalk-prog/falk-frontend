@@ -1198,8 +1198,8 @@ export default function B2BPortalPage() {
 
   return (
     <div className="min-h-screen bg-[#E8DCC4] text-[#1C211B]">
-      {/* Toppmeny */}
-      <header className="border-b border-[#4E5C4B]/15 bg-[#E8DCC4]/95 sticky top-0 z-30 backdrop-blur-sm">
+      {/* Toppmeny (låst högst upp vid skroll) */}
+      <header className="border-b border-[#4E5C4B]/15 bg-[#E8DCC4]/95 fixed top-0 left-0 right-0 z-30 backdrop-blur-sm">
         <div className="max-w-6xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <a
@@ -1241,7 +1241,7 @@ export default function B2BPortalPage() {
         </div>
       </header>
 
-      <main className="min-h-[calc(100vh-4rem)] lg:pl-56">
+      <main className="min-h-screen pt-20 lg:pl-56">
         <div className="max-w-5xl mx-auto px-4 sm:px-8 py-8">
           {/* Fast vänstermeny längst ut i kanten i linje under headern */}
           <aside

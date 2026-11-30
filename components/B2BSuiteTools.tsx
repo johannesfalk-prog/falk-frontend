@@ -470,14 +470,14 @@ export default function B2BSuiteTools({
             </span>
           </div>
 
-          <form onSubmit={handleAddPlan} className="grid grid-cols-1 md:grid-cols-5 gap-2.5">
+          <form onSubmit={handleAddPlan} className="grid grid-cols-1 md:grid-cols-5 gap-2.5 min-w-0">
             <select
               value={newSource}
               onChange={(e) =>
                 setNewSource(e.target.value as "Pulsmätning" | "Trygghetsenkät")
               }
               aria-label="Källa för handlingsplan"
-              className="px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
+              className="min-w-0 px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
             >
               <option value="Pulsmätning">Pulsmätning</option>
               <option value="Trygghetsenkät">Trygghetsenkät</option>
@@ -487,22 +487,22 @@ export default function B2BSuiteTools({
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
               placeholder="Ny teamåtgärd (t.ex. avlastning inför leverans)..."
-              className="md:col-span-2 px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
+              className="min-w-0 md:col-span-2 px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
             />
             <input
               type="text"
               value={newOwner}
               onChange={(e) => setNewOwner(e.target.value)}
               placeholder="Ansvarig roll"
-              className="px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
+              className="min-w-0 px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
             />
-            <div className="flex gap-2">
+            <div className="flex flex-wrap sm:flex-nowrap gap-2 min-w-0">
               <input
                 type="date"
                 value={newDueDate}
                 onChange={(e) => setNewDueDate(e.target.value)}
                 aria-label="Uppföljningsdatum"
-                className="flex-1 px-2.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
+                className="min-w-0 flex-1 px-2.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
               />
               <button
                 type="submit"
@@ -905,19 +905,19 @@ export default function B2BSuiteTools({
               </p>
             </div>
 
-            <form onSubmit={handleAddChange} className="flex flex-col sm:flex-row gap-2">
+            <form onSubmit={handleAddChange} className="flex flex-wrap gap-2 min-w-0">
               <input
                 type="text"
                 value={changeName}
                 onChange={(e) => setChangeName(e.target.value)}
                 placeholder="Ny förändringsinsats..."
-                className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
+                className="min-w-0 flex-1 px-3 py-1.5 rounded-lg bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
               />
               <select
                 value={changeStage}
                 onChange={(e) => setChangeStage(e.target.value)}
                 aria-label="Förändringsfas"
-                className="px-2.5 py-1.5 rounded-lg bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
+                className="min-w-0 max-w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
               >
                 <option value="Fas 1 – Förankring">Fas 1 – Förankring</option>
                 <option value="Fas 2 – Införande">Fas 2 – Införande</option>
@@ -929,7 +929,7 @@ export default function B2BSuiteTools({
                 value={changeCohort}
                 onChange={(e) => setChangeCohort(Number(e.target.value))}
                 aria-label="Antal svarande"
-                className="w-20 px-2.5 py-1.5 rounded-lg bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
+                className="w-20 shrink-0 px-2.5 py-1.5 rounded-lg bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
               />
               <button
                 type="submit"
@@ -1083,12 +1083,12 @@ export default function B2BSuiteTools({
               </span>
             </div>
 
-            <form onSubmit={handleAddOsa} className="grid grid-cols-1 md:grid-cols-5 gap-2.5">
+            <form onSubmit={handleAddOsa} className="grid grid-cols-1 md:grid-cols-5 gap-2.5 min-w-0">
               <select
                 value={osaCategory}
                 onChange={(e) => setOsaCategory(e.target.value as OsaSamEntry["category"])}
                 aria-label="OSA-kategori"
-                className="px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
+                className="min-w-0 px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
               >
                 <option value="Arbetsbelastning">Arbetsbelastning</option>
                 <option value="Arbetstid & Återhämtning">Arbetstid &amp; Återhämtning</option>
@@ -1099,29 +1099,29 @@ export default function B2BSuiteTools({
                 value={osaRisk}
                 onChange={(e) => setOsaRisk(e.target.value)}
                 placeholder="Identifierad risk / observation..."
-                className="px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
+                className="min-w-0 px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
               />
               <input
                 type="text"
                 value={osaMeasure}
                 onChange={(e) => setOsaMeasure(e.target.value)}
                 placeholder="Förebyggande åtgärd..."
-                className="px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
+                className="min-w-0 px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
               />
               <input
                 type="text"
                 value={osaOwner}
                 onChange={(e) => setOsaOwner(e.target.value)}
                 placeholder="Ansvarig"
-                className="px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
+                className="min-w-0 px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
               />
-              <div className="flex gap-2">
+              <div className="flex flex-wrap sm:flex-nowrap gap-2 min-w-0">
                 <input
                   type="date"
                   value={osaDate}
                   onChange={(e) => setOsaDate(e.target.value)}
                   aria-label="Uppföljningsdatum OSA"
-                  className="flex-1 px-2.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
+                  className="min-w-0 flex-1 px-2.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
                 />
                 <button
                   type="submit"
@@ -1172,13 +1172,13 @@ export default function B2BSuiteTools({
                 </p>
               </div>
 
-              <form onSubmit={handleAddWhistleCase} className="space-y-2">
-                <div className="flex flex-col sm:flex-row gap-2">
+              <form onSubmit={handleAddWhistleCase} className="space-y-2 min-w-0">
+                <div className="flex flex-wrap gap-2 min-w-0">
                   <select
                     value={whistleArea}
                     onChange={(e) => setWhistleArea(e.target.value as WhistleCase["area"])}
                     aria-label="Anmälningsområde"
-                    className="px-3 py-1.5 rounded-lg bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
+                    className="min-w-0 max-w-full px-3 py-1.5 rounded-lg bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
                   >
                     <option value="Arbetsmiljö & Etik">Arbetsmiljö &amp; Etik</option>
                     <option value="Ekonomi & Regelefterlevnad">Ekonomi &amp; Regelefterlevnad</option>
@@ -1189,7 +1189,7 @@ export default function B2BSuiteTools({
                     value={whistleSummary}
                     onChange={(e) => setWhistleSummary(e.target.value)}
                     placeholder="Kort beskrivning av ärende utan personkänslig rådata..."
-                    className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
+                    className="min-w-0 flex-1 px-3 py-1.5 rounded-lg bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
                   />
                   <button
                     type="submit"
