@@ -209,6 +209,50 @@ export default function B2BSuiteTools({
 
   // 1. Handlingsplaner efter puls- & trygghetsmätning
   const [plans, setPlans] = useState<ActionPlanItem[]>(INITIAL_ACTION_PLANS);
+  const [followUpHistory, setFollowUpHistory] = useState<Record<string, { at: string; nextStatus: ActionPlanItem["status"] }[]>>({});
+
+  const plansStorageKey = `falk_b2b_action_plans_v1_${encodeURIComponent(orgName || "default")}`;
+  const historyStorageKey = `falk_b2b_followup_log_v1_${encodeURIComponent(orgName || "default")}`;
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const rawPlans = window.localStorage.getItem(plansStorageKey);
+      if (rawPlans) {
+        const parsed = JSON.parse(rawPlans);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setPlans(parsed);
+        }
+      }
+      const rawHistory = window.localStorage.getItem(historyStorageKey);
+      if (rawHistory) {
+        const parsedHist = JSON.parse(rawHistory);
+        if (parsedHist && typeof parsedHist === "object") {
+          setFollowUpHistory(parsedHist);
+        }
+      }
+    } catch {
+      // Ignorera lagringsfel i begränsade miljöer
+    }
+  }, [plansStorageKey, historyStorageKey]);
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(plansStorageKey, JSON.stringify(plans));
+    } catch {
+      // Ignorera lagringsfel
+    }
+  }, [plans, plansStorageKey]);
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(historyStorageKey, JSON.stringify(followUpHistory));
+    } catch {
+      // Ignorera lagringsfel
+    }
+  }, [followUpHistory, historyStorageKey]);
   const [newTitle, setNewTitle] = useState("");
   const [newOwner, setNewOwner] = useState("Teamchef");
   const [newDueDate, setNewDueDate] = useState("2026-12-20");
@@ -248,6 +292,8 @@ export default function B2BSuiteTools({
 
   // 3. GDPR- & Integritetskontroll (DPIA / Radering & Retention)
   const [retentionRows, setRetentionRows] = useState<RetentionPolicyRow[]>(INITIAL_RETENTION);
+  const [surveyAnalyticsView, setSurveyAnalyticsView] = useState<"all" | "safety" | "work_env">("all");
+  const [surveyCohortSize, setSurveyCohortSize] = useState<number>(8);
 
   const handleAddPlan = (e: React.FormEvent) => {
     e.preventDefault();
@@ -267,13 +313,25 @@ export default function B2BSuiteTools({
 
   const handleCycleStatus = (id: string) => {
     const order: ActionPlanItem["status"][] = ["Planerad", "Pågår", "Uppföljd"];
+    let transitionedTo: ActionPlanItem["status"] | null = null;
     setPlans((prev) =>
       prev.map((item) => {
         if (item.id !== id) return item;
         const nextIdx = (order.indexOf(item.status) + 1) % order.length;
+        transitionedTo = order[nextIdx];
         return { ...item, status: order[nextIdx] };
       })
     );
+    if (transitionedTo) {
+      const stamp = new Date().toISOString().slice(0, 16).replace("T", " ");
+      setFollowUpHistory((prev) => {
+        const existing = prev[id] || [];
+        return {
+          ...prev,
+          [id]: [{ at: stamp, nextStatus: transitionedTo! }, ...existing].slice(0, 5),
+        };
+      });
+    }
   };
 
   const handleUpdateOnboardingCohort = (e: React.FormEvent) => {
@@ -476,6 +534,11 @@ export default function B2BSuiteTools({
                     </button>
                   </div>
                   <p className="text-sm font-medium text-[#1C211B]">{plan.title}</p>
+                  {(followUpHistory[plan.id] || []).length > 0 && (
+                    <p className="text-[11px] text-[#4E5C4B]">
+                      Senaste uppföljning: {followUpHistory[plan.id][0].nextStatus} ({followUpHistory[plan.id][0].at})
+                    </p>
+                  )}
                   <div className="flex items-center justify-between text-xs text-[#4E5C4B] pt-1 border-t border-[#4E5C4B]/10">
                     <span>Ansvar: {plan.ownerRole}</span>
                     {meetsK ? (
@@ -497,7 +560,264 @@ export default function B2BSuiteTools({
 
       {/* 6 & 7. 30/60/90-dagars onboardingpuls + Förändrings- & omorganisationspuls */}
       {showMeasurements && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="space-y-6">
+          <section className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-5">
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b border-[#4E5C4B]/10 pb-4">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#4E5C4B]">
+                  Grafvy &amp; Svarsanalys
+                </p>
+                <h3 className="text-base font-semibold text-[#1C211B] mt-0.5">
+                  Trygghetsenkät &amp; Arbetsmiljöenkät för {orgName}
+                </h3>
+                <p className="text-xs text-[#4E5C4B] mt-0.5">
+                  Visar trendlinje, fördelning och jämförelse mellan trygghet och arbetsmiljö med strikt k &ge; 5-anonymitet.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {(["all", "safety", "work_env"] as const).map((mode) => {
+                  const labels: Record<typeof mode, string> = {
+                    all: "Trygghet & Arbetsmiljö",
+                    safety: "Trygghetsenkät",
+                    work_env: "Arbetsmiljöenkät",
+                  };
+                  const active = surveyAnalyticsView === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setSurveyAnalyticsView(mode)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
+                        active
+                          ? "bg-[#4E5C4B] text-white border-[#4E5C4B]"
+                          : "bg-white text-[#1C211B] border-[#4E5C4B]/25 hover:bg-[#E8DCC4]/60"
+                      }`}
+                    >
+                      {labels[mode]}
+                    </button>
+                  );
+                })}
+                <label className="flex items-center gap-1.5 text-xs text-[#4E5C4B] bg-white border border-[#4E5C4B]/25 rounded-xl px-2.5 py-1.5">
+                  <span>Urval (n):</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={500}
+                    value={surveyCohortSize}
+                    onChange={(e) => setSurveyCohortSize(Math.max(0, Number(e.target.value) || 0))}
+                    aria-label="Antal respondenter i urval"
+                    className="w-14 text-right font-semibold text-[#1C211B] bg-transparent focus:outline-none"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {surveyCohortSize < 5 ? (
+              <div className="rounded-xl border border-[#9A6700]/30 bg-[#FBF0DC] p-5 text-xs text-[#664300] space-y-1">
+                <p className="font-semibold">
+                  Anonymitetsspärr aktiv ({surveyCohortSize}/5 respondenter)
+                </p>
+                <p>
+                  Grafer och indexberäkningar för trygghets- och arbetsmiljöenkät visas först vid minst 5 respondenter för att skydda enskilda svar och persondata.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div className="lg:col-span-7 rounded-xl border border-[#4E5C4B]/15 bg-white/85 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-[#4E5C4B]">
+                        Trend över mätomgångar (0–100)
+                      </p>
+                      <h4 className="text-sm font-semibold text-[#1C211B]">
+                        Utveckling: Trygghet &amp; Arbetsmiljö
+                      </h4>
+                    </div>
+                    <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#E8DCC4] text-[#1C211B] font-medium">
+                      n = {surveyCohortSize} (k &ge; 5)
+                    </span>
+                  </div>
+
+                  <svg viewBox="0 0 360 150" className="w-full h-36 overflow-visible" role="img" aria-label="Trendgraf trygghet och arbetsmiljö">
+                    <line x1="28" y1="20" x2="344" y2="20" stroke="#4E5C4B" strokeOpacity="0.12" strokeDasharray="3 3" />
+                    <line x1="28" y1="65" x2="344" y2="65" stroke="#4E5C4B" strokeOpacity="0.12" strokeDasharray="3 3" />
+                    <line x1="28" y1="110" x2="344" y2="110" stroke="#4E5C4B" strokeOpacity="0.18" />
+                    {(surveyAnalyticsView === "all" || surveyAnalyticsView === "safety") && (
+                      <>
+                        <polyline
+                          fill="none"
+                          stroke="#4E5C4B"
+                          strokeWidth="2.5"
+                          points="36,86 113,77 190,68 267,59 336,52"
+                        />
+                        <circle cx="336" cy="52" r="4" fill="#4E5C4B" />
+                      </>
+                    )}
+                    {(surveyAnalyticsView === "all" || surveyAnalyticsView === "work_env") && (
+                      <>
+                        <polyline
+                          fill="none"
+                          stroke="#C57B57"
+                          strokeWidth="2.5"
+                          points="36,95 113,89 190,80 267,72 336,63"
+                        />
+                        <circle cx="336" cy="63" r="4" fill="#C57B57" />
+                      </>
+                    )}
+                    <text x="36" y="132" fontSize="10" fill="#4E5C4B">M1</text>
+                    <text x="113" y="132" fontSize="10" fill="#4E5C4B">M2</text>
+                    <text x="190" y="132" fontSize="10" fill="#4E5C4B">M3</text>
+                    <text x="267" y="132" fontSize="10" fill="#4E5C4B">M4</text>
+                    <text x="326" y="132" fontSize="10" fill="#4E5C4B">Nu</text>
+                  </svg>
+
+                  <div className="flex flex-wrap items-center gap-4 text-[11px] text-[#4E5C4B]">
+                    {(surveyAnalyticsView === "all" || surveyAnalyticsView === "safety") && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#4E5C4B]" />
+                        Trygghetsenkät (index 76)
+                      </span>
+                    )}
+                    {(surveyAnalyticsView === "all" || surveyAnalyticsView === "work_env") && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#C57B57]" />
+                        Arbetsmiljöenkät (index 71)
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="lg:col-span-5 rounded-xl border border-[#4E5C4B]/15 bg-white/85 p-4 space-y-3.5">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[#4E5C4B]">
+                      Delområden &amp; Svarsfördelning
+                    </p>
+                    <h4 className="text-sm font-semibold text-[#1C211B]">
+                      Aggregerad analys (0–100)
+                    </h4>
+                  </div>
+                  {[
+                    { label: "Psykologisk trygghet (Trygghet)", score: 78, tone: "bg-[#4E5C4B]", group: "safety" },
+                    { label: "Öppenhet & tidig risksignal (Trygghet)", score: 74, tone: "bg-[#4E5C4B]", group: "safety" },
+                    { label: "Belastning & återhämtning (Arbetsmiljö)", score: 69, tone: "bg-[#C57B57]", group: "work_env" },
+                    { label: "Rolltydlighet & flöde (Arbetsmiljö)", score: 73, tone: "bg-[#C57B57]", group: "work_env" },
+                  ]
+                    .filter((row) => surveyAnalyticsView === "all" || row.group === surveyAnalyticsView)
+                    .map((row) => (
+                      <div key={row.label} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-[#1C211B] font-medium">{row.label}</span>
+                          <span className="text-[#4E5C4B] font-semibold">{row.score}/100</span>
+                        </div>
+                        <div className="w-full h-2 rounded-full bg-[#E8DCC4] overflow-hidden">
+                          <div className={`h-full ${row.tone} rounded-full`} style={{ width: `${row.score}%` }} />
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
+
+            <div className="rounded-xl border border-[#4E5C4B]/15 bg-white/90 p-4 space-y-3.5">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#4E5C4B]">
+                    Alternativa vägar &amp; verktyg (datadrivet)
+                  </p>
+                  <h4 className="text-sm font-semibold text-[#1C211B]">
+                    Föreslagna insatser utifrån trygghets- och arbetsmiljösignaler
+                  </h4>
+                </div>
+                <span className="text-[11px] text-[#4E5C4B]">
+                  {surveyCohortSize >= 5 ? "Baserat på lägst index i aktiv vy" : "Spärrat tills n ≥ 5"}
+                </span>
+              </div>
+
+              {surveyCohortSize < 5 ? (
+                <p className="text-xs text-[#664300] bg-[#FBF0DC] border border-[#9A6700]/25 rounded-lg p-3">
+                  Rekommenderade åtgärder och verktyg visas först när urvalet omfattar minst 5 respondenter (k &ge; 5).
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {[
+                    {
+                      id: "rec-load",
+                      area: "Belastning & återhämtning",
+                      score: 69,
+                      group: "work_env" as const,
+                      sourceSurvey: "Pulsmätning" as const,
+                      tool: "Övningskort: Kontrollcirkeln under hög arbetsbelastning",
+                      pathSummary: "Alternativ väg: Avgränsa leveransscope, kartlägg energiläckage och följ upp efter 14 dagar.",
+                      actionTitle: "Kalibrera arbetsbelastning och återhämtningsfönster i teamet",
+                    },
+                    {
+                      id: "rec-clarity",
+                      area: "Rolltydlighet & flöde",
+                      score: 73,
+                      group: "work_env" as const,
+                      sourceSurvey: "Pulsmätning" as const,
+                      tool: "Övningskort: Friktion och flöde i arbetsvardagen",
+                      pathSummary: "Alternativ väg: Förtydliga mandat, överlämningar och beslutsvägar i veckans arbetsflöde.",
+                      actionTitle: "Förtydliga mandat och överlämningar i arbetsvardagen",
+                    },
+                    {
+                      id: "rec-trust",
+                      area: "Öppenhet & tidig risksignal",
+                      score: 74,
+                      group: "safety" as const,
+                      sourceSurvey: "Trygghetsenkät" as const,
+                      tool: "Övningskort: Psykologisk trygghet i mötesrummet",
+                      pathSummary: "Alternativ väg: Skapa en trygg samtalsram för tidiga signaler utan att peka ut enskilda individer.",
+                      actionTitle: "Inför strukturerad check-in för tidiga risksignaler och trygghet",
+                    },
+                  ]
+                    .filter((rec) => surveyAnalyticsView === "all" || rec.group === surveyAnalyticsView)
+                    .sort((a, b) => a.score - b.score)
+                    .map((rec, idx) => (
+                      <div
+                        key={rec.id}
+                        className="rounded-xl border border-[#4E5C4B]/15 bg-[#F7F2E8]/65 p-3.5 flex flex-col justify-between gap-3"
+                      >
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-semibold text-[#4E5C4B]">
+                              {idx === 0 ? "Prioriterad väg · " : ""}{rec.area}
+                            </span>
+                            <span className="text-[11px] font-semibold text-[#1C211B]">
+                              {rec.score}/100
+                            </span>
+                          </div>
+                          <p className="text-xs font-medium text-[#1C211B]">{rec.tool}</p>
+                          <p className="text-xs text-[#4E5C4B] leading-relaxed">{rec.pathSummary}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPlans((prev) => [
+                              {
+                                id: `ap-rec-${Date.now()}-${rec.id}`,
+                                sourceSurvey: rec.sourceSurvey,
+                                title: rec.actionTitle,
+                                ownerRole: "Ansvarig chef / Skyddsombud",
+                                dueDate: "2026-12-20",
+                                status: "Planerad",
+                                cohortCount: surveyCohortSize,
+                              },
+                              ...prev,
+                            ])
+                          }
+                          className="w-full py-1.5 px-3 rounded-lg bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition"
+                        >
+                          Lägg i handlingsplan
+                        </button>
+                      </div>
+                    ))}
+                </div>
+              )}
+            </div>
+          </section>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* 6. Introduktions- & 30/60/90-dagars pulspaket */}
           <section className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-4">
             <div>
@@ -648,6 +968,7 @@ export default function B2BSuiteTools({
               })}
             </div>
           </section>
+          </div>
         </div>
       )}
 
@@ -947,6 +1268,100 @@ export default function B2BSuiteTools({
           </div>
         </div>
       )}
+
+      {/* 8. Roll-/behörighetsmatris & Anonymiserad ROI- / effektvy */}
+      <section className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-[#4E5C4B]/10 pb-4">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#4E5C4B]">
+              Styrning &amp; Uppföljningseffekt
+            </p>
+            <h3 className="text-base font-semibold text-[#1C211B] mt-0.5">
+              Roll-/behörighetsmatris &amp; Anonymiserad Effektvy för {orgName}
+            </h3>
+            <p className="text-xs text-[#4E5C4B] mt-0.5">
+              Tydlig ansvarsfördelning och aggregerad uppföljningseffekt med strikt k &ge; 5-anonymitet.
+            </p>
+          </div>
+          <span className="text-[11px] px-2.5 py-1 rounded-full bg-[#E8DCC4] text-[#1C211B] font-medium self-start">
+            Individdata isolerad (k ≥ 5)
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div className="rounded-xl border border-[#4E5C4B]/15 bg-white/90 p-4 space-y-3">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-[#4E5C4B]">
+              Roll- &amp; behörighetsmatris
+            </h4>
+            <div className="space-y-2 text-xs">
+              {[
+                {
+                  role: "Org- / HR-administratör",
+                  access: "Utskick av puls/enkäter, aggregerade teamrapporter (k ≥ 5) & handlingsplaner",
+                  guardrail: "Ingen åtkomst till enskilda samtal eller enskilda svar",
+                },
+                {
+                  role: "Chef / Teamledare",
+                  access: "Teamets aggregerade signaler (k ≥ 5), övningskort & uppföljning av teamåtgärder",
+                  guardrail: "Dolt vid kohort under 5 respondenter",
+                },
+                {
+                  role: "Skyddsombud / Arbetsmiljöansvarig",
+                  access: "OSA/SAM-mätcykler, risksignaler på gruppnivå & uppföljningsstatus",
+                  guardrail: "Anonymiserad gruppnivå utan individspårning",
+                },
+                {
+                  role: "Medarbetare",
+                  access: "Egen reflektion, kompass & B2B-övningskort samt anonyma mätningar",
+                  guardrail: "Full integritet och frivillighet i dialog",
+                },
+              ].map((item) => (
+                <div
+                  key={item.role}
+                  className="rounded-lg border border-[#4E5C4B]/10 bg-[#F7F2E8]/55 p-3 space-y-1"
+                >
+                  <div className="font-semibold text-[#1C211B]">{item.role}</div>
+                  <div className="text-[#4E5C4B]">{item.access}</div>
+                  <div className="text-[11px] text-[#4E5C4B]/90">Spärr: {item.guardrail}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[#4E5C4B]/15 bg-white/90 p-4 space-y-3">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-[#4E5C4B]">
+              Anonymiserad ROI- &amp; effektöversikt
+            </h4>
+            {surveyCohortSize < 5 ? (
+              <p className="text-xs text-[#664300] bg-[#FBF0DC] border border-[#9A6700]/25 rounded-lg p-3">
+                Effekt- och ROI-indikatorer visas först när urvalet omfattar minst 5 respondenter (k &ge; 5).
+              </p>
+            ) : (
+              <div className="space-y-3">
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="rounded-lg bg-[#F7F2E8] p-3 border border-[#4E5C4B]/10">
+                    <div className="text-[11px] text-[#4E5C4B]">Aktiva åtgärder</div>
+                    <div className="text-base font-semibold text-[#1C211B] mt-0.5">{plans.length}</div>
+                  </div>
+                  <div className="rounded-lg bg-[#F7F2E8] p-3 border border-[#4E5C4B]/10">
+                    <div className="text-[11px] text-[#4E5C4B]">Uppföljda</div>
+                    <div className="text-base font-semibold text-[#1C211B] mt-0.5">
+                      {plans.filter((p) => p.status === "Uppföljd").length}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-[#F7F2E8] p-3 border border-[#4E5C4B]/10">
+                    <div className="text-[11px] text-[#4E5C4B]">Kohortstorlek</div>
+                    <div className="text-base font-semibold text-[#1C211B] mt-0.5">n = {surveyCohortSize}</div>
+                  </div>
+                </div>
+                <p className="text-xs text-[#4E5C4B] leading-relaxed">
+                  Effektuppföljningen mäter struktur och genomförande över tid – hur stor andel av identifierade arbetsmiljö- och trygghetsåtgärder som följs upp i utsatt tid – snarare än schablonmässiga ekonomiska prognoser.
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
     </div>
   );
 }
