@@ -1284,21 +1284,6 @@ export default function B2BPortalPage() {
               })}
             </nav>
 
-            <div className="flex flex-col gap-1.5 text-xs pt-2 border-t border-[#4E5C4B]/10">
-              <a
-                href="/?reminders=1"
-                className="px-3 py-1.5 rounded-xl border border-[#4E5C4B]/25 bg-white/80 text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
-              >
-                Påminnelser →
-              </a>
-              <a
-                href="/"
-                className="px-3 py-1.5 rounded-xl border border-[#4E5C4B]/25 bg-white/80 text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
-              >
-                Startsida / FALK →
-              </a>
-            </div>
-
             <div className="text-[11px] text-[#4E5C4B] pt-2 border-t border-[#4E5C4B]/10 space-y-1">
               <div>
                 Aktiv vy: <strong className="text-[#1C211B]">#{b2bNavTab}</strong>
@@ -3540,14 +3525,19 @@ export default function B2BPortalPage() {
 
         {/* Arkiv för enkätmallar, tidigare enkäter och sessioner med medarbetare */}
         {(b2bNavTab === "arkiv" || b2bNavTab === "alla") && (
-        <section id="arkiv" className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-semibold text-[#1C211B]">
-                Arkiv · Mallar, tidigare enkäter & sessioner
-              </h2>
+        <section id="arkiv" className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-4 min-w-0">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold text-[#1C211B]">
+                  Arkiv · Mallar, tidigare enkäter &amp; sessioner
+                </h2>
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#E8DCC4] text-[#1C211B] font-medium shrink-0">
+                  Företagsarkiv
+                </span>
+              </div>
               <p className="text-xs text-[#4E5C4B] mt-0.5">
-                Återanvänd sparade enkätmallar och följ upp tidigare enkäter samt sessioner med medarbetare.
+                Återanvänd sparade enkätmallar, följ upp tidigare utskick och dokumentera medarbetarsessioner.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -3562,7 +3552,7 @@ export default function B2BPortalPage() {
                   key={t.id}
                   type="button"
                   onClick={() => setArchiveTab(t.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition shrink-0 ${
                     archiveTab === t.id
                       ? "bg-[#4E5C4B] text-white border-[#4E5C4B]"
                       : "bg-white text-[#1C211B] border-[#4E5C4B]/20 hover:bg-[#E8DCC4]/60"
@@ -3571,6 +3561,21 @@ export default function B2BPortalPage() {
                   {t.label}
                 </button>
               ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <div className="rounded-xl bg-white/80 border border-[#4E5C4B]/15 px-3 py-2">
+              <div className="text-[11px] text-[#4E5C4B]">Återanvändbara mallar</div>
+              <div className="font-semibold text-[#1C211B] mt-0.5">{surveyTemplates.length} sparade</div>
+            </div>
+            <div className="rounded-xl bg-white/80 border border-[#4E5C4B]/15 px-3 py-2">
+              <div className="text-[11px] text-[#4E5C4B]">Historiska mätningar</div>
+              <div className="font-semibold text-[#1C211B] mt-0.5">{archivedSurveys.length} arkiverade</div>
+            </div>
+            <div className="rounded-xl bg-white/80 border border-[#4E5C4B]/15 px-3 py-2">
+              <div className="text-[11px] text-[#4E5C4B]">Genomförda sessioner</div>
+              <div className="font-semibold text-[#1C211B] mt-0.5">{archivedSessions.length} dokumenterade</div>
             </div>
           </div>
 
@@ -3612,22 +3617,42 @@ export default function B2BPortalPage() {
           {archiveTab === "surveys" && (
             <div className="space-y-2">
               {archivedSurveys.length === 0 ? (
-                <p className="text-xs text-[#4E5C4B]">
-                  Inga arkiverade enkäter ännu. Klicka på &ldquo;Arkivera enkät&rdquo; för att spara en historikpost.
-                </p>
+                <div className="rounded-xl bg-white/80 border border-[#4E5C4B]/15 p-3.5 text-xs text-[#4E5C4B] flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    Inga arkiverade enkäter ännu. Arkivera en mätning när utskicket är avslutat för att behålla historik och uppföljningsspår.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectB2bTab("matningar")}
+                    className="px-3 py-1.5 rounded-lg bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition shrink-0"
+                  >
+                    Gå till mätningar
+                  </button>
+                </div>
               ) : (
                 archivedSurveys.map((item) => (
                   <div
                     key={item.id}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/90 border border-[#4E5C4B]/15 p-3 text-xs"
                   >
-                    <div>
+                    <div className="min-w-0">
                       <div className="font-semibold text-[#1C211B]">{item.title}</div>
                       <div className="text-[11px] text-[#4E5C4B]">
                         {item.questionsCount} frågor · Arkiverad {item.archivedAt}
-                        {item.deadline ? ` · Deadline ${item.deadline}` : ""}
+                        {item.deadline ? ` · Svarsfrist ${item.deadline}` : ""}
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSafetyTitle(`${item.title} (uppföljning)`);
+                        handleSelectB2bTab("matningar");
+                        setSafetyStatusMsg(`Förberedde ny uppföljningsenkät baserad på "${item.title}".`);
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-[#4E5C4B]/30 bg-white text-[#1C211B] text-xs font-medium hover:bg-[#E8DCC4]/60 transition shrink-0"
+                    >
+                      Skapa uppföljning
+                    </button>
                   </div>
                 ))
               )}
@@ -3637,18 +3662,42 @@ export default function B2BPortalPage() {
           {archiveTab === "sessions" && (
             <div className="space-y-2">
               {archivedSessions.length === 0 ? (
-                <p className="text-xs text-[#4E5C4B]">
-                  Inga sparade medarbetarsessioner ännu. Klicka på &ldquo;Spara session till Arkiv&rdquo; i pulsmätningen.
-                </p>
+                <div className="rounded-xl bg-white/80 border border-[#4E5C4B]/15 p-3.5 text-xs text-[#4E5C4B] flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    Inga sparade medarbetarsessioner ännu. Spara en puls- eller medarbetarsession för att bygga upp historik över samtal och beslut.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectB2bTab("samtal")}
+                    className="px-3 py-1.5 rounded-lg bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition shrink-0"
+                  >
+                    Gå till samtal &amp; ledarskap
+                  </button>
+                </div>
               ) : (
                 archivedSessions.map((s) => (
                   <div
                     key={s.id}
-                    className="rounded-xl bg-white/90 border border-[#4E5C4B]/15 p-3 text-xs space-y-1"
+                    className="rounded-xl bg-white/90 border border-[#4E5C4B]/15 p-3 text-xs space-y-1.5"
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold text-[#1C211B]">{s.title}</span>
-                      <span className="text-[11px] text-[#4E5C4B]">{s.savedAt}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] text-[#4E5C4B]">{s.savedAt}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (typeof navigator !== "undefined" && navigator.clipboard && s.summary) {
+                              navigator.clipboard.writeText(`${s.title}
+${s.summary}`).catch(() => {});
+                            }
+                            setSuccessMsg(`Kopierade sammanfattningen för "${s.title}".`);
+                          }}
+                          className="px-2.5 py-1 rounded-lg border border-[#4E5C4B]/30 bg-white text-[#1C211B] text-[11px] font-medium hover:bg-[#E8DCC4]/60 transition shrink-0"
+                        >
+                          Kopiera underlag
+                        </button>
+                      </div>
                     </div>
                     <p className="text-[11px] text-[#4E5C4B] whitespace-pre-line">{s.summary}</p>
                   </div>
