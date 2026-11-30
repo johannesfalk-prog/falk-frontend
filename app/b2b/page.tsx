@@ -259,6 +259,40 @@ export default function B2BPortalPage() {
     "oversikt" | "matningar" | "samtal" | "organisation" | "alla"
   >("oversikt");
   const [b2bHelpOpen, setB2bHelpOpen] = useState(false);
+  const [archiveTab, setArchiveTab] = useState<"templates" | "surveys" | "sessions">("templates");
+  const [surveyTemplates, setSurveyTemplates] = useState<
+    Array<{ id: string; title: string; questions: string[]; savedAt: string }>
+  >(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = window.localStorage.getItem("falk_b2b_survey_templates_v1");
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [archivedSurveys, setArchivedSurveys] = useState<
+    Array<{ id: string; title: string; questionsCount: number; deadline?: string; archivedAt: string }>
+  >(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = window.localStorage.getItem("falk_b2b_archived_surveys_v1");
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [archivedSessions, setArchivedSessions] = useState<
+    Array<{ id: string; title: string; summary: string; savedAt: string }>
+  >(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = window.localStorage.getItem("falk_b2b_archived_sessions_v1");
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
   const [b2bHelpInput, setB2bHelpInput] = useState("");
   const [b2bHelpMessages, setB2bHelpMessages] = useState<
     Array<{ role: "falk" | "user"; text: string; suggestPersonalSession?: boolean }>
@@ -1165,7 +1199,7 @@ export default function B2BPortalPage() {
   return (
     <div className="min-h-screen bg-[#E8DCC4] text-[#1C211B]">
       {/* Toppmeny */}
-      <header className="border-b border-[#4E5C4B]/15 bg-[#E8DCC4]/95 sticky top-0 z-10 backdrop-blur-sm">
+      <header className="border-b border-[#4E5C4B]/15 bg-[#E8DCC4]/95 sticky top-0 z-30 backdrop-blur-sm">
         <div className="max-w-6xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <a
@@ -1209,10 +1243,10 @@ export default function B2BPortalPage() {
 
       <main className="min-h-[calc(100vh-4rem)] lg:pl-56">
         <div className="max-w-5xl mx-auto px-4 sm:px-8 py-8">
-          {/* Fast vänstermeny längst ut i kanten */}
+          {/* Fast vänstermeny längst ut i kanten i linje under headern */}
           <aside
             aria-label="B2B-filtermeny"
-            className="mb-6 lg:mb-0 lg:fixed lg:left-0 lg:top-16 lg:bottom-0 lg:w-56 lg:overflow-y-auto bg-[#F7F2E8] border-b lg:border-b-0 lg:border-r border-[#4E5C4B]/20 p-4 space-y-3 z-20"
+            className="mb-6 lg:mb-0 lg:fixed lg:left-0 lg:top-[76px] lg:bottom-0 lg:w-56 lg:overflow-y-auto bg-[#F7F2E8] border-b lg:border-b-0 lg:border-r border-[#4E5C4B]/20 p-4 space-y-3 z-20"
           >
             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#4E5C4B]">
               Filtermeny
@@ -1895,8 +1929,11 @@ export default function B2BPortalPage() {
 
               <div className="space-y-2.5">
                 {safetyQuestions.map((q, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <span className="text-[11px] font-semibold text-[#4E5C4B] w-5">
+                  <div
+                    key={idx}
+                    className="flex flex-wrap sm:flex-nowrap items-center gap-2 min-w-0"
+                  >
+                    <span className="text-[11px] font-semibold text-[#4E5C4B] w-5 shrink-0">
                       {idx + 1}.
                     </span>
                     <input
@@ -1908,7 +1945,7 @@ export default function B2BPortalPage() {
                         setSafetyQuestions(next);
                       }}
                       placeholder="Skriv fråga till trygghetsenkäten..."
-                      className="flex-1 rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
+                      className="min-w-0 flex-1 rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
                     />
                     <select
                       aria-label={`Frågetyp ${idx + 1}`}
@@ -1934,7 +1971,7 @@ export default function B2BPortalPage() {
                           prev.map((item, i) => (i === idx ? `${cleanBase}${suffix}`.trim() : item))
                         );
                       }}
-                      className="rounded-xl border border-[#4E5C4B]/25 bg-white px-2.5 py-2 text-xs text-[#1C211B]"
+                      className="shrink-0 rounded-xl border border-[#4E5C4B]/25 bg-white px-2.5 py-2 text-xs text-[#1C211B]"
                     >
                       <option value="fritext">Fritext</option>
                       <option value="snabbval">Snabbval (1–5)</option>
@@ -1953,7 +1990,7 @@ export default function B2BPortalPage() {
                           })
                         );
                       }}
-                      className={`px-2.5 py-2 rounded-xl border text-xs font-medium transition ${
+                      className={`shrink-0 px-2.5 py-2 rounded-xl border text-xs font-medium transition ${
                         q.trim().startsWith("*")
                           ? "border-[#4E5C4B] bg-[#4E5C4B] text-white"
                           : "border-[#4E5C4B]/25 bg-white text-[#1C211B] hover:bg-[#E8DCC4]/60"
@@ -1967,7 +2004,7 @@ export default function B2BPortalPage() {
                         onClick={() =>
                           setSafetyQuestions((prev) => prev.filter((_, i) => i !== idx))
                         }
-                        className="px-2.5 py-2 rounded-xl border border-red-300 text-xs text-red-700 hover:bg-red-50 transition"
+                        className="shrink-0 px-2.5 py-2 rounded-xl border border-red-300 text-xs text-red-700 hover:bg-red-50 transition"
                       >
                         Ta bort
                       </button>
@@ -2032,6 +2069,56 @@ export default function B2BPortalPage() {
                 className="px-4 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] disabled:opacity-50 transition"
               >
                 {safetyDispatching ? "Skickar ut..." : "Skicka ut trygghetsenkät till Påminnelser"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const cleanQs = safetyQuestions.map((q) => q.trim()).filter(Boolean);
+                  if (cleanQs.length === 0) return;
+                  const tpl = {
+                    id: `${Date.now()}`,
+                    title: safetyTitle.trim() || "Enkätmall",
+                    questions: cleanQs,
+                    savedAt: new Date().toISOString().slice(0, 16).replace("T", " "),
+                  };
+                  const nextTpls = [tpl, ...surveyTemplates];
+                  setSurveyTemplates(nextTpls);
+                  try {
+                    window.localStorage.setItem(
+                      "falk_b2b_survey_templates_v1",
+                      JSON.stringify(nextTpls)
+                    );
+                  } catch {}
+                  setSafetyStatusMsg(`Sparade mallen "${tpl.title}" i Arkivet.`);
+                }}
+                className="px-3.5 py-2 rounded-xl border border-[#4E5C4B]/30 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+              >
+                Spara som mall i Arkiv
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const cleanQs = safetyQuestions.map((q) => q.trim()).filter(Boolean);
+                  const entry = {
+                    id: `${Date.now()}`,
+                    title: safetyTitle.trim() || "Enkät",
+                    questionsCount: cleanQs.length,
+                    deadline: safetyRemindAt || undefined,
+                    archivedAt: new Date().toISOString().slice(0, 16).replace("T", " "),
+                  };
+                  const nextArch = [entry, ...archivedSurveys];
+                  setArchivedSurveys(nextArch);
+                  try {
+                    window.localStorage.setItem(
+                      "falk_b2b_archived_surveys_v1",
+                      JSON.stringify(nextArch)
+                    );
+                  } catch {}
+                  setSafetyStatusMsg(`Arkiverade enkäten "${entry.title}".`);
+                }}
+                className="px-3.5 py-2 rounded-xl border border-[#4E5C4B]/20 bg-[#F7F2E8] text-xs font-medium text-[#4E5C4B] hover:text-[#1C211B] transition"
+              >
+                Arkivera enkät
               </button>
             </div>
           </form>
@@ -3241,7 +3328,257 @@ export default function B2BPortalPage() {
           />
           </div>
 
-          {/* Liten chattbubbla i nedre högra hörnet för FALK B2B-hjälp */}
+        {/* Anpassningsbar pulsmätning (snabbval, flerval, fritext & obligatorisk flagga) */}
+        <section className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold text-[#1C211B]">
+                Pulsmätning (anpassningsbara frågor)
+              </h2>
+              <p className="text-xs text-[#4E5C4B] mt-0.5">
+                Anpassa pulsfrågor med snabbval, flerval, fritext och obligatorisk/valfri markering.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPulseQuestions((prev) => [...prev, ""])}
+              className="px-3 py-1.5 rounded-xl border border-[#4E5C4B]/25 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+            >
+              + Lägg till pulsfråga
+            </button>
+          </div>
+          <div className="space-y-2.5">
+            {pulseQuestions.map((pq, idx) => (
+              <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center gap-2 min-w-0">
+                <span className="text-[11px] font-semibold text-[#4E5C4B] w-5 shrink-0">
+                  {idx + 1}.
+                </span>
+                <input
+                  type="text"
+                  value={pq}
+                  onChange={(e) =>
+                    setPulseQuestions((prev) =>
+                      prev.map((item, i) => (i === idx ? e.target.value : item))
+                    )
+                  }
+                  placeholder="Skriv pulsfråga..."
+                  className="min-w-0 flex-1 rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
+                />
+                <select
+                  aria-label={`Pulsfrågetyp ${idx + 1}`}
+                  value={
+                    /\[snabbval:/i.test(pq)
+                      ? "snabbval"
+                      : /\[flerval:/i.test(pq)
+                        ? "flerval"
+                        : "fritext"
+                  }
+                  onChange={(e) => {
+                    const mode = e.target.value;
+                    const cleanBase = pq
+                      .replace(/\[(snabbval|flerval|fritext):[^\]]+\]/gi, "")
+                      .trim();
+                    const suffix =
+                      mode === "snabbval"
+                        ? " [snabbval:1 – Låg,2,3 – Medel,4,5 – Hög]"
+                        : mode === "flerval"
+                          ? " [flerval:Tempo,Riktning,Fokus,Återhämtning]"
+                          : "";
+                    setPulseQuestions((prev) =>
+                      prev.map((item, i) => (i === idx ? `${cleanBase}${suffix}`.trim() : item))
+                    );
+                  }}
+                  className="shrink-0 rounded-xl border border-[#4E5C4B]/25 bg-white px-2.5 py-2 text-xs text-[#1C211B]"
+                >
+                  <option value="fritext">Fritext</option>
+                  <option value="snabbval">Snabbval (1–5)</option>
+                  <option value="flerval">Flerval</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPulseQuestions((prev) =>
+                      prev.map((item, i) => {
+                        if (i !== idx) return item;
+                        const trimmed = item.trim();
+                        return trimmed.startsWith("*")
+                          ? trimmed.replace(/^\*\s*/, "")
+                          : `* ${trimmed}`;
+                      })
+                    )
+                  }
+                  className={`shrink-0 px-2.5 py-2 rounded-xl border text-xs font-medium transition ${
+                    pq.trim().startsWith("*")
+                      ? "border-[#4E5C4B] bg-[#4E5C4B] text-white"
+                      : "border-[#4E5C4B]/25 bg-white text-[#1C211B] hover:bg-[#E8DCC4]/60"
+                  }`}
+                >
+                  {pq.trim().startsWith("*") ? "Obligatorisk *" : "Valfri"}
+                </button>
+                {pulseQuestions.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setPulseQuestions((prev) => prev.filter((_, i) => i !== idx))}
+                    className="shrink-0 px-2.5 py-2 rounded-xl border border-red-300 text-xs text-red-700 hover:bg-red-50 transition"
+                  >
+                    Ta bort
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#4E5C4B]/10">
+            <span className="text-[11px] text-[#4E5C4B]">
+              Spara en genomförd/gemensam pulssession till Arkivet:
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const sess = {
+                  id: `${Date.now()}`,
+                  title: pulseTitle.trim() || "Medarbetarsession / Puls",
+                  summary:
+                    jointPulseSummary.trim() ||
+                    pulseQuestions.map((q) => q.trim()).filter(Boolean).join(" · "),
+                  savedAt: new Date().toISOString().slice(0, 16).replace("T", " "),
+                };
+                const nextSess = [sess, ...archivedSessions];
+                setArchivedSessions(nextSess);
+                try {
+                  window.localStorage.setItem(
+                    "falk_b2b_archived_sessions_v1",
+                    JSON.stringify(nextSess)
+                  );
+                } catch {}
+                setSuccessMsg(`Sparade sessionen "${sess.title}" i Arkivet.`);
+              }}
+              className="px-3 py-1.5 rounded-xl border border-[#4E5C4B]/30 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+            >
+              Spara session till Arkiv
+            </button>
+          </div>
+        </section>
+
+        {/* Arkiv för enkätmallar, tidigare enkäter och sessioner med medarbetare */}
+        <section id="arkiv" className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-[#1C211B]">
+                Arkiv · Mallar, tidigare enkäter & sessioner
+              </h2>
+              <p className="text-xs text-[#4E5C4B] mt-0.5">
+                Återanvänd sparade enkätmallar och följ upp tidigare enkäter samt sessioner med medarbetare.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: "templates", label: `Enkätmallar (${surveyTemplates.length})` },
+                  { id: "surveys", label: `Tidigare enkäter (${archivedSurveys.length})` },
+                  { id: "sessions", label: `Sessioner (${archivedSessions.length})` },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setArchiveTab(t.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
+                    archiveTab === t.id
+                      ? "bg-[#4E5C4B] text-white border-[#4E5C4B]"
+                      : "bg-white text-[#1C211B] border-[#4E5C4B]/20 hover:bg-[#E8DCC4]/60"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {archiveTab === "templates" && (
+            <div className="space-y-2">
+              {surveyTemplates.length === 0 ? (
+                <p className="text-xs text-[#4E5C4B]">
+                  Inga sparade enkätmallar ännu. Klicka på &ldquo;Spara som mall i Arkiv&rdquo; i enkäten.
+                </p>
+              ) : (
+                surveyTemplates.map((tpl) => (
+                  <div
+                    key={tpl.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/90 border border-[#4E5C4B]/15 p-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold text-[#1C211B]">{tpl.title}</div>
+                      <div className="text-[11px] text-[#4E5C4B]">
+                        {tpl.questions.length} frågor · Sparad {tpl.savedAt}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSafetyTitle(tpl.title);
+                        setSafetyQuestions(tpl.questions);
+                        setSafetyStatusMsg(`Läste in mallen "${tpl.title}".`);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition shrink-0"
+                    >
+                      Använd mall
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {archiveTab === "surveys" && (
+            <div className="space-y-2">
+              {archivedSurveys.length === 0 ? (
+                <p className="text-xs text-[#4E5C4B]">
+                  Inga arkiverade enkäter ännu. Klicka på &ldquo;Arkivera enkät&rdquo; för att spara en historikpost.
+                </p>
+              ) : (
+                archivedSurveys.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/90 border border-[#4E5C4B]/15 p-3 text-xs"
+                  >
+                    <div>
+                      <div className="font-semibold text-[#1C211B]">{item.title}</div>
+                      <div className="text-[11px] text-[#4E5C4B]">
+                        {item.questionsCount} frågor · Arkiverad {item.archivedAt}
+                        {item.deadline ? ` · Deadline ${item.deadline}` : ""}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {archiveTab === "sessions" && (
+            <div className="space-y-2">
+              {archivedSessions.length === 0 ? (
+                <p className="text-xs text-[#4E5C4B]">
+                  Inga sparade medarbetarsessioner ännu. Klicka på &ldquo;Spara session till Arkiv&rdquo; i pulsmätningen.
+                </p>
+              ) : (
+                archivedSessions.map((s) => (
+                  <div
+                    key={s.id}
+                    className="rounded-xl bg-white/90 border border-[#4E5C4B]/15 p-3 text-xs space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#1C211B]">{s.title}</span>
+                      <span className="text-[11px] text-[#4E5C4B]">{s.savedAt}</span>
+                    </div>
+                    <p className="text-[11px] text-[#4E5C4B] whitespace-pre-line">{s.summary}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </section>
+
+                    {/* Liten chattbubbla i nedre högra hörnet för FALK B2B-hjälp */}
           <div className="fixed bottom-5 right-5 z-30 flex flex-col items-end gap-2.5">
             {b2bHelpOpen && (
               <aside
