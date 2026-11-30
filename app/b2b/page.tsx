@@ -1319,6 +1319,83 @@ export default function B2BPortalPage() {
 
           <div className="min-w-0 space-y-8">
 
+        {!accessDeniedMsg && (
+          <section
+            aria-label="Snabbstart och nästa steg"
+            className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-5 space-y-4 min-w-0"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#4E5C4B]">
+                  Snabbstart · Nästa steg
+                </p>
+                <h2 className="text-base font-semibold text-[#1C211B]">
+                  Välj arbetsflöde för {orgInfo?.name || "organisationen"}
+                </h2>
+              </div>
+              <span className="text-[11px] px-2.5 py-1 rounded-full bg-[#E8DCC4] text-[#1C211B] font-medium shrink-0">
+                k-anonymitet ≥ 5
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 min-w-0">
+              <div className="rounded-xl border border-[#4E5C4B]/15 bg-white/85 p-4 flex flex-col justify-between gap-3 min-w-0">
+                <div className="space-y-1 min-w-0">
+                  <div className="text-xs font-semibold text-[#1C211B]">
+                    1. Skicka puls eller trygghetsenkät
+                  </div>
+                  <p className="text-xs text-[#4E5C4B] leading-relaxed">
+                    Bygg frågor, sätt svarsfrist och skicka utskick till teamet.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSelectB2bTab("matningar")}
+                  className="self-start px-3 py-1.5 rounded-lg bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition shrink-0"
+                >
+                  Öppna mätningar &amp; enkäter
+                </button>
+              </div>
+
+              <div className="rounded-xl border border-[#4E5C4B]/15 bg-white/85 p-4 flex flex-col justify-between gap-3 min-w-0">
+                <div className="space-y-1 min-w-0">
+                  <div className="text-xs font-semibold text-[#1C211B]">
+                    2. Följ upp teamåtgärder
+                  </div>
+                  <p className="text-xs text-[#4E5C4B] leading-relaxed">
+                    Granska handlingsplaner, ansvariga roller och uppföljningsdatum.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSelectB2bTab("oversikt")}
+                  className="self-start px-3 py-1.5 rounded-lg bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition shrink-0"
+                >
+                  Öppna översikt &amp; uppföljning
+                </button>
+              </div>
+
+              <div className="rounded-xl border border-[#4E5C4B]/15 bg-white/85 p-4 flex flex-col justify-between gap-3 min-w-0">
+                <div className="space-y-1 min-w-0">
+                  <div className="text-xs font-semibold text-[#1C211B]">
+                    3. Logga OSA / SAM-risk
+                  </div>
+                  <p className="text-xs text-[#4E5C4B] leading-relaxed">
+                    Dokumentera arbetsbelastning, förebyggande åtgärder och uppföljning.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSelectB2bTab("organisation")}
+                  className="self-start px-3 py-1.5 rounded-lg bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition shrink-0"
+                >
+                  Öppna organisation &amp; OSA/SAM
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+
         {(b2bNavTab === "oversikt" || b2bNavTab === "alla") && (
           <div id="oversikt" className="space-y-8">
 
