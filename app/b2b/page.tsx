@@ -420,7 +420,12 @@ export default function B2BPortalPage() {
           setCallerRole(resolvedRole);
         }
       } catch (err: any) {
-        setErrorMsg(err?.message || "Ett oväntat fel uppstod vid hämtning av organisationsdata.");
+        const rawMsg = err?.message || "";
+        setErrorMsg(
+          rawMsg === "Failed to fetch"
+            ? `Kunde inte nå backend (${BACKEND_URL}). Kontrollera att API-servern är igång och nåbar.`
+            : rawMsg || "Ett oväntat fel uppstod vid hämtning av organisationsdata."
+        );
       } finally {
         setLoadingData(false);
       }
