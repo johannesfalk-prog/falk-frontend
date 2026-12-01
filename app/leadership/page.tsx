@@ -95,10 +95,6 @@ export default function WayjsLeadershipPage() {
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>([]);
   const [feedbackList, setFeedbackList] = useState<FeedbackEntry[]>([]);
 
-  const [feedbackText, setFeedbackText] = useState('');
-  const [feedbackRating, setFeedbackRating] = useState<'up' | 'down'>('up');
-  const [submittingFeedback, setSubmittingFeedback] = useState(false);
-  const [feedbackStatus, setFeedbackStatus] = useState<string | null>(null);
   const [selectedTicketKey, setSelectedTicketKey] = useState<string | null>(null);
 
   const loadLeadershipData = useCallback(async (token: string, selectedDays: number) => {
@@ -184,34 +180,6 @@ export default function WayjsLeadershipPage() {
     };
   }, [days, loadLeadershipData, router]);
 
-  async function handleSendFeedback(e: React.FormEvent) {
-    e.preventDefault();
-    const trimmed = feedbackText.trim();
-    if (!trimmed || !userId || !accessToken) return;
-
-    setSubmittingFeedback(true);
-    setFeedbackStatus(null);
-    try {
-      const { error } = await supabase.from('message_feedback').insert({
-        user_id: userId,
-        message_id: 'leadership-freeform',
-        rating: feedbackRating,
-        feedback_text: trimmed,
-      });
-
-      if (error) {
-        setFeedbackStatus(`Kunde inte spara feedback: ${error.message}`);
-      } else {
-        setFeedbackText('');
-        setFeedbackStatus('Feedback sparad och synlig i Wayjs ledningsvy.');
-        await loadLeadershipData(accessToken, days);
-      }
-    } catch {
-      setFeedbackStatus('Ett fel uppstod vid sparande av feedback.');
-    } finally {
-      setSubmittingFeedback(false);
-    }
-  }
 
   if (!authorized && loading) {
     return (
@@ -383,50 +351,6 @@ export default function WayjsLeadershipPage() {
         </section>
 
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="rounded-xl border border-[#1F241D]/15 bg-white/65 p-5 space-y-4">
-            <h2 className="text-base font-semibold">Skicka feedback med egna ord</h2>
-            <p className="text-xs opacity-75">
-              Din fritext sparas i message_feedback och blir synlig för dig och Wayjs ledning.
-            </p>
-            <form onSubmit={handleSendFeedback} className="space-y-3">
-              <div className="flex items-center gap-3 text-xs">
-                <label className="flex items-center gap-1.5">
-                  <input
-                    type="radio"
-                    name="rating"
-                    checked={feedbackRating === 'up'}
-                    onChange={() => setFeedbackRating('up')}
-                  />
-                  Positiv (up)
-                </label>
-                <label className="flex items-center gap-1.5">
-                  <input
-                    type="radio"
-                    name="rating"
-                    checked={feedbackRating === 'down'}
-                    onChange={() => setFeedbackRating('down')}
-                  />
-                  Förbättring / negativ (down)
-                </label>
-              </div>
-              <textarea
-                rows={4}
-                value={feedbackText}
-                onChange={(e) => setFeedbackText(e.target.value)}
-                placeholder="Skriv med egna ord hur FALK hjälper eller var det kan bli bättre..."
-                className="w-full rounded-lg border border-[#1F241D]/25 bg-white/85 p-3 text-sm"
-              />
-              <button
-                type="submit"
-                disabled={submittingFeedback || !feedbackText.trim()}
-                className="rounded-lg bg-[#1F241D] text-[#E8DCC4] px-4 py-2 text-sm disabled:opacity-40"
-              >
-                {submittingFeedback ? 'Skickar...' : 'Skicka fritextfeedback'}
-              </button>
-              {feedbackStatus && <p className="text-xs opacity-85">{feedbackStatus}</p>}
-            </form>
-          </div>
-
           <div className="rounded-xl border border-[#1F241D]/15 bg-white/65 p-5 space-y-3">
             <h2 className="text-base font-semibold">Senaste fritextfeedback till ledningen</h2>
             <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
@@ -453,7 +377,7 @@ export default function WayjsLeadershipPage() {
                     >
                       <div className="flex items-center justify-between text-[11px] opacity-70">
                         <span>
-                          Betyg: {item.rating === 'up' ? 'Positiv (upp)' : item.rating === 'down' ? 'Förbättring / negativ (down)' : item.rating || 'ej angivet'}
+                          Betyg: {item.rating === 'up' ? 'Positiv' : item.rating === 'down' ? 'Förbättring' : item.rating || 'ej angivet'}
                         </span>
                         <span>
                           {item.created_at

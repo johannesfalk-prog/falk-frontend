@@ -1430,7 +1430,7 @@ export default function ActionModals({
                   checked={selectedFeedbackRating === 'up'}
                   onChange={() => setSelectedFeedbackRating('up')}
                 />
-                <span>Positiv (upp)</span>
+                <span>Positiv</span>
               </label>
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input
@@ -1439,7 +1439,7 @@ export default function ActionModals({
                   checked={selectedFeedbackRating === 'down'}
                   onChange={() => setSelectedFeedbackRating('down')}
                 />
-                <span>Förbättring / negativ (down)</span>
+                <span>Förbättring</span>
               </label>
             </div>
 
