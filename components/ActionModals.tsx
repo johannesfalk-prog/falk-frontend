@@ -237,6 +237,7 @@ export default function ActionModals({
 
   // Feedback state
   const [feedbackComment, setFeedbackComment] = useState('');
+  const [includeContext, setIncludeContext] = useState(true);
   const [selectedFeedbackRating, setSelectedFeedbackRating] = useState<'up' | 'down'>(
     feedbackSentiment === 'negative' ? 'down' : 'up'
   );
@@ -1446,6 +1447,32 @@ export default function ActionModals({
             <p className={`text-xs ${subText}`}>
               Din återkoppling hjälper oss att kvalitetssäkra FALK enligt Wayjs principer.
             </p>
+
+            {selectedMessageContent.trim() && (
+              <div className={`rounded-lg border px-3 py-2 text-xs space-y-1.5 ${
+                darkMode ? 'bg-white/[0.03] border-white/10' : 'bg-[#F3ECE0] border-[#1F241D]/15'
+              }`}>
+                <label className="flex items-start gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={includeContext}
+                    onChange={(e) => setIncludeContext(e.target.checked)}
+                    className="mt-0.5 rounded"
+                  />
+                  <span>
+                    <span className="font-medium block">Ta med FALKs svar som kontext</span>
+                    <span className="opacity-70 block">
+                      Gör det lättare att förstå svaret som feedbacken gäller.
+                    </span>
+                  </span>
+                </label>
+                {includeContext && (
+                  <p className="text-[11px] opacity-75 line-clamp-3 pl-5 whitespace-pre-wrap">
+                    “{selectedMessageContent.trim()}”
+                  </p>
+                )}
+              </div>
+            )}
 
             <textarea
               rows={3}

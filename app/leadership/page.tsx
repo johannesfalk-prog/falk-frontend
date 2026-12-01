@@ -94,6 +94,7 @@ export default function WayjsLeadershipPage() {
   const [stats, setStats] = useState<LeadershipStatsPayload | null>(null);
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>([]);
   const [feedbackList, setFeedbackList] = useState<FeedbackEntry[]>([]);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const [selectedTicketKey, setSelectedTicketKey] = useState<string | null>(null);
 
@@ -390,17 +391,44 @@ export default function WayjsLeadershipPage() {
                         {isOpen ? 'Dölj ticket-kontext' : 'Visa ticket-kontext'}
                       </p>
                       {isOpen && (
-                        <div className="mt-2 pt-2 border-t border-[#1F241D]/15 text-[11px] space-y-1 opacity-85">
-                          {item.id && <p>Ticket-ID: {item.id}</p>}
-                          {item.message_id && <p>Meddelande-ID: {item.message_id}</p>}
-                          {item.session_id && <p>Samtal / Session: {item.session_id}</p>}
-                          {item.context_mode && <p>Kontextläge: {item.context_mode}</p>}
-                          {item.message_excerpt && (
-                            <p className="whitespace-pre-wrap">Utdrag: {item.message_excerpt}</p>
+                        <div
+                          className="mt-2 pt-2 border-t border-[#1F241D]/15 text-[11px] space-y-2 opacity-90"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {item.message_excerpt ? (
+                            <div className="rounded-lg bg-[#1F241D]/[0.04] px-2.5 py-2 space-y-1">
+                              <p className="font-semibold text-[11px]">FALKs svar som feedbacken gäller:</p>
+                              <p className="whitespace-pre-wrap leading-relaxed">{item.message_excerpt}</p>
+                            </div>
+                          ) : (
+                            <p className="italic opacity-75">
+                              Inget FALK-svar bifogat som kontext på denna feedbackpost.
+                            </p>
                           )}
-                          {!item.id && !item.message_id && !item.session_id && !item.message_excerpt && (
-                            <p>Ingen ytterligare teknisk kontext lagrad på denna post.</p>
-                          )}
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] opacity-80">
+                            <div className="space-y-0.5">
+                              {item.id && (
+                                <div className="flex items-center gap-2">
+                                  <span>Ticket-ID: {item.id}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      navigator.clipboard?.writeText(String(item.id));
+                                      setCopiedId(String(item.id));
+                                      setTimeout(() => setCopiedId(null), 1500);
+                                    }}
+                                    className="underline hover:opacity-100"
+                                  >
+                                    {copiedId === String(item.id) ? 'Kopierat' : 'Kopiera'}
+                                  </button>
+                                </div>
+                              )}
+                              {item.message_id && <p>Meddelande-ID: {item.message_id}</p>}
+                              {item.session_id && <p>Samtal / Session: {item.session_id}</p>}
+                              {item.context_mode && <p>Kontextläge: {item.context_mode}</p>}
+                            </div>
+                          </div>
                         </div>
                       )}
                     </div>
