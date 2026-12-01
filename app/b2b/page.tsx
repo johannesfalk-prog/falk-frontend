@@ -1020,7 +1020,7 @@ export default function B2BPortalPage() {
         ((sessionUserId && m.user_id === sessionUserId) ||
           (sessionEmail && m.email && m.email.toLowerCase() === sessionEmail.toLowerCase()))
     );
-    return me?.role || "hr_viewer";
+    return me?.role || "member";
   }, [callerRole, members, sessionUserId, sessionEmail]);
 
   const isOrgAdmin = effectiveRole === "org_admin";
@@ -1572,6 +1572,9 @@ export default function B2BPortalPage() {
                       >
                         Organisation – Team B2B (alla medlemmar)
                       </a>
+                      <p className="text-[11px] text-[#4E5C4B] leading-snug pt-0.5">
+                        Moderatorrum kräver aktivt Premium-medlemskap eller giltig rumskod (?room=).
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -2615,13 +2618,15 @@ export default function B2BPortalPage() {
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <button
                 type="button"
-                disabled={followupDispatching}
+                disabled={followupDispatching || !isOrgAdmin}
                 onClick={handleDispatchFollowupReminders}
                 className="px-4 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] disabled:opacity-50 transition"
               >
-                {followupDispatching
-                  ? "Skickar uppföljning..."
-                  : "Skicka handlingspunkter till Påminnelser"}
+                {!isOrgAdmin
+                  ? "Endast org_admin kan skicka uppföljning"
+                  : followupDispatching
+                    ? "Skickar uppföljning..."
+                    : "Skicka handlingspunkter till Påminnelser"}
               </button>
             </div>
           </div>
@@ -3394,9 +3399,13 @@ export default function B2BPortalPage() {
           <B2BSuiteTools
             activeTab={b2bNavTab === "arkiv" ? "oversikt" : b2bNavTab}
             orgName={orgInfo?.name || "Organisationen"}
+            currentRole={effectiveRole}
+            isOrgAdmin={isOrgAdmin}
           />
           </div>
 
+        {(b2bNavTab === "matningar" || b2bNavTab === "alla") && (
+          <div className="space-y-8">
         {/* Anpassningsbar pulsmätning (snabbval, flerval, fritext & obligatorisk flagga) */}
         <section className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3527,6 +3536,8 @@ export default function B2BPortalPage() {
             </button>
           </div>
         </section>
+          </div>
+        )}
 
         {/* Arkiv för enkätmallar, tidigare enkäter och sessioner med medarbetare */}
         {(b2bNavTab === "arkiv" || b2bNavTab === "alla") && (

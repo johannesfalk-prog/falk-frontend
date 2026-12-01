@@ -60,7 +60,40 @@ export default function ModeratorGuard({
           .eq('user_id', user.id)
           .maybeSingle();
 
-        if (profileError || !profile?.is_premium) {
+        let hasAccess = !profileError && Boolean(profile?.is_premium);
+
+        if (!hasAccess) {
+          try {
+            const { data: seatRpc, error: seatRpcError } = await supabase.rpc(
+              'user_has_active_b2b_seat',
+              { p_user_id: user.id }
+            );
+            if (!seatRpcError && Boolean(seatRpc)) {
+              hasAccess = true;
+            }
+          } catch {
+            // Fallback till tabellkontroll nedan om RPC saknar signatur på klienten
+          }
+        }
+
+        if (!hasAccess) {
+          try {
+            const { data: memberRow, error: memberError } = await supabase
+              .from('organization_members')
+              .select('org_id')
+              .eq('user_id', user.id)
+              .eq('status', 'active')
+              .limit(1)
+              .maybeSingle();
+            if (!memberError && Boolean(memberRow?.org_id)) {
+              hasAccess = true;
+            }
+          } catch {
+            // Ingen aktiv B2B-plats hittad
+          }
+        }
+
+        if (!hasAccess) {
           if (active) router.replace('/');
           return;
         }

@@ -12,6 +12,8 @@ export type B2BNavCategory =
 interface B2BSuiteToolsProps {
   activeTab: B2BNavCategory;
   orgName?: string;
+  currentRole?: string | null;
+  isOrgAdmin?: boolean;
 }
 
 interface ActionPlanItem {
@@ -201,6 +203,8 @@ const INITIAL_RETENTION: RetentionPolicyRow[] = [
 export default function B2BSuiteTools({
   activeTab,
   orgName = "Organisationen",
+  currentRole = null,
+  isOrgAdmin = false,
 }: B2BSuiteToolsProps) {
   const showMeasurements = activeTab === "matningar" || activeTab === "alla";
   const showOverview = activeTab === "oversikt" || activeTab === "alla";
@@ -513,9 +517,22 @@ export default function B2BSuiteTools({
             </div>
           </form>
 
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#4E5C4B] bg-[#F7F2E8]/80 border border-[#4E5C4B]/15 rounded-xl px-3.5 py-2">
+            <span>
+              Kedja: <strong className="text-[#1C211B]">Signal</strong> → <strong className="text-[#1C211B]">Åtgärd</strong> → <strong className="text-[#1C211B]">Uppföljning</strong>
+            </span>
+            <span>
+              Uppföljda åtgärder: <strong className="text-[#1C211B]">{plans.filter((p) => p.status === "Uppföljd").length}</strong> / {plans.length}
+            </span>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {plans.map((plan) => {
               const meetsK = plan.cohortCount >= 5;
+              const followupStateLabel =
+                plan.status === "Uppföljd"
+                  ? `Uppföljning klar · Måldatum ${plan.dueDate}`
+                  : `Uppföljning väntar · Måldatum ${plan.dueDate}`;
               return (
                 <div
                   key={plan.id}
@@ -523,7 +540,7 @@ export default function B2BSuiteTools({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold uppercase tracking-wide text-[#4E5C4B]">
-                      {plan.sourceSurvey} · {plan.dueDate}
+                      Signal: {plan.sourceSurvey} · {plan.dueDate}
                     </span>
                     <button
                       type="button"
@@ -533,7 +550,8 @@ export default function B2BSuiteTools({
                       {plan.status}
                     </button>
                   </div>
-                  <p className="text-sm font-medium text-[#1C211B]">{plan.title}</p>
+                  <p className="text-sm font-medium text-[#1C211B]">Åtgärd: {plan.title}</p>
+                  <p className="text-[11px] text-[#4E5C4B]">{followupStateLabel}</p>
                   {(followUpHistory[plan.id] || []).length > 0 && (
                     <p className="text-[11px] text-[#4E5C4B]">
                       Senaste uppföljning: {followUpHistory[plan.id][0].nextStatus} ({followUpHistory[plan.id][0].at})
@@ -1290,9 +1308,14 @@ export default function B2BSuiteTools({
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <div className="rounded-xl border border-[#4E5C4B]/15 bg-white/90 p-4 space-y-3">
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-[#4E5C4B]">
-              Roll- &amp; behörighetsmatris
-            </h4>
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-[#4E5C4B]">
+                Roll- &amp; behörighetsmatris
+              </h4>
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#F7F2E8] border border-[#4E5C4B]/15 text-[#1C211B] font-medium">
+                Aktiv roll: {currentRole || "member"}{isOrgAdmin ? " · Admin" : ""}
+              </span>
+            </div>
             <div className="space-y-2 text-xs">
               {[
                 {
