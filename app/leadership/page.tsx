@@ -26,6 +26,11 @@ interface FeedbackEntry {
   id?: string;
   rating?: string | null;
   feedback_text?: string | null;
+  comment?: string | null;
+  message_id?: string | null;
+  session_id?: string | null;
+  message_excerpt?: string | null;
+  context_mode?: string | null;
   created_at?: string | null;
 }
 
@@ -94,6 +99,7 @@ export default function WayjsLeadershipPage() {
   const [feedbackRating, setFeedbackRating] = useState<'up' | 'down'>('up');
   const [submittingFeedback, setSubmittingFeedback] = useState(false);
   const [feedbackStatus, setFeedbackStatus] = useState<string | null>(null);
+  const [selectedTicketKey, setSelectedTicketKey] = useState<string | null>(null);
 
   const loadLeadershipData = useCallback(async (token: string, selectedDays: number) => {
     setLoading(true);
@@ -427,22 +433,55 @@ export default function WayjsLeadershipPage() {
               {feedbackList.length === 0 ? (
                 <p className="text-xs opacity-70">Ingen fritextfeedback registrerad ännu.</p>
               ) : (
-                feedbackList.map((item, idx) => (
-                  <div
-                    key={item.id || `${idx}`}
-                    className="rounded-lg border border-[#1F241D]/15 bg-[#E8DCC4]/40 p-3 space-y-1"
-                  >
-                    <div className="flex items-center justify-between text-[11px] opacity-70">
-                      <span>Betyg: {item.rating || 'ej angivet'}</span>
-                      <span>
-                        {item.created_at
-                          ? new Date(item.created_at).toLocaleString('sv-SE')
-                          : ''}
-                      </span>
+                feedbackList.map((item, idx) => {
+                  const ticketKey = item.id || `${idx}`;
+                  const isOpen = selectedTicketKey === ticketKey;
+                  const summaryText = item.feedback_text || item.comment || '';
+                  return (
+                    <div
+                      key={ticketKey}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setSelectedTicketKey(isOpen ? null : ticketKey)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedTicketKey(isOpen ? null : ticketKey);
+                        }
+                      }}
+                      className="rounded-lg border border-[#1F241D]/15 bg-[#E8DCC4]/40 hover:bg-[#E8DCC4]/65 transition p-3 space-y-1.5 cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between text-[11px] opacity-70">
+                        <span>
+                          Betyg: {item.rating === 'up' ? 'Positiv (upp)' : item.rating === 'down' ? 'Förbättring / negativ (down)' : item.rating || 'ej angivet'}
+                        </span>
+                        <span>
+                          {item.created_at
+                            ? new Date(item.created_at).toLocaleString('sv-SE')
+                            : ''}
+                        </span>
+                      </div>
+                      <p className="text-xs whitespace-pre-wrap">{summaryText}</p>
+                      <p className="text-[11px] underline opacity-75">
+                        {isOpen ? 'Dölj ticket-kontext' : 'Visa ticket-kontext'}
+                      </p>
+                      {isOpen && (
+                        <div className="mt-2 pt-2 border-t border-[#1F241D]/15 text-[11px] space-y-1 opacity-85">
+                          {item.id && <p>Ticket-ID: {item.id}</p>}
+                          {item.message_id && <p>Meddelande-ID: {item.message_id}</p>}
+                          {item.session_id && <p>Samtal / Session: {item.session_id}</p>}
+                          {item.context_mode && <p>Kontextläge: {item.context_mode}</p>}
+                          {item.message_excerpt && (
+                            <p className="whitespace-pre-wrap">Utdrag: {item.message_excerpt}</p>
+                          )}
+                          {!item.id && !item.message_id && !item.session_id && !item.message_excerpt && (
+                            <p>Ingen ytterligare teknisk kontext lagrad på denna post.</p>
+                          )}
+                        </div>
+                      )}
                     </div>
-                    <p className="text-xs whitespace-pre-wrap">{item.feedback_text}</p>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>

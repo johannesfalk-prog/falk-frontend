@@ -347,6 +347,7 @@ function downloadFinalCompassPdf(params: {
 export default function ModeratorPage() {
   const router = useRouter();
   const [hasPremiumSession, setHasPremiumSession] = useState<boolean>(false);
+  const [hasAccountSession, setHasAccountSession] = useState<boolean>(false);
   const [hasB2BAccess, setHasB2BAccess] = useState<boolean>(false);
 
   useEffect(() => {
@@ -367,9 +368,15 @@ export default function ModeratorPage() {
           }
         }
         if (!user) {
-          if (active) setHasPremiumSession(false);
+          if (active) {
+            setHasPremiumSession(false);
+            setHasAccountSession(false);
+            setHasB2BAccess(false);
+            setContextMode('private');
+          }
           return;
         }
+        if (active) setHasAccountSession(true);
         let resolvedAccountName = "";
         const metaObj = (user.user_metadata || {}) as Record<string, unknown>;
         const metaCandidate = [metaObj.full_name, metaObj.name, metaObj.display_name].find(
@@ -409,6 +416,28 @@ export default function ModeratorPage() {
               return st !== 'revoked' && st !== 'inactive';
             });
           }
+          if (!isB2B) {
+            const { data: altMembers, error: altErr } = await supabase
+              .from('organization_members')
+              .select('id, status')
+              .eq('user_id', user.id)
+              .limit(5);
+            if (!altErr && Array.isArray(altMembers)) {
+              isB2B = altMembers.some((m: Record<string, unknown>) => {
+                const st = String(m?.status || 'active').toLowerCase();
+                return st !== 'revoked' && st !== 'inactive';
+              });
+            }
+          }
+          if (!isB2B) {
+            const { data: seatData, error: seatErr } = await supabase.rpc(
+              'user_has_active_b2b_seat',
+              { p_user_id: user.id }
+            );
+            if (!seatErr && seatData === true) {
+              isB2B = true;
+            }
+          }
         } catch {
           isB2B = false;
         }
@@ -427,6 +456,7 @@ export default function ModeratorPage() {
       } catch {
         if (active) {
           setHasPremiumSession(false);
+          setHasAccountSession(false);
           setHasB2BAccess(false);
           setContextMode('private');
         }
@@ -1500,7 +1530,7 @@ export default function ModeratorPage() {
             </div>
 
             {/* Kontext-switch när inget rum är skapat ännu (Organisation / Team enbart för B2B) */}
-            {!roomCode && hasPremiumSession && (
+            {!roomCode && (hasPremiumSession || hasAccountSession || hasB2BAccess) && (
               <div className="inline-flex items-center rounded-full bg-[#E8DCC4] p-0.5 border border-[#1F241D]/10 text-[11px]">
                 <button
                   type="button"

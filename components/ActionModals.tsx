@@ -237,6 +237,9 @@ export default function ActionModals({
 
   // Feedback state
   const [feedbackComment, setFeedbackComment] = useState('');
+  const [selectedFeedbackRating, setSelectedFeedbackRating] = useState<'up' | 'down'>(
+    feedbackSentiment === 'negative' ? 'down' : 'up'
+  );
 
   // Reminder state
   const [reminderContent, setReminderContent] = useState('');
@@ -306,6 +309,7 @@ export default function ActionModals({
     }
     if (activeModal === 'feedback') {
       setFeedbackComment('');
+      setSelectedFeedbackRating(feedbackSentiment === 'negative' ? 'down' : 'up');
     }
     if (activeModal === 'reminder') {
       setReminderContent(selectedMessageContent.slice(0, 500));
@@ -635,8 +639,8 @@ export default function ActionModals({
         body: JSON.stringify({
           message_id: selectedMessageId || null,
           session_id: currentSessionId,
-          rating: feedbackSentiment === 'positive' ? 'up' : 'down',
-          sentiment: feedbackSentiment,
+          rating: selectedFeedbackRating,
+          sentiment: selectedFeedbackRating === 'up' ? 'positive' : 'negative',
           comment: feedbackComment.trim(),
           message_excerpt: selectedMessageContent.slice(0, 300),
         }),
@@ -1406,16 +1410,37 @@ export default function ActionModals({
         {activeModal === 'feedback' && (
           <form onSubmit={handleFeedbackSubmit} className="space-y-4">
             <div className="flex items-center gap-2">
-              {feedbackSentiment === 'positive' ? (
+              {selectedFeedbackRating === 'up' ? (
                 <ThumbsUp className="h-5 w-5 text-[#4E5C4B]" />
               ) : (
                 <ThumbsDown className="h-5 w-5 text-[#C57B57]" />
               )}
               <h2 className="text-lg font-semibold">
-                {feedbackSentiment === 'positive'
+                {selectedFeedbackRating === 'up'
                   ? 'Vad var hjälpsamt i svaret?'
                   : 'Rapportera eller ge feedback'}
               </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 text-xs">
+              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="radio"
+                  name="falk_feedback_rating"
+                  checked={selectedFeedbackRating === 'up'}
+                  onChange={() => setSelectedFeedbackRating('up')}
+                />
+                <span>Positiv (upp)</span>
+              </label>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="radio"
+                  name="falk_feedback_rating"
+                  checked={selectedFeedbackRating === 'down'}
+                  onChange={() => setSelectedFeedbackRating('down')}
+                />
+                <span>Förbättring / negativ (down)</span>
+              </label>
             </div>
 
             <p className={`text-xs ${subText}`}>
