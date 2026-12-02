@@ -643,7 +643,8 @@ export default function ActionModals({
           rating: selectedFeedbackRating,
           sentiment: selectedFeedbackRating === 'up' ? 'positive' : 'negative',
           comment: feedbackComment.trim(),
-          message_excerpt: selectedMessageContent.slice(0, 300),
+          include_context: includeContext,
+          message_excerpt: includeContext ? selectedMessageContent.slice(0, 300) : '',
         }),
       });
       if (!res.ok) {
