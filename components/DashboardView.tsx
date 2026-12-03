@@ -94,6 +94,54 @@ function formatShortDate(iso?: string): string {
   return d.toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' });
 }
 
+const FALK_PROFILE_TOPICS = [
+  'Värderingar',
+  'Övertygelser',
+  'Personlighet',
+  'Intressen och hobby',
+  'Drivkrafter',
+  'Behov',
+  'Erfarenheter',
+  'Relationer',
+  'Identitet',
+  'Känsloliv',
+  'Tankemönster',
+  'Beteenden',
+  'Drömmar och ambitioner',
+  'Livsåskådning',
+  'Förmågor',
+] as const;
+
+type CompassChartViewMode = 'default' | 'circle' | 'bar' | 'line';
+
+const COMPASS_CHART_STORAGE_KEY = 'falk_compass_chart_mode_v1';
+
+function normalizeTopicKey(raw?: string): string {
+  const clean = String(raw || '').trim();
+  if (!clean) return '';
+  const withoutPrefix = clean.startsWith('profil:') ? clean.slice('profil:'.length) : clean;
+  return withoutPrefix
+    .toLowerCase()
+    .replace(/å/g, 'a')
+    .replace(/ä/g, 'a')
+    .replace(/ö/g, 'o')
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+function resolveTopicLabel(raw?: string): string {
+  const clean = String(raw || '').trim();
+  if (!clean) return 'Kontinuitet';
+  const targetSlug = normalizeTopicKey(clean);
+  const found = FALK_PROFILE_TOPICS.find((t) => normalizeTopicKey(t) === targetSlug);
+  if (found) return found;
+  if (clean.startsWith('profil:')) {
+    const rawSlug = clean.slice('profil:'.length).replace(/_/g, ' ').trim();
+    return rawSlug ? rawSlug.charAt(0).toUpperCase() + rawSlug.slice(1) : 'Kontinuitet';
+  }
+  return clean;
+}
+
 export default function DashboardView({
   backendUrl,
   getAuthHeaders,
@@ -125,6 +173,22 @@ export default function DashboardView({
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [deletingMemoryId, setDeletingMemoryId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'overview' | 'journal' | 'memories'>('overview');
+  const [chartViewMode, setChartViewMode] = useState<CompassChartViewMode>(() => {
+    if (typeof window === 'undefined') return 'default';
+    try {
+      const saved = window.localStorage.getItem(COMPASS_CHART_STORAGE_KEY);
+      if (saved === 'default' || saved === 'circle' || saved === 'bar' || saved === 'line') {
+        return saved;
+      }
+    } catch {
+      // ignorerar lagringsfel
+    }
+    return 'default';
+  });
+  const [selectedProfileTopic, setSelectedProfileTopic] = useState<string>(FALK_PROFILE_TOPICS[0]);
+  const [profileInputText, setProfileInputText] = useState<string>('');
+  const [savingProfileMemory, setSavingProfileMemory] = useState<boolean>(false);
+  const [profileSaveNotice, setProfileSaveNotice] = useState<string | null>(null);
 
   const fetchDashboardData = useCallback(async () => {
     setLoading(true);
@@ -196,6 +260,109 @@ export default function DashboardView({
   useEffect(() => {
     fetchDashboardData();
   }, [fetchDashboardData]);
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(COMPASS_CHART_STORAGE_KEY, chartViewMode);
+    } catch {
+      // ignorerar lagringsfel
+    }
+  }, [chartViewMode]);
+
+  const deduplicatedMemories = useMemo(() => {
+    const ordered: MemoryItem[] = [];
+    const indexByKey = new Map<string, number>();
+
+    for (const mem of memories) {
+      const normCat = normalizeTopicKey(mem.category);
+      const normContent = String(mem.content || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const dedupeKey = normCat ? `topic:${normCat}` : `text:${normContent}`;
+      if (!dedupeKey || dedupeKey === 'text:') continue;
+
+      const existingIdx = indexByKey.get(dedupeKey);
+      if (existingIdx === undefined) {
+        indexByKey.set(dedupeKey, ordered.length);
+        ordered.push({
+          ...mem,
+          category: resolveTopicLabel(mem.category),
+        });
+      } else {
+        const current = ordered[existingIdx];
+        const nextText = String(mem.content || '').trim();
+        const currText = String(current.content || '').trim();
+        let mergedContent = currText;
+        if (nextText && nextText.toLowerCase() !== currText.toLowerCase()) {
+          if (currText.toLowerCase().includes(nextText.toLowerCase())) {
+            mergedContent = currText;
+          } else if (nextText.toLowerCase().includes(currText.toLowerCase())) {
+            mergedContent = nextText;
+          } else {
+            mergedContent = `${currText} | ${nextText}`;
+          }
+        }
+        ordered[existingIdx] = {
+          ...current,
+          content: mergedContent,
+          created_at: current.created_at || mem.created_at,
+        };
+      }
+    }
+
+    return ordered;
+  }, [memories]);
+
+  useEffect(() => {
+    const match = deduplicatedMemories.find(
+      (m) => normalizeTopicKey(m.category) === normalizeTopicKey(selectedProfileTopic)
+    );
+    setProfileInputText(match ? String(match.content || '') : '');
+  }, [selectedProfileTopic, deduplicatedMemories]);
+
+  const handleSaveProfileMemory = useCallback(async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const trimmed = profileInputText.trim();
+    if (!trimmed || savingProfileMemory) return;
+    setSavingProfileMemory(true);
+    setProfileSaveNotice(null);
+    const canonicalCat = `profil:${normalizeTopicKey(selectedProfileTopic)}`;
+    const displayLabel = resolveTopicLabel(selectedProfileTopic);
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(`${backendUrl}/api/memories`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...headers,
+        },
+        body: JSON.stringify({
+          category: canonicalCat,
+          topic: displayLabel,
+          content: trimmed,
+          merge: false,
+        }),
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => ({}));
+        const savedRow: MemoryItem = json?.memory || {
+          id: `local-${normalizeTopicKey(selectedProfileTopic)}`,
+          category: canonicalCat,
+          content: trimmed,
+          created_at: new Date().toISOString(),
+        };
+        setMemories((prev) => {
+          const targetKey = normalizeTopicKey(selectedProfileTopic);
+          const filtered = prev.filter((item) => normalizeTopicKey(item.category) !== targetKey);
+          return [savedRow, ...filtered];
+        });
+        setProfileSaveNotice(`Sparat under ${displayLabel}.`);
+      } else {
+        setProfileSaveNotice('Kunde inte spara just nu.');
+      }
+    } catch {
+      setProfileSaveNotice('Nätverksfel vid sparande.');
+    } finally {
+      setSavingProfileMemory(false);
+    }
+  }, [backendUrl, getAuthHeaders, profileInputText, savingProfileMemory, selectedProfileTopic]);
 
   // Senaste poäng: prioritera databasens senaste rad, annars prop/localStorage
   const activeScores = useMemo(() => {
@@ -703,174 +870,172 @@ export default function DashboardView({
               >
                 Personlig {compassValues ? `${compassValues.Personlig}%` : ''}
               </text>
-              <text
-                x={214}
-                y={radarGeometry.cy + 3}
-                textAnchor="end"
-                className="text-[10px] font-semibold fill-current"
-              >
-                Relation {compassValues ? `${compassValues.Relation}%` : ''}
-              </text>
-              <text
-                x={radarGeometry.cx}
-                y={210}
-                textAnchor="middle"
-                className="text-[10px] font-semibold fill-current"
-              >
-                Arbete {compassValues ? `${compassValues.Arbete}%` : ''}
-              </text>
-              <text
-                x={6}
-                y={radarGeometry.cy + 3}
-                textAnchor="start"
-                className="text-[10px] font-semibold fill-current"
-              >
-                Liv {compassValues ? `${compassValues.Liv}%` : ''}
-              </text>
             </svg>
-          </div>
-        </div>
 
-        {/* MIN UTVECKLING ÖVER TID (SVG LINJEGRAF) */}
-        <div className={`rounded-2xl p-5 border shadow-xs flex flex-col justify-between ${cardSurface}`}>
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <div>
-                <h3 className="text-sm font-bold">Utveckling över tid</h3>
-                <p className="text-[11px] opacity-70">
-                  Kompassindex per kalibreringstillfälle
-                </p>
+          <div className="w-full pt-2 border-t border-black/5 dark:border-white/10 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold opacity-80">
+                Diagramvisning (sparas automatiskt)
+              </span>
+              <div className="inline-flex flex-wrap items-center gap-1" role="group" aria-label="Välj diagramtyp">
+                {(
+                  [
+                    { id: 'default', label: 'Default' },
+                    { id: 'circle', label: 'Cirkeldiagram' },
+                    { id: 'bar', label: 'Stapeldiagram' },
+                    { id: 'line', label: 'Linjediagram' },
+                  ] as const
+                ).map((mode) => {
+                  const active = chartViewMode === mode.id;
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      onClick={() => setChartViewMode(mode.id)}
+                      className={`text-[11px] font-semibold px-2.5 py-1 rounded-full transition-colors ${
+                        active
+                          ? 'bg-[#4E5C4B] text-white'
+                          : `${subtleSurface} opacity-80 hover:opacity-100`
+                      }`}
+                    >
+                      {mode.label}
+                    </button>
+                  );
+                })}
               </div>
-              {trendSeries.length >= 2 && (
-                <span className="text-[11px] font-semibold text-[#C57B57]">
-                  {trendSeries[trendSeries.length - 1].avg -
-                    trendSeries[0].avg >=
-                  0
-                    ? `+${
-                        trendSeries[trendSeries.length - 1].avg -
-                        trendSeries[0].avg
-                      }%`
-                    : `${
-                        trendSeries[trendSeries.length - 1].avg -
-                        trendSeries[0].avg
-                      }%`}
-                </span>
-              )}
             </div>
 
-            {trendSeries.length === 0 ? (
-              <div
-                className={`rounded-xl p-6 border text-center text-xs opacity-70 my-4 ${subtleSurface}`}
-              >
-                Dina kalibreringar ritas ut här över tid så snart du sparat din
-                första kompassmätning.
-              </div>
-            ) : (
-              <div className="pt-2">
-                <svg
-                  viewBox="0 0 320 155"
-                  className="w-full h-40 overflow-visible"
-                  aria-label="Utveckling över tid"
-                >
-                  {[0, 50, 100].map((val) => {
-                    const y = 120 - (val / 100) * 95;
-                    return (
-                      <g key={val}>
-                        <line
-                          x1={28}
-                          y1={y}
-                          x2={305}
-                          y2={y}
-                          stroke={darkMode ? '#383630' : '#E2D7C3'}
-                          strokeDasharray="3 3"
-                          strokeWidth="1"
+            {chartViewMode === 'circle' && compassValues && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+                {COMPASS_FOUR.map((item) => {
+                  const val = Math.max(0, Math.min(100, compassValues[item.key] ?? 0));
+                  const radius = 22;
+                  const circ = 2 * Math.PI * radius;
+                  const dashOffset = circ - (val / 100) * circ;
+                  return (
+                    <div
+                      key={item.key}
+                      className={`rounded-xl p-2.5 border flex flex-col items-center text-center ${subtleSurface}`}
+                    >
+                      <svg className="w-14 h-14 -rotate-90" viewBox="0 0 56 56" aria-label={`${item.label} ${val}%`}>
+                        <circle
+                          cx="28"
+                          cy="28"
+                          r={radius}
+                          fill="none"
+                          stroke={darkMode ? '#3E3C35' : '#DFD5C3'}
+                          strokeWidth="5"
                         />
-                        <text
-                          x={22}
-                          y={y + 3}
-                          textAnchor="end"
-                          className="text-[9px] opacity-60 fill-current"
-                        >
-                          {val}
-                        </text>
-                      </g>
-                    );
-                  })}
+                        <circle
+                          cx="28"
+                          cy="28"
+                          r={radius}
+                          fill="none"
+                          stroke={({ Personlig: '#C57B57', Relation: '#4E5C4B', Arbete: '#8C6D46', Liv: '#5B7C8D' }[item.key] ?? '#C57B57')}
+                          strokeWidth="5"
+                          strokeDasharray={circ}
+                          strokeDashoffset={dashOffset}
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                      <span className="text-[11px] font-semibold mt-1">{item.label}</span>
+                      <span className="text-xs font-bold opacity-85">{val}%</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
-                  {trendSeries.length > 1 && (
+            {chartViewMode === 'bar' && compassValues && (
+              <div className="space-y-2 pt-1">
+                {COMPASS_FOUR.map((item) => {
+                  const val = Math.max(0, Math.min(100, compassValues[item.key] ?? 0));
+                  return (
+                    <div key={item.key} className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-semibold">{item.label}</span>
+                        <span className="font-bold opacity-85">{val}%</span>
+                      </div>
+                      <div className="h-2.5 w-full rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{ width: `${val}%`, backgroundColor: ({ Personlig: '#C57B57', Relation: '#4E5C4B', Arbete: '#8C6D46', Liv: '#5B7C8D' }[item.key] ?? '#C57B57') }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {chartViewMode === 'line' && (
+              <div className="pt-1 space-y-1.5">
+                {trendSeries.length >= 2 ? (
+                  <svg viewBox="0 0 320 110" className="w-full h-28 overflow-visible" aria-label="Linjediagram över tid">
+                    <line x1="28" y1="90" x2="308" y2="90" stroke={darkMode ? '#3E3C35' : '#D8CCB6'} strokeWidth="1" />
+                    <line x1="28" y1="16" x2="28" y2="90" stroke={darkMode ? '#3E3C35' : '#D8CCB6'} strokeWidth="1" />
                     <polyline
                       fill="none"
                       stroke="#4E5C4B"
                       strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
                       points={trendSeries
-                        .map((pt, i) => {
+                        .map((pt, idx) => {
                           const x =
-                            36 +
-                            (i / (trendSeries.length - 1)) * (296 - 36);
-                          const y = 120 - (pt.avg / 100) * 95;
-                          return `${x},${y}`;
+                            trendSeries.length === 1
+                              ? 168
+                              : 28 + (idx / (trendSeries.length - 1)) * 280;
+                          const y = 90 - (Math.max(0, Math.min(100, pt.avg)) / 100) * 74;
+                          return `${x.toFixed(1)},${y.toFixed(1)}`;
                         })
                         .join(' ')}
                     />
-                  )}
-
-                  {trendSeries.map((pt, i) => {
-                    const x =
-                      trendSeries.length === 1
-                        ? 166
-                        : 36 + (i / (trendSeries.length - 1)) * (296 - 36);
-                    const y = 120 - (pt.avg / 100) * 95;
-                    return (
-                      <g key={pt.id}>
-                        <circle cx={x} cy={y} r="4" fill="#C57B57" />
-                        <text
-                          x={x}
-                          y={y - 8}
-                          textAnchor="middle"
-                          className="text-[9px] font-bold fill-current"
-                        >
-                          {pt.avg}%
-                        </text>
-                        <text
-                          x={x}
-                          y={140}
-                          textAnchor="middle"
-                          className="text-[9px] opacity-70 fill-current"
-                        >
-                          {pt.label}
-                        </text>
-                      </g>
-                    );
-                  })}
-                </svg>
+                    {trendSeries.map((pt, idx) => {
+                      const x =
+                        trendSeries.length === 1
+                          ? 168
+                          : 28 + (idx / (trendSeries.length - 1)) * 280;
+                      const y = 90 - (Math.max(0, Math.min(100, pt.avg)) / 100) * 74;
+                      return (
+                        <g key={pt.id}>
+                          <circle cx={x} cy={y} r="3.5" fill="#C57B57" />
+                          <text x={x} y={104} textAnchor="middle" className="text-[9px] fill-current opacity-75">
+                            {pt.label}
+                          </text>
+                        </g>
+                      );
+                    })}
+                  </svg>
+                ) : compassValues ? (
+                  <svg viewBox="0 0 320 110" className="w-full h-28 overflow-visible" aria-label="Linjediagram nuläge">
+                    <polyline
+                      fill="none"
+                      stroke="#4E5C4B"
+                      strokeWidth="2.5"
+                      points={COMPASS_FOUR.map((item, idx) => {
+                        const x = 36 + (idx / Math.max(1, COMPASS_FOUR.length - 1)) * 248;
+                        const val = Math.max(0, Math.min(100, compassValues[item.key] ?? 0));
+                        const y = 84 - (val / 100) * 66;
+                        return `${x.toFixed(1)},${y.toFixed(1)}`;
+                      }).join(' ')}
+                    />
+                    {COMPASS_FOUR.map((item, idx) => {
+                      const x = 36 + (idx / Math.max(1, COMPASS_FOUR.length - 1)) * 248;
+                      const val = Math.max(0, Math.min(100, compassValues[item.key] ?? 0));
+                      const y = 84 - (val / 100) * 66;
+                      return (
+                        <g key={item.key}>
+                          <circle cx={x} cy={y} r="3.5" fill="#C57B57" />
+                          <text x={x} y={102} textAnchor="middle" className="text-[9px] fill-current opacity-75">
+                            {item.label} ({val}%)
+                          </text>
+                        </g>
+                      );
+                    })}
+                  </svg>
+                ) : null}
               </div>
             )}
           </div>
-
-          {focusSuggestion && (
-            <div
-              className={`rounded-xl p-3 border text-xs flex items-center justify-between gap-2 mt-2 ${subtleSurface}`}
-            >
-              <span>
-                Fokusområde att utforska:{' '}
-                <strong>{focusSuggestion.area}</strong> ({focusSuggestion.score}
-                %)
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  onStartReflection(
-                    `Jag vill reflektera kring mitt utvecklingsområde "${focusSuggestion.area}" som just nu ligger på ${focusSuggestion.score}% i min kompass. Hjälp mig att sortera nuläge, mönster och ett rimligt nästa steg.`
-                  )
-                }
-                className="shrink-0 text-[11px] font-semibold text-[#C57B57] hover:underline"
-              >
-                Reflektera →
-              </button>
-            </div>
-          )}
         </div>
       </div>
 
@@ -1216,6 +1381,7 @@ export default function DashboardView({
           </div>
         </div>
       </div>
+        </div>
         </>
       )}
 
@@ -1309,29 +1475,116 @@ export default function DashboardView({
 
       {/* FLIK 3: FALKS MINNE – KONTINUITET */}
       {activeTab === 'memories' && (
-        <div className={`rounded-2xl p-5 sm:p-6 border shadow-xs space-y-4 ${cardSurface}`}>
+        <div className={`rounded-2xl p-5 sm:p-6 border shadow-xs space-y-5 ${cardSurface}`}>
           <div>
             <h3 className="text-base font-bold flex items-center gap-2">
               <Brain className="w-4 h-4 text-[#4E5C4B] dark:text-[#A8BFA1]" />
               <span>FALKs Minne – Kontinuitet</span>
             </h3>
             <p className="text-xs opacity-75 mt-0.5">
-              Värderingar, mönster och riktning som FALK bär med sig mellan era samtal.
+              Värderingar, mönster och riktning som FALK bär med sig mellan era samtal, kalibreringar och egna anteckningar.
             </p>
           </div>
+
+          <form onSubmit={handleSaveProfileMemory} className={`rounded-xl p-4 border space-y-3 ${subtleSurface}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="falk-profile-topic-select" className="text-xs font-bold">
+                Fyll i eller uppdatera minnespost
+              </label>
+              <span className="text-[11px] opacity-70">
+                Uppdaterar befintlig post utan dubbletter
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Snabbval av område">
+              {FALK_PROFILE_TOPICS.map((topic) => {
+                const isSelected = selectedProfileTopic === topic;
+                const hasSaved = deduplicatedMemories.some(
+                  (m) => normalizeTopicKey(m.category) === normalizeTopicKey(topic)
+                );
+                return (
+                  <button
+                    key={topic}
+                    type="button"
+                    onClick={() => {
+                      setSelectedProfileTopic(topic);
+                      setProfileSaveNotice(null);
+                    }}
+                    className={`text-[11px] font-semibold px-2.5 py-1 rounded-full transition-colors ${
+                      isSelected
+                        ? 'bg-[#4E5C4B] text-white'
+                        : hasSaved
+                          ? 'bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1]'
+                          : 'bg-black/5 dark:bg-white/5 opacity-80 hover:opacity-100'
+                    }`}
+                  >
+                    {topic}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <select
+                id="falk-profile-topic-select"
+                value={selectedProfileTopic}
+                onChange={(e) => {
+                  setSelectedProfileTopic(e.target.value);
+                  setProfileSaveNotice(null);
+                }}
+                className={`rounded-xl px-3 py-2 text-xs border bg-transparent ${
+                  darkMode ? 'border-white/15 bg-[#24231F]' : 'border-black/15 bg-white'
+                }`}
+              >
+                {FALK_PROFILE_TOPICS.map((topic) => (
+                  <option key={topic} value={topic}>
+                    {topic}
+                  </option>
+                ))}
+              </select>
+
+              <input
+                type="text"
+                value={profileInputText}
+                onChange={(e) => setProfileInputText(e.target.value)}
+                placeholder={`Skriv vad som är viktigt kring ${selectedProfileTopic.toLowerCase()}...`}
+                className={`sm:col-span-2 rounded-xl px-3 py-2 text-xs border bg-transparent ${
+                  darkMode ? 'border-white/15' : 'border-black/15'
+                }`}
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[11px] opacity-75">
+                {profileSaveNotice || 'FALK uppdaterar och kompletterar automatiskt vid samtal och kalibreringar.'}
+              </span>
+              <button
+                type="submit"
+                disabled={savingProfileMemory || !profileInputText.trim()}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 rounded-xl bg-[#4E5C4B] text-white hover:opacity-95 disabled:opacity-40"
+              >
+                {savingProfileMemory ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Plus className="w-3.5 h-3.5" />
+                )}
+                <span>Spara post</span>
+              </button>
+            </div>
+          </form>
 
           {loading ? (
             <div className="py-8 flex items-center justify-center text-xs opacity-70 gap-2">
               <Loader2 className="w-4 h-4 animate-spin" />
               <span>Hämtar minnen...</span>
             </div>
-          ) : memories.length === 0 ? (
+          ) : deduplicatedMemories.length === 0 ? (
             <div className={`rounded-xl p-6 border text-center text-xs opacity-80 leading-relaxed ${subtleSurface}`}>
-              FALK sparar inte småprat, utan bara det som hjälper dig växa över tid. När viktiga värderingar, mål eller mönster framträder i era samtal visas de här.
+              FALK sparar inte småprat, utan bara det som hjälper dig växa över tid. Fyll i en post ovan eller låt insikter växa fram i era samtal och kalibreringar.
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {memories.map((mem, idx) => (
+              {deduplicatedMemories.map((mem, idx) => (
                 <div
                   key={mem.id || `mem-${idx}`}
                   className={`rounded-xl p-3.5 border space-y-2 ${subtleSurface}`}
