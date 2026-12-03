@@ -105,7 +105,16 @@ export default function FalkHomePage() {
   const [isLeftOpen, setIsLeftOpen] = useState(false);
   const [isRightOpen, setIsRightOpen] = useState(false);
   const [showWelcomeCard, setShowWelcomeCard] = useState(true);
-  const [sessionMode, setSessionMode] = useState<string | null>(null);
+  type CompassSessionModeState = {
+    track: string;
+    duration_minutes: 15 | 30 | 60;
+    startedAtMs: number;
+    time_expired: boolean;
+    extension_active: boolean;
+    extension_used: boolean;
+    goal_confirmed: boolean;
+  };
+  const [sessionMode, setSessionMode] = useState<CompassSessionModeState | null>(null);
 const [cardContext, setCardContext] = useState<{
   kind: 'onboarding' | 'exercise' | 'compass_session';
   title: string;
@@ -1108,10 +1117,35 @@ const [cardContext, setCardContext] = useState<{
       const isFinalCompassTrigger =
         text.startsWith("Avsluta med The Final Compass") ||
         text.includes("[FINAL_COMPASS]");
+      const computedSessionMode = sessionMode
+        ? (() => {
+            const elapsedMin = (Date.now() - sessionMode.startedAtMs) / 60000;
+            const expired = sessionMode.time_expired || elapsedMin >= sessionMode.duration_minutes;
+            const needsPlusFive = expired && !sessionMode.extension_used && !sessionMode.goal_confirmed;
+            const nextExtensionActive = needsPlusFive ? true : sessionMode.extension_active;
+            const nextExtensionUsed = needsPlusFive ? true : sessionMode.extension_used;
+            if (expired !== sessionMode.time_expired || nextExtensionActive !== sessionMode.extension_active || nextExtensionUsed !== sessionMode.extension_used) {
+              setSessionMode({
+                ...sessionMode,
+                time_expired: expired,
+                extension_active: nextExtensionActive,
+                extension_used: nextExtensionUsed,
+              });
+            }
+            return {
+              track: sessionMode.track,
+              duration_minutes: sessionMode.duration_minutes,
+              time_expired: expired,
+              extension_active: nextExtensionActive,
+              extension_used: nextExtensionUsed,
+              goal_confirmed: sessionMode.goal_confirmed,
+            };
+          })()
+        : undefined;
       const payload = {
         message: text,
         display_name: displayName.trim() || undefined,
-        session_mode: sessionMode || undefined,
+        session_mode: computedSessionMode,
         card_context: cardContext || undefined,
         final_compass: isFinalCompassTrigger || undefined,
         conversation_id: activeConversationId,
@@ -1981,7 +2015,7 @@ const [cardContext, setCardContext] = useState<{
                 {showSessionsDrawer && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-2">
                     {COMPASS_SESSION_OPTIONS.map((opt) => {
-                      const active = sessionMode === opt.id;
+                      const active = sessionMode?.track === opt.id;
                       return (
                         <button
                           key={opt.id}
@@ -1991,7 +2025,18 @@ const [cardContext, setCardContext] = useState<{
                               openPaywall("Compass Sessions™ är en guidad mentorfunktion för Premium-medlemmar.");
                               return;
                             }
-                            setSessionMode(opt.id);
+                            const parsedDur = parseInt(opt.duration, 10);
+                            const dur: 15 | 30 | 60 =
+                              parsedDur === 30 || parsedDur === 60 ? parsedDur : 15;
+                            setSessionMode({
+                              track: opt.id,
+                              duration_minutes: dur,
+                              startedAtMs: Date.now(),
+                              time_expired: false,
+                              extension_active: false,
+                              extension_used: false,
+                              goal_confirmed: false,
+                            });
                 setCardContext({
                   kind: 'compass_session',
                   title: opt.title,
@@ -2064,9 +2109,27 @@ const [cardContext, setCardContext] = useState<{
             {messages.length > 0 && (sessionMode || messages.filter((m) => m.sender === "user").length >= 3) && (
               <div className="mb-3 px-1 flex flex-wrap items-center justify-between gap-2">
                 {sessionMode ? (
-                  <span className="text-xs px-2.5 py-1 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1] font-medium">
-                    🧭 Aktiv Kompass-session: {COMPASS_SESSION_OPTIONS.find((o) => o.id === sessionMode)?.title || sessionMode}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs px-2.5 py-1 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1] font-medium">
+                      🧭 Aktiv Kompass-session: {COMPASS_SESSION_OPTIONS.find((o) => o.id === sessionMode.track)?.title || sessionMode.track}
+                      {sessionMode.extension_active ? " (+5 min avslut)" : ""}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSessionMode((prev) =>
+                          prev ? { ...prev, goal_confirmed: !prev.goal_confirmed } : null
+                        )
+                      }
+                      className={`text-xs px-2.5 py-1 rounded-full border transition ${
+                        sessionMode.goal_confirmed
+                          ? "border-[#4E5C4B] bg-[#4E5C4B]/20 text-[#4E5C4B] dark:text-[#A8BFA1]"
+                          : "border-current/20 opacity-80 hover:opacity-100"
+                      }`}
+                    >
+                      {sessionMode.goal_confirmed ? "✓ Mål bekräftat" : "Bekräfta rubrikens mål"}
+                    </button>
+                  </div>
                 ) : (
                   <span />
                 )}
