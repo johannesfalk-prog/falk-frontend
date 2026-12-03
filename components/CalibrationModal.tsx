@@ -209,6 +209,11 @@ export default function CalibrationModal({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {activeCompasses.map((c) => {
               const score = computed[c.key] ?? 60;
+              const prevVal =
+                typeof savedScores?.[c.key] === "number" && Number.isFinite(savedScores[c.key])
+                  ? savedScores[c.key]
+                  : null;
+              const delta = prevVal !== null ? score - prevVal : null;
               return (
                 <div
                   key={c.key}
@@ -218,11 +223,22 @@ export default function CalibrationModal({
                       : "bg-white/90 border-[#DFD4BE]"
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-1">
+                  <div className="flex items-center justify-between gap-1 mb-1">
                     <span className="text-xs font-semibold text-[#4E5C4B] dark:text-[#A8BFA1]">
                       {c.label}
                     </span>
-                    <span className="text-sm font-bold">{score}%</span>
+                    <div className="flex items-center gap-1.5">
+                      {delta !== null && delta !== 0 && (
+                        <span
+                          className={`text-[10px] font-semibold ${
+                            delta > 0 ? "text-[#4E5C4B] dark:text-[#A8BFA1]" : "text-[#C57B57]"
+                          }`}
+                        >
+                          {delta > 0 ? `+${delta}%` : `${delta}%`}
+                        </span>
+                      )}
+                      <span className="text-sm font-bold">{score}%</span>
+                    </div>
                   </div>
                   <div className="w-full h-2 rounded-full bg-black/10 overflow-hidden mb-1.5">
                     <div

@@ -78,6 +78,20 @@ interface LeadershipStatsPayload {
   };
 }
 
+interface LoopSummaryPayload {
+  active_users_period?: number;
+  returning_users_period?: number;
+  goals_period?: number;
+  insights_period?: number;
+  calibrations_period?: number;
+}
+
+interface LeadershipPrivacyMeta {
+  k_min?: number;
+  cohort_size?: number;
+  k_anonymity_met?: boolean;
+}
+
 const BACKEND_BASE = (
   process.env.NEXT_PUBLIC_BACKEND_URL || 'https://falk-backend-2026.onrender.com'
 ).replace(/\/+$/, '');
@@ -94,6 +108,8 @@ export default function WayjsLeadershipPage() {
   const [stats, setStats] = useState<LeadershipStatsPayload | null>(null);
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>([]);
   const [feedbackList, setFeedbackList] = useState<FeedbackEntry[]>([]);
+  const [loopSummary, setLoopSummary] = useState<LoopSummaryPayload | null>(null);
+  const [privacyMeta, setPrivacyMeta] = useState<LeadershipPrivacyMeta | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const [selectedTicketKey, setSelectedTicketKey] = useState<string | null>(null);
@@ -130,6 +146,8 @@ export default function WayjsLeadershipPage() {
       setFeedbackList(
         Array.isArray(data.recent_text_feedback) ? data.recent_text_feedback : []
       );
+      setLoopSummary(data.loop_summary && typeof data.loop_summary === 'object' ? data.loop_summary : null);
+      setPrivacyMeta(data.privacy && typeof data.privacy === 'object' ? data.privacy : null);
     } catch {
       setErrorMsg('Nätverksfel vid hämtning av ledningsdata.');
     } finally {

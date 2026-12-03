@@ -37,6 +37,17 @@ export interface SessionItem {
   messages: Message[];
 }
 
+export type LoopFollowupStatus = "föreslagen" | "aktiv" | "genomförd" | "omprövad";
+
+export interface LoopFollowupSummary {
+  area?: string | null;
+  compassKey?: string | null;
+  previousScore?: number | null;
+  currentScore?: number | null;
+  delta?: number | null;
+  note?: string;
+}
+
 export interface InsightItem {
   id: string;
   type: "insikt" | "paminnelse";
@@ -45,6 +56,8 @@ export interface InsightItem {
   session_id?: string;
   reminder_at?: string;
   frequency?: string;
+  linked_goal_id?: string | null;
+  followup_status?: LoopFollowupStatus;
   created_at: string;
 }
 
@@ -64,6 +77,10 @@ export interface GoalItem {
   area: string;
   progress: number;
   status?: string;
+  micro_step?: string | null;
+  source_insight_id?: string | null;
+  followup_due?: string | null;
+  followup_status?: LoopFollowupStatus;
   created_at?: string;
 }
 

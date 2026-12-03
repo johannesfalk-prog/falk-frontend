@@ -22,6 +22,7 @@ import {
   DEVELOPMENT_AREAS,
   GoalItem,
   JournalChapterItem,
+  LoopFollowupStatus,
   MemoryItem,
   computeCompassFromAreas,
 } from '../lib/types';
@@ -116,6 +117,8 @@ export default function DashboardView({
   );
   const [isAddingGoal, setIsAddingGoal] = useState(false);
   const [goalActionId, setGoalActionId] = useState<string | null>(null);
+  const [newGoalMicroStep, setNewGoalMicroStep] = useState('');
+  const [newGoalSourceInsightId, setNewGoalSourceInsightId] = useState<string | null>(null);
 
   // Compass Journal ("Livsboken") & FALKs Minne (Kontinuitet)
   const [journalChapters, setJournalChapters] = useState<JournalChapterItem[]>([]);
@@ -265,6 +268,7 @@ export default function DashboardView({
     setIsAddingGoal(true);
     try {
       const headers = await getAuthHeaders();
+      const microStepTrimmed = newGoalMicroStep.trim();
       const res = await fetch(`${backendUrl}/api/goals`, {
         method: 'POST',
         headers,
@@ -273,6 +277,9 @@ export default function DashboardView({
           area: newGoalArea,
           progress: 0,
           status: 'active',
+          micro_step: microStepTrimmed || undefined,
+          source_insight_id: newGoalSourceInsightId || undefined,
+          followup_status: 'aktiv' as LoopFollowupStatus,
         }),
       });
       if (res.ok) {
@@ -283,6 +290,8 @@ export default function DashboardView({
           await fetchDashboardData();
         }
         setNewGoalTitle('');
+        setNewGoalMicroStep('');
+        setNewGoalSourceInsightId(null);
       }
     } finally {
       setIsAddingGoal(false);
@@ -295,10 +304,11 @@ export default function DashboardView({
   ) => {
     const clamped = Math.max(0, Math.min(100, nextProgress));
     const nextStatus = clamped >= 100 ? 'completed' : 'active';
+      const nextFollowupStatus: LoopFollowupStatus = clamped >= 100 ? 'genomförd' : 'aktiv';
     setGoalActionId(goal.id);
     setGoals((prev) =>
       prev.map((g) =>
-        g.id === goal.id ? { ...g, progress: clamped, status: nextStatus } : g
+        g.id === goal.id ? { ...g, progress: clamped, status: nextStatus, followup_status: nextFollowupStatus } : g
       )
     );
     try {
@@ -307,10 +317,11 @@ export default function DashboardView({
         method: 'PATCH',
         headers,
         body: JSON.stringify({
-          id: goal.id,
-          progress: clamped,
-          status: nextStatus,
-        }),
+            id: goal.id,
+            progress: clamped,
+            status: nextStatus,
+            followup_status: nextFollowupStatus,
+          }),
       });
     } finally {
       setGoalActionId(null);
@@ -1076,11 +1087,23 @@ export default function DashboardView({
                             {safeTitle}
                           </span>
                         </div>
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                         {goal.area && (
                           <span className="inline-block text-[10px] px-2 py-0.5 rounded-full bg-[#C57B57]/15 text-[#C57B57] font-medium">
                             {goal.area}
                           </span>
                         )}
+                        {(goal.followup_status || isDone) && (
+                          <span className="inline-block text-[10px] px-2 py-0.5 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1] font-medium">
+                            Uppföljning: {isDone ? 'genomförd' : goal.followup_status}
+                          </span>
+                        )}
+                      </div>
+                      {goal.micro_step && (
+                        <p className="text-[11px] opacity-80 pt-0.5">
+                          Minsta steg: {goal.micro_step}
+                        </p>
+                      )}
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
@@ -1145,19 +1168,45 @@ export default function DashboardView({
               </div>
             ) : (
               <div className="space-y-2">
-                {insights.slice(0, 4).map((ins) => (
-                  <div
-                    key={ins.id}
-                    className={`rounded-xl p-3 border text-xs leading-relaxed ${subtleSurface}`}
-                  >
-                    <p className="line-clamp-3">{ins.content}</p>
-                    {ins.created_at && (
-                      <div className="text-[10px] opacity-60 mt-1">
-                        {formatShortDate(ins.created_at)}
+                {insights.slice(0, 4).map((ins) => {
+                  const candidateTitle = ins.content.trim().slice(0, 96);
+                  const candidateStep = `Pröva ett litet steg kring: ${ins.content.trim().slice(0, 72)}`;
+                  return (
+                    <div
+                      key={ins.id}
+                      className={`rounded-xl p-3 border text-xs leading-relaxed space-y-2 ${subtleSurface}`}
+                    >
+                      <p className="line-clamp-3">{ins.content}</p>
+                      <div className="flex items-center justify-between gap-2 text-[10px] opacity-75">
+                        <span>{ins.created_at ? formatShortDate(ins.created_at) : ''}</span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNewGoalTitle(candidateTitle);
+                              setNewGoalMicroStep(candidateStep);
+                              setNewGoalSourceInsightId(ins.id);
+                            }}
+                            className="font-semibold text-[#4E5C4B] dark:text-[#A8BFA1] hover:underline"
+                          >
+                            Gör till steg
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onStartReflection(
+                                `Jag vill utforska insikten "${ins.content.trim()}" och se ett litet nästa steg som passar nu.`
+                              )
+                            }
+                            className="font-semibold text-[#C57B57] hover:underline"
+                          >
+                            Reflektera →
+                          </button>
+                        </div>
                       </div>
-                    )}
-                  </div>
-                ))}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
