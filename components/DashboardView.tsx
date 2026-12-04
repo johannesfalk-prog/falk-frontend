@@ -803,77 +803,6 @@ export default function DashboardView({
             )}
           </div>
 
-          <div className="flex items-center justify-center py-1">
-            <svg
-              viewBox="0 0 220 220"
-              className="w-52 h-52 overflow-visible"
-              aria-label="Kompasshjulet"
-            >
-              {[0.25, 0.5, 0.75, 1].map((step) => {
-                const r = radarGeometry.maxR * step;
-                const pts = `${radarGeometry.cx},${radarGeometry.cy - r} ${
-                  radarGeometry.cx + r
-                },${radarGeometry.cy} ${radarGeometry.cx},${
-                  radarGeometry.cy + r
-                } ${radarGeometry.cx - r},${radarGeometry.cy}`;
-                return (
-                  <polygon
-                    key={step}
-                    points={pts}
-                    fill="none"
-                    stroke={darkMode ? '#3E3C35' : '#D8CCB6'}
-                    strokeWidth="1"
-                  />
-                );
-              })}
-              <line
-                x1={radarGeometry.cx}
-                y1={radarGeometry.cy - radarGeometry.maxR}
-                x2={radarGeometry.cx}
-                y2={radarGeometry.cy + radarGeometry.maxR}
-                stroke={darkMode ? '#3E3C35' : '#D8CCB6'}
-                strokeWidth="1"
-              />
-              <line
-                x1={radarGeometry.cx - radarGeometry.maxR}
-                y1={radarGeometry.cy}
-                x2={radarGeometry.cx + radarGeometry.maxR}
-                y2={radarGeometry.cy}
-                stroke={darkMode ? '#3E3C35' : '#D8CCB6'}
-                strokeWidth="1"
-              />
-
-              {compassValues && (
-                <>
-                  <polygon
-                    points={radarGeometry.polygonPoints}
-                    fill="#4E5C4B"
-                    fillOpacity="0.28"
-                    stroke="#4E5C4B"
-                    strokeWidth="2"
-                  />
-                  {radarGeometry.dots.map((pt, i) => (
-                    <circle
-                      key={i}
-                      cx={pt.x}
-                      cy={pt.y}
-                      r="3.5"
-                      fill="#C57B57"
-                    />
-                  ))}
-                </>
-              )}
-
-              <text
-                x={radarGeometry.cx}
-                y={18}
-                textAnchor="middle"
-                className="text-[10px] font-semibold fill-current"
-              >
-                Personlig {compassValues ? `${compassValues.Personlig}%` : ''}
-              </text>
-            </svg>
-
           <div
             onTouchStart={(e) => {
               chartSwipeStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -893,287 +822,217 @@ export default function DashboardView({
                   : (currentIdx - 1 + order.length) % order.length;
               setChartViewMode(order[nextIdx]);
             }}
-            className="w-full pt-2 border-t border-black/5 dark:border-white/10 space-y-3 touch-pan-y select-none"
+            className="w-full flex flex-col items-center justify-between min-h-[270px] pt-1 select-none touch-pan-y"
           >
-            {(() => {
-              const meta: Record<'default' | 'circle' | 'bar' | 'line', { title: string; subtitle: string }> = {
-                default: {
-                  title: 'Radardiagram',
-                  subtitle: 'Helhetsbilden över dina 4 livskompasser just nu',
-                },
-                circle: {
-                  title: 'Cirkeldiagram',
-                  subtitle: 'Andel per kompass i procent',
-                },
-                bar: {
-                  title: 'Stapeldiagram',
-                  subtitle: 'Jämförelse av nivåerna mellan kompasserna',
-                },
-                line: {
-                  title: 'Linjediagram',
-                  subtitle: 'Utveckling över tid eller nuläge per kompass',
-                },
-              };
-              const activeMeta = meta[chartViewMode];
-              return (
-                <div className="text-center space-y-0.5">
-                  <h4 className="text-xs font-bold tracking-tight">{activeMeta.title}</h4>
-                  <p className="text-[11px] opacity-70">{activeMeta.subtitle}</p>
-                </div>
-              );
-            })()}
-
-            {chartViewMode === 'default' && (
-              <div className="flex items-center justify-center py-2 min-h-[220px]">
-                <svg
-                  viewBox="0 0 220 220"
-                  className="w-56 h-56 overflow-visible"
-                  aria-label="Kompasshjulet"
-                >
-                  {[0.25, 0.5, 0.75, 1].map((step) => {
-                    const r = radarGeometry.maxR * step;
-                    const pts = `${radarGeometry.cx},${radarGeometry.cy - r} ${
-                      radarGeometry.cx + r
-                    },${radarGeometry.cy} ${radarGeometry.cx},${radarGeometry.cy + r} ${
-                      radarGeometry.cx - r
-                    },${radarGeometry.cy}`;
-                    return (
-                      <polygon
-                        key={step}
-                        points={pts}
-                        fill="none"
-                        stroke={darkMode ? '#3E3C35' : '#DFD5C3'}
-                        strokeWidth="1"
-                      />
-                    );
-                  })}
-                  <line
-                    x1={radarGeometry.cx - radarGeometry.maxR}
-                    y1={radarGeometry.cy}
-                    x2={radarGeometry.cx + radarGeometry.maxR}
-                    y2={radarGeometry.cy}
-                    stroke={darkMode ? '#3E3C35' : '#D8CCB6'}
-                    strokeWidth="1"
-                  />
-                  <line
-                    x1={radarGeometry.cx}
-                    y1={radarGeometry.cy - radarGeometry.maxR}
-                    x2={radarGeometry.cx}
-                    y2={radarGeometry.cy + radarGeometry.maxR}
-                    stroke={darkMode ? '#3E3C35' : '#D8CCB6'}
-                    strokeWidth="1"
-                  />
-                  {compassValues && (
-                    <>
-                      <polygon
-                        points={`${radarGeometry.cx},${
-                          radarGeometry.cy -
-                          (Math.max(0, Math.min(100, compassValues.Personlig ?? 0)) / 100) *
-                            radarGeometry.maxR
-                        } ${
-                          radarGeometry.cx +
-                          (Math.max(0, Math.min(100, compassValues.Relation ?? 0)) / 100) *
-                            radarGeometry.maxR
-                        },${radarGeometry.cy} ${radarGeometry.cx},${
-                          radarGeometry.cy +
-                          (Math.max(0, Math.min(100, compassValues.Arbete ?? 0)) / 100) *
-                            radarGeometry.maxR
-                        } ${
-                          radarGeometry.cx -
-                          (Math.max(0, Math.min(100, compassValues.Liv ?? 0)) / 100) *
-                            radarGeometry.maxR
-                        },${radarGeometry.cy}`}
-                        fill="rgba(78, 92, 75, 0.24)"
-                        stroke="#4E5C4B"
-                        strokeWidth="2"
-                      />
-                      <circle
-                        cx={radarGeometry.cx}
-                        cy={
-                          radarGeometry.cy -
-                          (Math.max(0, Math.min(100, compassValues.Personlig ?? 0)) / 100) *
-                            radarGeometry.maxR
-                        }
-                        r="3.5"
-                        fill="#C57B57"
-                      />
-                      <circle
-                        cx={
-                          radarGeometry.cx +
-                          (Math.max(0, Math.min(100, compassValues.Relation ?? 0)) / 100) *
-                            radarGeometry.maxR
-                        }
-                        cy={radarGeometry.cy}
-                        r="3.5"
-                        fill="#C57B57"
-                      />
-                      <circle
-                        cx={radarGeometry.cx}
-                        cy={
-                          radarGeometry.cy +
-                          (Math.max(0, Math.min(100, compassValues.Arbete ?? 0)) / 100) *
-                            radarGeometry.maxR
-                        }
-                        r="3.5"
-                        fill="#C57B57"
-                      />
-                      <circle
-                        cx={
-                          radarGeometry.cx -
-                          (Math.max(0, Math.min(100, compassValues.Liv ?? 0)) / 100) *
-                            radarGeometry.maxR
-                        }
-                        cy={radarGeometry.cy}
-                        r="3.5"
-                        fill="#C57B57"
-                      />
-                    </>
-                  )}
-                  <text
-                    x={radarGeometry.cx}
-                    y={18}
-                    textAnchor="middle"
-                    className="text-[10px] font-semibold fill-current"
+            <div className="w-full flex-1 flex items-center justify-center py-2">
+              {chartViewMode === 'default' && (
+                <div className="w-full flex items-center justify-center">
+                  <svg
+                    viewBox="0 0 220 220"
+                    className="w-56 h-56 mx-auto overflow-visible"
+                    aria-label="Kompasshjulet"
                   >
-                    Personlig {compassValues ? `${compassValues.Personlig}%` : ''}
-                  </text>
-                </svg>
-              </div>
-            )}
-
-            {chartViewMode === 'circle' && compassValues && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 py-2 min-h-[220px] items-center">
-                {COMPASS_FOUR.map((item) => {
-                  const val = Math.max(0, Math.min(100, compassValues[item.key] ?? 0));
-                  const radius = 22;
-                  const circ = 2 * Math.PI * radius;
-                  const dashOffset = circ - (val / 100) * circ;
-                  return (
-                    <div
-                      key={item.key}
-                      className={`rounded-xl p-2.5 border flex flex-col items-center text-center ${subtleSurface}`}
-                    >
-                      <svg className="w-14 h-14 -rotate-90" viewBox="0 0 56 56" aria-label={`${item.label} ${val}%`}>
-                        <circle
-                          cx="28"
-                          cy="28"
-                          r={radius}
-                          fill="none"
-                          stroke={darkMode ? '#3E3C35' : '#DFD5C3'}
-                          strokeWidth="5"
-                        />
-                        <circle
-                          cx="28"
-                          cy="28"
-                          r={radius}
-                          fill="none"
-                          stroke={({ Personlig: '#C57B57', Relation: '#4E5C4B', Arbete: '#8C6D46', Liv: '#5B7C8D' }[item.key] ?? '#C57B57')}
-                          strokeWidth="5"
-                          strokeDasharray={circ}
-                          strokeDashoffset={dashOffset}
-                          strokeLinecap="round"
-                        />
-                      </svg>
-                      <span className="text-[11px] font-semibold mt-1">{item.label}</span>
-                      <span className="text-xs font-bold opacity-85">{val}%</span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {chartViewMode === 'bar' && compassValues && (
-              <div className="space-y-3 py-3 min-h-[220px] flex flex-col justify-center">
-                {COMPASS_FOUR.map((item) => {
-                  const val = Math.max(0, Math.min(100, compassValues[item.key] ?? 0));
-                  return (
-                    <div key={item.key} className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-semibold">{item.label}</span>
-                        <span className="font-bold opacity-85">{val}%</span>
-                      </div>
-                      <div className="h-2.5 w-full rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all"
-                          style={{ width: `${val}%`, backgroundColor: ({ Personlig: '#C57B57', Relation: '#4E5C4B', Arbete: '#8C6D46', Liv: '#5B7C8D' }[item.key] ?? '#C57B57') }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {chartViewMode === 'line' && (
-              <div className="py-3 min-h-[220px] flex items-center">
-                {trendSeries.length >= 2 ? (
-                  <svg viewBox="0 0 320 110" className="w-full h-32 overflow-visible" aria-label="Linjediagram över tid">
-                    <line x1="28" y1="90" x2="308" y2="90" stroke={darkMode ? '#3E3C35' : '#D8CCB6'} strokeWidth="1" />
-                    <line x1="28" y1="16" x2="28" y2="90" stroke={darkMode ? '#3E3C35' : '#D8CCB6'} strokeWidth="1" />
-                    <polyline
-                      fill="none"
-                      stroke="#4E5C4B"
-                      strokeWidth="2.5"
-                      points={trendSeries
-                        .map((pt, idx) => {
-                          const x =
-                            trendSeries.length === 1
-                              ? 168
-                              : 28 + (idx / (trendSeries.length - 1)) * 280;
-                          const y = 90 - (Math.max(0, Math.min(100, pt.avg)) / 100) * 74;
-                          return `${x.toFixed(1)},${y.toFixed(1)}`;
-                        })
-                        .join(' ')}
-                    />
-                    {trendSeries.map((pt, idx) => {
-                      const x =
-                        trendSeries.length === 1
-                          ? 168
-                          : 28 + (idx / (trendSeries.length - 1)) * 280;
-                      const y = 90 - (Math.max(0, Math.min(100, pt.avg)) / 100) * 74;
+                    {[0.25, 0.5, 0.75, 1].map((step) => {
+                      const r = radarGeometry.maxR * step;
+                      const pts = `${radarGeometry.cx},${radarGeometry.cy - r} ${
+                        radarGeometry.cx + r
+                      },${radarGeometry.cy} ${radarGeometry.cx},${
+                        radarGeometry.cy + r
+                      } ${radarGeometry.cx - r},${radarGeometry.cy}`;
                       return (
-                        <g key={pt.id}>
-                          <circle cx={x} cy={y} r="3.5" fill="#C57B57" />
-                          <text x={x} y={104} textAnchor="middle" className="text-[9px] fill-current opacity-75">
-                            {pt.label}
-                          </text>
-                        </g>
+                        <polygon
+                          key={step}
+                          points={pts}
+                          fill="none"
+                          stroke={darkMode ? '#3E3C35' : '#D8CCB6'}
+                          strokeWidth="1"
+                        />
                       );
                     })}
+                    <line
+                      x1={radarGeometry.cx}
+                      y1={radarGeometry.cy - radarGeometry.maxR}
+                      x2={radarGeometry.cx}
+                      y2={radarGeometry.cy + radarGeometry.maxR}
+                      stroke={darkMode ? '#3E3C35' : '#D8CCB6'}
+                      strokeWidth="1"
+                    />
+                    <line
+                      x1={radarGeometry.cx - radarGeometry.maxR}
+                      y1={radarGeometry.cy}
+                      x2={radarGeometry.cx + radarGeometry.maxR}
+                      y2={radarGeometry.cy}
+                      stroke={darkMode ? '#3E3C35' : '#D8CCB6'}
+                      strokeWidth="1"
+                    />
+
+                    {compassValues && (
+                      <>
+                        <polygon
+                          points={radarGeometry.polygonPoints}
+                          fill="#4E5C4B"
+                          fillOpacity="0.28"
+                          stroke="#4E5C4B"
+                          strokeWidth="2"
+                        />
+                        {radarGeometry.dots.map((pt, i) => (
+                          <circle
+                            key={i}
+                            cx={pt.x}
+                            cy={pt.y}
+                            r="3.5"
+                            fill="#C57B57"
+                          />
+                        ))}
+                      </>
+                    )}
+
+                    <text
+                      x={radarGeometry.cx}
+                      y={18}
+                      textAnchor="middle"
+                      className="text-[10px] font-semibold fill-current"
+                    >
+                      Personlig {compassValues ? `${compassValues.Personlig}%` : ''}
+                    </text>
                   </svg>
-                ) : compassValues ? (
-                  <svg viewBox="0 0 320 110" className="w-full h-32 overflow-visible" aria-label="Linjediagram nuläge">
-                    <polyline
-                      fill="none"
-                      stroke="#4E5C4B"
-                      strokeWidth="2.5"
-                      points={COMPASS_FOUR.map((item, idx) => {
+                </div>
+              )}
+
+              {chartViewMode === 'circle' && compassValues && (
+                <div className="w-full max-w-md mx-auto grid grid-cols-2 gap-3 place-items-center">
+                  {COMPASS_FOUR.map((item) => {
+                    const val = Math.max(0, Math.min(100, compassValues[item.key] ?? 0));
+                    const radius = 22;
+                    const circ = 2 * Math.PI * radius;
+                    const dashOffset = circ - (val / 100) * circ;
+                    return (
+                      <div
+                        key={item.key}
+                        className={`w-full rounded-xl p-2.5 border flex flex-col items-center text-center ${subtleSurface}`}
+                      >
+                        <svg className="w-14 h-14 -rotate-90" viewBox="0 0 56 56" aria-label={`${item.label} ${val}%`}>
+                          <circle
+                            cx="28"
+                            cy="28"
+                            r={radius}
+                            fill="none"
+                            stroke={darkMode ? '#3E3C35' : '#DFD5C3'}
+                            strokeWidth="5"
+                          />
+                          <circle
+                            cx="28"
+                            cy="28"
+                            r={radius}
+                            fill="none"
+                            stroke={({ Personlig: '#C57B57', Relation: '#4E5C4B', Arbete: '#8C6D46', Liv: '#5B7C8D' }[item.key] ?? '#C57B57')}
+                            strokeWidth="5"
+                            strokeDasharray={circ}
+                            strokeDashoffset={dashOffset}
+                            strokeLinecap="round"
+                          />
+                        </svg>
+                        <span className="text-[11px] font-semibold mt-1 truncate max-w-full">{item.label}</span>
+                        <span className="text-xs font-bold opacity-85">{val}%</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {chartViewMode === 'bar' && compassValues && (
+                <div className="w-full max-w-md mx-auto space-y-3">
+                  {COMPASS_FOUR.map((item) => {
+                    const val = Math.max(0, Math.min(100, compassValues[item.key] ?? 0));
+                    return (
+                      <div key={item.key} className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-semibold">{item.label}</span>
+                          <span className="font-bold opacity-85">{val}%</span>
+                        </div>
+                        <div className="h-2.5 w-full rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all"
+                            style={{ width: `${val}%`, backgroundColor: ({ Personlig: '#C57B57', Relation: '#4E5C4B', Arbete: '#8C6D46', Liv: '#5B7C8D' }[item.key] ?? '#C57B57') }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {chartViewMode === 'line' && (
+                <div className="w-full max-w-md mx-auto flex items-center justify-center">
+                  {trendSeries.length >= 2 ? (
+                    <svg viewBox="0 0 320 110" className="w-full h-36 mx-auto overflow-visible" aria-label="Linjediagram över tid">
+                      <line x1="28" y1="90" x2="308" y2="90" stroke={darkMode ? '#3E3C35' : '#D8CCB6'} strokeWidth="1" />
+                      <line x1="28" y1="16" x2="28" y2="90" stroke={darkMode ? '#3E3C35' : '#D8CCB6'} strokeWidth="1" />
+                      <polyline
+                        fill="none"
+                        stroke="#4E5C4B"
+                        strokeWidth="2.5"
+                        points={trendSeries
+                          .map((pt, idx) => {
+                            const x =
+                              trendSeries.length === 1
+                                ? 168
+                                : 28 + (idx / (trendSeries.length - 1)) * 280;
+                            const y = 90 - (Math.max(0, Math.min(100, pt.avg)) / 100) * 74;
+                            return `${x.toFixed(1)},${y.toFixed(1)}`;
+                          })
+                          .join(' ')}
+                      />
+                      {trendSeries.map((pt, idx) => {
+                        const x =
+                          trendSeries.length === 1
+                            ? 168
+                            : 28 + (idx / (trendSeries.length - 1)) * 280;
+                        const y = 90 - (Math.max(0, Math.min(100, pt.avg)) / 100) * 74;
+                        return (
+                          <g key={pt.id}>
+                            <circle cx={x} cy={y} r="3.5" fill="#C57B57" />
+                            <text x={x} y={104} textAnchor="middle" className="text-[9px] fill-current opacity-75">
+                              {pt.label}
+                            </text>
+                          </g>
+                        );
+                      })}
+                    </svg>
+                  ) : compassValues ? (
+                    <svg viewBox="0 0 320 110" className="w-full h-36 mx-auto overflow-visible" aria-label="Linjediagram nuläge">
+                      <polyline
+                        fill="none"
+                        stroke="#4E5C4B"
+                        strokeWidth="2.5"
+                        points={COMPASS_FOUR.map((item, idx) => {
+                          const x = 36 + (idx / Math.max(1, COMPASS_FOUR.length - 1)) * 248;
+                          const val = Math.max(0, Math.min(100, compassValues[item.key] ?? 0));
+                          const y = 84 - (val / 100) * 66;
+                          return `${x.toFixed(1)},${y.toFixed(1)}`;
+                        }).join(' ')}
+                      />
+                      {COMPASS_FOUR.map((item, idx) => {
                         const x = 36 + (idx / Math.max(1, COMPASS_FOUR.length - 1)) * 248;
                         const val = Math.max(0, Math.min(100, compassValues[item.key] ?? 0));
                         const y = 84 - (val / 100) * 66;
-                        return `${x.toFixed(1)},${y.toFixed(1)}`;
-                      }).join(' ')}
-                    />
-                    {COMPASS_FOUR.map((item, idx) => {
-                      const x = 36 + (idx / Math.max(1, COMPASS_FOUR.length - 1)) * 248;
-                      const val = Math.max(0, Math.min(100, compassValues[item.key] ?? 0));
-                      const y = 84 - (val / 100) * 66;
-                      return (
-                        <g key={item.key}>
-                          <circle cx={x} cy={y} r="3.5" fill="#C57B57" />
-                          <text x={x} y={102} textAnchor="middle" className="text-[9px] fill-current opacity-75">
-                            {item.label} ({val}%)
-                          </text>
-                        </g>
-                      );
-                    })}
-                  </svg>
-                ) : null}
-              </div>
-            )}
+                        return (
+                          <g key={item.key}>
+                            <circle cx={x} cy={y} r="3.5" fill="#C57B57" />
+                            <text x={x} y={102} textAnchor="middle" className="text-[9px] fill-current opacity-75">
+                              {item.label} ({val}%)
+                            </text>
+                          </g>
+                        );
+                      })}
+                    </svg>
+                  ) : null}
+                </div>
+              )}
+            </div>
 
             <div
-              className="flex items-center justify-center gap-2 pt-1"
+              className="w-full flex items-center justify-center gap-2 pt-3"
               role="tablist"
               aria-label="Karusellindikator för diagram"
             >
@@ -1542,7 +1401,6 @@ export default function DashboardView({
           </div>
         </div>
       </div>
-        </div>
         </>
       )}
 
