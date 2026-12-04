@@ -117,6 +117,24 @@ type CompassChartViewMode = 'default' | 'circle' | 'bar' | 'line';
 
 const COMPASS_CHART_STORAGE_KEY = 'falk_compass_chart_mode_v1';
 
+const MEMORY_TAG_PALETTES = [
+  'bg-[#C57B57]/15 text-[#8F4F30] dark:text-[#E5A78A] border-[#C57B57]/30',
+  'bg-[#4E5C4B]/15 text-[#2E3B2C] dark:text-[#B2C9AC] border-[#4E5C4B]/30',
+  'bg-[#5B7C8D]/15 text-[#2E4D5D] dark:text-[#A9C9DA] border-[#5B7C8D]/30',
+  'bg-[#8C6D46]/15 text-[#5E472A] dark:text-[#DEC29B] border-[#8C6D46]/30',
+  'bg-[#6D597A]/15 text-[#473752] dark:text-[#CBB8D9] border-[#6D597A]/30',
+  'bg-[#3D7A68]/15 text-[#234E41] dark:text-[#9FD4C4] border-[#3D7A68]/30',
+];
+
+function getMemoryTagStyle(label: string): string {
+  const key = (label || 'Kontinuitet').trim().toLowerCase();
+  let hash = 0;
+  for (let i = 0; i < key.length; i += 1) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  return MEMORY_TAG_PALETTES[hash % MEMORY_TAG_PALETTES.length];
+}
+
 function normalizeTopicKey(raw?: string): string {
   const clean = String(raw || '').trim();
   if (!clean) return '';
@@ -803,6 +821,104 @@ export default function DashboardView({
         </div>
       )}
 
+      {/* MODUL: DAGSFORM (OVANFÖR DINA 4 KOMPASSER, EGEN RAM, FULL BREDD) */}
+      <section className={`w-full rounded-2xl p-5 sm:p-6 border shadow-xs flex flex-col justify-between ${cardSurface}`}>
+          <div className="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <h3 className="text-sm font-bold">Dagsform</h3>
+              <p className="text-[11px] opacity-70">
+                Speglar resultaten från din dagliga dagsformscheck
+              </p>
+            </div>
+            {onOpenDailyMoodPopup ? (
+              <button
+                type="button"
+                onClick={onOpenDailyMoodPopup}
+                className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1] hover:bg-[#4E5C4B]/25 transition cursor-pointer"
+              >
+                Dagsform
+              </button>
+            ) : (
+              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1]">
+                Dagsform
+              </span>
+            )}
+          </div>
+
+          <div className="flex-1 flex items-center justify-center py-2">
+            {trendSeries.length > 0 ? (
+              <svg
+                viewBox="0 0 320 130"
+                className="w-full max-w-md h-44 mx-auto overflow-visible"
+                aria-label="Linjediagram för dagsform"
+              >
+                <line x1="30" y1="100" x2="306" y2="100" stroke={darkMode ? '#3E3C35' : '#D8CCB6'} strokeWidth="1" />
+                <line x1="30" y1="18" x2="30" y2="100" stroke={darkMode ? '#3E3C35' : '#D8CCB6'} strokeWidth="1" />
+                <polyline
+                  fill="none"
+                  stroke="#4E5C4B"
+                  strokeWidth="2.5"
+                  points={trendSeries
+                    .map((pt, idx) => {
+                      const x =
+                        trendSeries.length === 1
+                          ? 168
+                          : 30 + (idx / (trendSeries.length - 1)) * 276;
+                      const y = 100 - (Math.max(0, Math.min(100, pt.avg)) / 100) * 82;
+                      return `${x.toFixed(1)},${y.toFixed(1)}`;
+                    })
+                    .join(' ')}
+                />
+                {trendSeries.map((pt, idx) => {
+                  const x =
+                    trendSeries.length === 1
+                      ? 168
+                      : 30 + (idx / (trendSeries.length - 1)) * 276;
+                  const y = 100 - (Math.max(0, Math.min(100, pt.avg)) / 100) * 82;
+                  return (
+                    <g key={pt.id}>
+                      <circle cx={x} cy={y} r="4" fill="#C57B57" />
+                      <text x={x} y={116} textAnchor="middle" className="text-[9px] fill-current opacity-80">
+                        {pt.label}
+                      </text>
+                      <text x={x} y={Math.max(10, y - 8)} textAnchor="middle" className="text-[9px] font-semibold fill-current">
+                        {pt.avg}%
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            ) : averageCompassScore !== null ? (
+              <div className="w-full max-w-md mx-auto flex flex-col items-center justify-center gap-2 py-2">
+                <svg
+                  viewBox="0 0 320 110"
+                  className="w-full h-32 mx-auto overflow-visible"
+                  aria-label="Aktuell dagsform nuläge"
+                >
+                  <line x1="36" y1="84" x2="284" y2="84" stroke={darkMode ? '#3E3C35' : '#D8CCB6'} strokeWidth="1" />
+                  <circle cx="160" cy={84 - (Math.max(0, Math.min(100, averageCompassScore)) / 100) * 62} r="4.5" fill="#C57B57" />
+                  <text
+                    x="160"
+                    y={Math.max(12, 84 - (Math.max(0, Math.min(100, averageCompassScore)) / 100) * 62 - 9)}
+                    textAnchor="middle"
+                    className="text-[10px] font-semibold fill-current"
+                  >
+                    {averageCompassScore}%
+                  </text>
+                  <text x="160" y="102" textAnchor="middle" className="text-[9px] fill-current opacity-75">
+                    Idag (nuläge)
+                  </text>
+                </svg>
+              </div>
+            ) : (
+              <p className="text-xs opacity-70 text-center">
+                Inga dagsformresultat registrerade ännu.
+              </p>
+            )}
+          </div>
+      </section>
+
+
       {/* MODUL 1: DINA 4 KOMPASSER (EGEN RAM, FULL BREDD) */}
       <section className={`w-full rounded-2xl p-5 sm:p-6 border shadow-xs space-y-3 ${cardSurface}`}>
         <div>
@@ -1216,104 +1332,6 @@ export default function DashboardView({
             </div>
         </div>
       </section>
-
-      {/* MODUL 3: DAGSFORM ÖVER TID (EGEN RAM, FULL BREDD) */}
-      <section className={`w-full rounded-2xl p-5 sm:p-6 border shadow-xs flex flex-col justify-between ${cardSurface}`}>
-          <div className="flex items-start justify-between gap-2 mb-3">
-            <div>
-              <h3 className="text-sm font-bold">Dagsform över tid</h3>
-              <p className="text-[11px] opacity-70">
-                Speglar resultaten från din dagliga dagsformscheck
-              </p>
-            </div>
-            {onOpenDailyMoodPopup ? (
-              <button
-                type="button"
-                onClick={onOpenDailyMoodPopup}
-                className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1] hover:bg-[#4E5C4B]/25 transition cursor-pointer"
-              >
-                Dagsform
-              </button>
-            ) : (
-              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1]">
-                Dagsform
-              </span>
-            )}
-          </div>
-
-          <div className="flex-1 flex items-center justify-center py-2">
-            {trendSeries.length > 0 ? (
-              <svg
-                viewBox="0 0 320 130"
-                className="w-full max-w-md h-44 mx-auto overflow-visible"
-                aria-label="Linjediagram för dagsform"
-              >
-                <line x1="30" y1="100" x2="306" y2="100" stroke={darkMode ? '#3E3C35' : '#D8CCB6'} strokeWidth="1" />
-                <line x1="30" y1="18" x2="30" y2="100" stroke={darkMode ? '#3E3C35' : '#D8CCB6'} strokeWidth="1" />
-                <polyline
-                  fill="none"
-                  stroke="#4E5C4B"
-                  strokeWidth="2.5"
-                  points={trendSeries
-                    .map((pt, idx) => {
-                      const x =
-                        trendSeries.length === 1
-                          ? 168
-                          : 30 + (idx / (trendSeries.length - 1)) * 276;
-                      const y = 100 - (Math.max(0, Math.min(100, pt.avg)) / 100) * 82;
-                      return `${x.toFixed(1)},${y.toFixed(1)}`;
-                    })
-                    .join(' ')}
-                />
-                {trendSeries.map((pt, idx) => {
-                  const x =
-                    trendSeries.length === 1
-                      ? 168
-                      : 30 + (idx / (trendSeries.length - 1)) * 276;
-                  const y = 100 - (Math.max(0, Math.min(100, pt.avg)) / 100) * 82;
-                  return (
-                    <g key={pt.id}>
-                      <circle cx={x} cy={y} r="4" fill="#C57B57" />
-                      <text x={x} y={116} textAnchor="middle" className="text-[9px] fill-current opacity-80">
-                        {pt.label}
-                      </text>
-                      <text x={x} y={Math.max(10, y - 8)} textAnchor="middle" className="text-[9px] font-semibold fill-current">
-                        {pt.avg}%
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
-            ) : averageCompassScore !== null ? (
-              <div className="w-full max-w-md mx-auto flex flex-col items-center justify-center gap-2 py-2">
-                <svg
-                  viewBox="0 0 320 110"
-                  className="w-full h-32 mx-auto overflow-visible"
-                  aria-label="Aktuell dagsform nuläge"
-                >
-                  <line x1="36" y1="84" x2="284" y2="84" stroke={darkMode ? '#3E3C35' : '#D8CCB6'} strokeWidth="1" />
-                  <circle cx="160" cy={84 - (Math.max(0, Math.min(100, averageCompassScore)) / 100) * 62} r="4.5" fill="#C57B57" />
-                  <text
-                    x="160"
-                    y={Math.max(12, 84 - (Math.max(0, Math.min(100, averageCompassScore)) / 100) * 62 - 9)}
-                    textAnchor="middle"
-                    className="text-[10px] font-semibold fill-current"
-                  >
-                    {averageCompassScore}%
-                  </text>
-                  <text x="160" y="102" textAnchor="middle" className="text-[9px] fill-current opacity-75">
-                    Idag (nuläge)
-                  </text>
-                </svg>
-              </div>
-            ) : (
-              <p className="text-xs opacity-70 text-center">
-                Inga dagsformresultat registrerade ännu.
-              </p>
-            )}
-          </div>
-      </section>
-
 
       {/* DE 8 UTVECKLINGSOMRÅDENA */}
       <div className="space-y-2.5">
@@ -1742,6 +1760,7 @@ export default function DashboardView({
                 const hasSaved = deduplicatedMemories.some(
                   (m) => normalizeTopicKey(m.category) === normalizeTopicKey(topic)
                 );
+                const tagStyle = getMemoryTagStyle(topic);
                 return (
                   <button
                     key={topic}
@@ -1750,12 +1769,12 @@ export default function DashboardView({
                       setSelectedProfileTopic(topic);
                       setProfileSaveNotice(null);
                     }}
-                    className={`text-[11px] font-semibold px-2.5 py-1 rounded-full transition-colors ${
+                    className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border transition-colors ${
                       isSelected
-                        ? 'bg-[#4E5C4B] text-white'
+                        ? 'bg-[#4E5C4B] text-white border-[#4E5C4B]'
                         : hasSaved
-                          ? 'bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1]'
-                          : 'bg-black/5 dark:bg-white/5 opacity-80 hover:opacity-100'
+                          ? `${tagStyle} ring-1 ring-inset ring-current/20`
+                          : `${tagStyle} opacity-80 hover:opacity-100`
                     }`}
                   >
                     {topic}
@@ -1841,7 +1860,7 @@ export default function DashboardView({
                   className={`rounded-xl p-3.5 border space-y-2 ${subtleSurface}`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1]">
+                    <span className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full border ${getMemoryTagStyle(mem.category || 'Kontinuitet')}`}>
                       {mem.category || 'Kontinuitet'}
                     </span>
                     <div className="flex items-center gap-2">

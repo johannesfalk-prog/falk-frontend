@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase, enforceSessionExpiry } from '@/lib/supabase';
 
@@ -95,6 +95,459 @@ interface LeadershipPrivacyMeta {
 const BACKEND_BASE = (
   process.env.NEXT_PUBLIC_BACKEND_URL || 'https://falk-backend-2026.onrender.com'
 ).replace(/\/+$/, '');
+
+
+interface ConsultationAnswers {
+  companyName: string;
+  contactRole: string;
+  teamSize: string;
+  currentReadiness: number;
+  targetReadiness: number;
+  currentSituation: string;
+  desiredGoal: string;
+  focusAreas: string[];
+  keyFriction: string;
+}
+
+const WAYJS_FOCUS_AREAS = [
+  'Ledarskap & rolltydlighet',
+  'Strategisk riktning & exekvering',
+  'Tillit, kultur & samarbete',
+  'Hållbar energi & arbetsbelastning',
+  'Beslutsfart & förändringskraft',
+];
+
+function buildPdfBytes(lines: string[]): Uint8Array {
+  const esc = (s: string) =>
+    s
+      .replace(/å/g, 'a')
+      .replace(/ä/g, 'a')
+      .replace(/ö/g, 'o')
+      .replace(/Å/g, 'A')
+      .replace(/Ä/g, 'A')
+      .replace(/Ö/g, 'O')
+      .replace(/[^ -~]/g, '-')
+      .split('').map((ch) => (ch === '\\' ? '\\\\' : ch)).join('')
+      .replace(/\(/g, '\(')
+      .replace(/\)/g, '\)');
+
+  const contentParts: string[] = ['BT', '/F1 11 Tf', '48 760 Td', '15 TL'];
+  lines.slice(0, 44).forEach((raw, i) => {
+    const safe = esc(raw.slice(0, 92));
+    if (i === 0) {
+      contentParts.push(`/F1 15 Tf (${safe}) Tj /F1 10 Tf`);
+    } else {
+      contentParts.push(`T* (${safe}) Tj`);
+    }
+  });
+  contentParts.push('ET');
+  const streamText = contentParts.join('\n');
+
+  const objects: string[] = [
+    '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+    '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+    '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj',
+    '4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj',
+    `5 0 obj << /Length ${streamText.length} >> stream\n${streamText}\nendstream endobj`,
+  ];
+
+  let pdf = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(pdf.length);
+    pdf += obj + '\n';
+  }
+  const xrefStart = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n`;
+  pdf += '0000000000 65535 f \n';
+  for (let i = 1; i <= objects.length; i += 1) {
+    pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
+  return new TextEncoder().encode(pdf);
+}
+
+function WayjsConsultationFunnelSection() {
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [form, setForm] = useState<ConsultationAnswers>({
+    companyName: '',
+    contactRole: 'VD / Ledning',
+    teamSize: '25–100 medarbetare',
+    currentReadiness: 55,
+    targetReadiness: 85,
+    currentSituation: '',
+    desiredGoal: '',
+    focusAreas: ['Ledarskap & rolltydlighet', 'Strategisk riktning & exekvering'],
+    keyFriction: '',
+  });
+
+  const gapPoints = Math.max(0, form.targetReadiness - form.currentReadiness);
+
+  const toggleFocusArea = (area: string) => {
+    setForm((prev) => {
+      const exists = prev.focusAreas.includes(area);
+      const next = exists ? prev.focusAreas.filter((a) => a !== area) : [...prev.focusAreas, area];
+      return { ...prev, focusAreas: next.length > 0 ? next : [area] };
+    });
+  };
+
+  const wayjsValueItems = useMemo(() => {
+    const items: Array<{ title: string; detail: string; valueImpact: string }> = [];
+    if (form.focusAreas.includes('Ledarskap & rolltydlighet')) {
+      items.push({
+        title: 'Tydligare ledarskap & mandat i vardagen',
+        detail: 'WAYJS och FALK strukturerar gemensamma ledningsprinciper, förväntningar och uppföljning mellan ledning, chefer och team.',
+        valueImpact: 'Minskar otydlighet och flaskhalsar i beslut – frigör ledtid för kärnuppdraget.',
+      });
+    }
+    if (form.focusAreas.includes('Strategisk riktning & exekvering')) {
+      items.push({
+        title: 'Från vision till konkret veckoförflyttning',
+        detail: 'FALK omsätter övergripande mål till mätbara delsteg, löpande kalibreringar och tydligt ägarskap i organisationen.',
+        valueImpact: 'Höjer träffsäkerheten i genomförandet och gör att strategin faktiskt lever i arbetet.',
+      });
+    }
+    if (form.focusAreas.includes('Tillit, kultur & samarbete')) {
+      items.push({
+        title: 'Starkare tillit och öppnare dialog över teamgränser',
+        detail: 'WAYJS facilitatorstöd och FALKs reflektionsflöden synliggör spänningar tidigt och bygger gemensamt språk kring samverkan.',
+        valueImpact: 'Skapar snabbare samordning, färre missförstånd och högre engagemang.',
+      });
+    }
+    if (form.focusAreas.includes('Hållbar energi & arbetsbelastning')) {
+      items.push({
+        title: 'Hållbar intensitet och förebyggande dagsformskoll',
+        detail: 'Genom kontinuerlig avstämning av energi, belastning och prioritering fångar FALK upp obalans innan den blir utbrändhet.',
+        valueImpact: 'Stärker uthållighet, minskar sjukfrånvaro/avhopp och bevarar kvalitet över tid.',
+      });
+    }
+    if (form.focusAreas.includes('Beslutsfart & förändringskraft')) {
+      items.push({
+        title: 'Tryggare förändringsresa med lägre friktion',
+        detail: 'WAYJS konsultation kombineras med FALKs kontinuerliga stöd så att medarbetare och chefer bär förändringen tillsammans.',
+        valueImpact: 'Förkortar omställningstiden och stärker organisationens anpassningsförmåga.',
+      });
+    }
+    if (items.length === 0) {
+      items.push({
+        title: 'Samordnad förflyttning med WAYJS & FALK',
+        detail: 'Kombinerar konsultativ rådgivning med kontinuerlig reflektion och måluppföljning.',
+        valueImpact: 'Skapar mätbar riktning och varaktigt mervärde för hela bolaget.',
+      });
+    }
+    return items;
+  }, [form.focusAreas]);
+
+  const handleSavePdf = () => {
+    const companyLabel = form.companyName.trim() || 'Företag under konsultation';
+    const lines: string[] = [
+      'WAYJS KONSULTATIONSRAPPORT - NULAGE, MAL & MERVARDE',
+      `Foretag: ${companyLabel} | Roll: ${form.contactRole} | Storlek: ${form.teamSize}`,
+      `Nulage: ${form.currentReadiness}% -> Onskat mal: ${form.targetReadiness}% (Gap: +${gapPoints} enheter)`,
+      `Fokusomraden: ${form.focusAreas.join(', ') || 'Ej valt'}`,
+      '--- NULAGE & DAGSLAGE ---',
+      form.currentSituation.trim() || 'Ej ifyllt under konsultationen.',
+      '--- ONSKAT MAL ---',
+      form.desiredGoal.trim() || 'Ej ifyllt under konsultationen.',
+      '--- HUVUDFRIKTION ---',
+      form.keyFriction.trim() || 'Ej angiven.',
+      '--- VAD WAYJS & FALK BIDRAR MED OCH MERVARDE ---',
+    ];
+    wayjsValueItems.forEach((item, idx) => {
+      lines.push(`${idx + 1}. ${item.title}`);
+      lines.push(`   Insats: ${item.detail}`);
+      lines.push(`   Mervarde: ${item.valueImpact}`);
+    });
+
+    const bytes = buildPdfBytes(lines);
+    const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const slug = companyLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'wayjs-konsultation';
+    a.href = url;
+    a.download = `${slug}-wayjs-rapport.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
+
+  return (
+    <section
+      aria-label="WAYJS Konsultationsfunnel och rapport"
+      className="rounded-2xl border border-[#1F241D]/20 bg-white/80 p-6 space-y-6 shadow-xs print:border-black/30 print:bg-white print:shadow-none"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#1F241D]/15 pb-4">
+        <div>
+          <p className="text-xs uppercase tracking-widest opacity-65">WAYJS Konsultationsfunnel</p>
+          <h2 className="text-xl font-semibold mt-0.5">
+            Dagsläge, Mål &amp; Mervärde med WAYJS / FALK
+          </h2>
+          <p className="text-xs opacity-75 mt-1 max-w-2xl">
+            Används vid konsultation för att kartlägga var företaget står idag, vart ni vill nå och exakt hur WAYJS och FALK driver förflyttningen och skapar mervärde.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="rounded-lg border border-[#1F241D]/25 bg-[#E8DCC4]/70 px-3.5 py-1.5 text-xs font-semibold hover:bg-[#E8DCC4] transition cursor-pointer"
+          >
+            Skriv ut
+          </button>
+          <button
+            type="button"
+            onClick={handleSavePdf}
+            className="rounded-lg bg-[#4E5C4B] text-white px-3.5 py-1.5 text-xs font-semibold hover:opacity-95 transition cursor-pointer"
+          >
+            Spara som PDF
+          </button>
+        </div>
+      </div>
+
+      {/* Stegindikator för konsultationsfunnel */}
+      <div className="flex flex-wrap items-center gap-2 print:hidden" role="tablist" aria-label="Konsultationssteg">
+        {[
+          { id: 1 as const, label: '1. Dagsläge & Nuläge' },
+          { id: 2 as const, label: '2. Önskat Mål & Fokus' },
+          { id: 3 as const, label: '3. WAYJS / FALK Mervärdesrapport' },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={step === tab.id}
+            onClick={() => setStep(tab.id)}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+              step === tab.id
+                ? 'bg-[#4E5C4B] text-white'
+                : 'bg-[#1F241D]/5 text-[#1F241D] hover:bg-[#1F241D]/10'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {step === 1 && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 print:hidden">
+          <div className="space-y-3 rounded-xl border border-[#1F241D]/15 bg-[#E8DCC4]/35 p-4">
+            <h3 className="text-sm font-semibold">Företagsprofil &amp; Nuläge</h3>
+            <div>
+              <label className="block text-xs font-medium mb-1">Företagsnamn</label>
+              <input
+                type="text"
+                value={form.companyName}
+                onChange={(e) => setForm({ ...form, companyName: e.target.value })}
+                placeholder="Ex. Nordisk Industri AB"
+                className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-3 py-1.5 text-xs"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-medium mb-1">Roll i konsultationen</label>
+                <input
+                  type="text"
+                  value={form.contactRole}
+                  onChange={(e) => setForm({ ...form, contactRole: e.target.value })}
+                  className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-3 py-1.5 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Organisationens storlek</label>
+                <input
+                  type="text"
+                  value={form.teamSize}
+                  onChange={(e) => setForm({ ...form, teamSize: e.target.value })}
+                  className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-3 py-1.5 text-xs"
+                />
+              </div>
+            </div>
+            <div>
+              <div className="flex justify-between text-xs font-medium mb-1">
+                <span>Skattat nuläge idag</span>
+                <span className="font-bold">{form.currentReadiness}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={form.currentReadiness}
+                onChange={(e) => setForm({ ...form, currentReadiness: Number(e.target.value) })}
+                className="w-full accent-[#4E5C4B]"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-3 rounded-xl border border-[#1F241D]/15 bg-[#E8DCC4]/35 p-4">
+            <h3 className="text-sm font-semibold">Beskriv dagsläget</h3>
+            <div>
+              <label className="block text-xs font-medium mb-1">Hur ser vardagen, ledarskapet och samarbetet ut idag?</label>
+              <textarea
+                rows={4}
+                value={form.currentSituation}
+                onChange={(e) => setForm({ ...form, currentSituation: e.target.value })}
+                placeholder="Skriv vad som fungerar bra nu och var ni ser mest friktion eller otydlighet..."
+                className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1">Största flaskhalsen just nu</label>
+              <input
+                type="text"
+                value={form.keyFriction}
+                onChange={(e) => setForm({ ...form, keyFriction: e.target.value })}
+                placeholder="Ex. Otydlig ansvarsfördelning eller hög belastning i ledningsgruppen"
+                className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-3 py-1.5 text-xs"
+              />
+            </div>
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setStep(2)}
+                className="rounded-lg bg-[#4E5C4B] text-white px-4 py-1.5 text-xs font-semibold hover:opacity-95 cursor-pointer"
+              >
+                Nästa: Önskat mål →
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {step === 2 && (
+        <div className="space-y-4 rounded-xl border border-[#1F241D]/15 bg-[#E8DCC4]/35 p-4 print:hidden">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium mb-1">Vart vill företaget nå? (Önskat läge)</label>
+              <textarea
+                rows={4}
+                value={form.desiredGoal}
+                onChange={(e) => setForm({ ...form, desiredGoal: e.target.value })}
+                placeholder="Beskriv målbild, kultur, ledarskap och resultat som företaget vill uppnå..."
+                className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-3 py-2 text-xs"
+              />
+            </div>
+            <div className="space-y-3">
+              <div>
+                <div className="flex justify-between text-xs font-medium mb-1">
+                  <span>Målnivå för förflyttning</span>
+                  <span className="font-bold">{form.targetReadiness}% (+{gapPoints} enheter)</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={form.targetReadiness}
+                  onChange={(e) => setForm({ ...form, targetReadiness: Number(e.target.value) })}
+                  className="w-full accent-[#C57B57]"
+                />
+              </div>
+              <div>
+                <p className="text-xs font-medium mb-1.5">Välj prioriterade fokusområden</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {WAYJS_FOCUS_AREAS.map((area) => {
+                    const active = form.focusAreas.includes(area);
+                    return (
+                      <button
+                        key={area}
+                        type="button"
+                        onClick={() => toggleFocusArea(area)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
+                          active
+                            ? 'bg-[#4E5C4B] text-white border-[#4E5C4B]'
+                            : 'bg-white text-[#1F241D] border-[#1F241D]/20'
+                        }`}
+                      >
+                        {area}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between pt-2">
+            <button
+              type="button"
+              onClick={() => setStep(1)}
+              className="rounded-lg border border-[#1F241D]/25 bg-white px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
+            >
+              ← Tillbaka till dagsläge
+            </button>
+            <button
+              type="button"
+              onClick={() => setStep(3)}
+              className="rounded-lg bg-[#4E5C4B] text-white px-4 py-1.5 text-xs font-semibold hover:opacity-95 cursor-pointer"
+            >
+              Visa WAYJS / FALK-rapport →
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Sammanställningsrapport (visas fullt i steg 3 samt vid utskrift) */}
+      <div className={`${step === 3 ? 'block' : 'hidden'} print:block space-y-4 rounded-xl border border-[#1F241D]/15 bg-[#E8DCC4]/25 p-5`}>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F241D]/15 pb-3">
+          <div>
+            <p className="text-[11px] uppercase tracking-wider opacity-65">Konsultationsunderlag &amp; Mervärdesplan</p>
+            <h3 className="text-base font-bold">
+              {form.companyName.trim() || 'Företag under konsultation'} — {form.contactRole} ({form.teamSize})
+            </h3>
+          </div>
+          <div className="text-xs font-semibold px-3 py-1 rounded-full bg-[#4E5C4B]/15 text-[#2E3B2C]">
+            Nuläge {form.currentReadiness}% → Mål {form.targetReadiness}% (+{gapPoints})
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <div className="rounded-lg border border-[#1F241D]/15 bg-white/80 p-3.5 space-y-1.5">
+            <p className="font-semibold uppercase tracking-wide text-[11px] opacity-70">1. Nuläge &amp; Dagsläge</p>
+            <p className="whitespace-pre-wrap leading-relaxed">
+              {form.currentSituation.trim() || 'Ingen fritext angiven för dagsläget ännu.'}
+            </p>
+            {form.keyFriction.trim() && (
+              <p className="pt-1 text-[11px] opacity-80">
+                <span className="font-semibold">Huvudfriktion:</span> {form.keyFriction}
+              </p>
+            )}
+          </div>
+
+          <div className="rounded-lg border border-[#1F241D]/15 bg-white/80 p-3.5 space-y-1.5">
+            <p className="font-semibold uppercase tracking-wide text-[11px] opacity-70">2. Vart företaget vill nå</p>
+            <p className="whitespace-pre-wrap leading-relaxed">
+              {form.desiredGoal.trim() || 'Ingen fritext angiven för önskat mål ännu.'}
+            </p>
+            <p className="pt-1 text-[11px] opacity-80">
+              <span className="font-semibold">Valda fokusområden:</span> {form.focusAreas.join(', ')}
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-2.5">
+          <p className="text-xs font-bold uppercase tracking-wide opacity-75">
+            3. Så tar WAYJS &amp; FALK företaget från nuläge till mål — och skapar mervärde
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {wayjsValueItems.map((item) => (
+              <div
+                key={item.title}
+                className="rounded-lg border border-[#1F241D]/15 bg-white/90 p-3.5 space-y-1.5 text-xs"
+              >
+                <p className="font-semibold text-[#1F241D]">{item.title}</p>
+                <p className="opacity-85 leading-relaxed">{item.detail}</p>
+                <p className="text-[11px] font-medium text-[#2E3B2C] pt-0.5">
+                  Mervärde: {item.valueImpact}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 export default function WayjsLeadershipPage() {
   const router = useRouter();
@@ -456,6 +909,8 @@ export default function WayjsLeadershipPage() {
             </div>
           </div>
         </section>
+
+        <WayjsConsultationFunnelSection />
       </div>
     </div>
   );
