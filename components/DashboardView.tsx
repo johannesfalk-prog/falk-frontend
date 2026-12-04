@@ -900,6 +900,8 @@ export default function DashboardView({
                 Diagramvisning (sparas automatiskt)
               </span>
               <div className="inline-flex flex-wrap items-center gap-1" role="group" aria-label="Välj diagramtyp">
+                <button type="button" aria-label="Föregående diagramvy" onClick={() => { const modes: Array<'default' | 'circle' | 'bar' | 'line'> = ['default', 'circle', 'bar', 'line']; const i = modes.indexOf(chartViewMode); setChartViewMode(modes[(i - 1 + modes.length) % modes.length]); }} className={`text-[11px] font-semibold px-2 py-1 rounded-full transition-colors ${subtleSurface} opacity-80 hover:opacity-100`}>←</button>
+                <button type="button" aria-label="Nästa diagramvy" onClick={() => { const modes: Array<'default' | 'circle' | 'bar' | 'line'> = ['default', 'circle', 'bar', 'line']; const i = modes.indexOf(chartViewMode); setChartViewMode(modes[(i + 1) % modes.length]); }} className={`text-[11px] font-semibold px-2 py-1 rounded-full transition-colors ${subtleSurface} opacity-80 hover:opacity-100`}>→</button>
                 {(
                   [
                     { id: 'default', label: 'Default' },
