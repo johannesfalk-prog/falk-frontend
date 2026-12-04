@@ -191,51 +191,137 @@ function WayjsConsultationFunnelSection() {
     });
   };
 
-  const wayjsValueItems = useMemo(() => {
-    const items: Array<{ title: string; detail: string; valueImpact: string }> = [];
+  interface WayjsValueCardItem {
+    id: string;
+    title: string;
+    detail: string;
+    valueImpact: string;
+    description: string;
+    steps: string[];
+  }
+
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+
+  const buildFallbackSteps = (title: string, detail: string, valueImpact: string): { description: string; steps: string[] } => ({
+    description: `${detail} Under konsultationen kopplas "${title}" direkt till företagets nuläge och mål för att säkerställa att arbetet omsätts i praktisk handling.`,
+    steps: [
+      `Kartlägg nuläge & friktion för "${title}" tillsammans med berörda roller och dokumentera utgångsläget.`,
+      `Definiera tydligt målläge och gemensamma spelregler i WAYJS konsultation.`,
+      `Aktivera löpande uppföljning och reflektion i FALK för att förankra förflyttningen i vardagen.`,
+      `Följ upp effekten mot målet (${valueImpact.toLowerCase()}) och justera nästa steg.`,
+    ],
+  });
+
+  const wayjsValueItems = useMemo<WayjsValueCardItem[]>(() => {
+    const raw: Array<{
+      id: string;
+      title: string;
+      detail: string;
+      valueImpact: string;
+      description?: string;
+      steps?: string[];
+    }> = [];
+
     if (form.focusAreas.includes('Ledarskap & rolltydlighet')) {
-      items.push({
+      raw.push({
+        id: 'leadership-clarity',
         title: 'Tydligare ledarskap & mandat i vardagen',
         detail: 'WAYJS och FALK strukturerar gemensamma ledningsprinciper, förväntningar och uppföljning mellan ledning, chefer och team.',
         valueImpact: 'Minskar otydlighet och flaskhalsar i beslut – frigör ledtid för kärnuppdraget.',
+        description:
+          'När roller, beslutsmandat och förväntningar är skarpa vet var och en vad som gäller utan att varje fråga måste lyftas uppåt. WAYJS hjälper ledningen att ringa in mandaten medan FALK håller samtalen och uppföljningen levande mellan möten.',
+        steps: [
+          'Inventera var beslut fastnar eller dröjer idag och vilka roller som berörs.',
+          'Fastställ tydliga mandatgränser (vad ledning, chefer och team äger själva) i en gemensam WAYJS-session.',
+          'Koppla mandat och prioriteringar till återkommande check-ins och reflektioner i FALK.',
+          'Utvärdera ledtid i beslut efter 30 dagar och förfina ansvarsfördelningen.',
+        ],
       });
     }
     if (form.focusAreas.includes('Strategisk riktning & exekvering')) {
-      items.push({
+      raw.push({
+        id: 'strategy-execution',
         title: 'Från vision till konkret veckoförflyttning',
         detail: 'FALK omsätter övergripande mål till mätbara delsteg, löpande kalibreringar och tydligt ägarskap i organisationen.',
         valueImpact: 'Höjer träffsäkerheten i genomförandet och gör att strategin faktiskt lever i arbetet.',
+        description:
+          'Många organisationer har tydliga mål på papper men tappar fart när vardagen tar över. Genom att bryta ner målen till konkreta veckosteg och kontinuerlig kalibrering blir riktningen styrbar i praktiken.',
+        steps: [
+          'Bryt ner företagets önskade mål till 2–3 konkreta milstolpar för närmaste perioden.',
+          'Fördela ägarskap och veckovisa delsteg så varje område har en tydlig drivkraft.',
+          'Använd löpande kalibreringar och avstämningar i FALK för att upptäcka avvikelser tidigt.',
+          'Följ upp framsteg mot målnivån och lås in lärdomar inför nästa cykel.',
+        ],
       });
     }
     if (form.focusAreas.includes('Tillit, kultur & samarbete')) {
-      items.push({
+      raw.push({
+        id: 'trust-culture',
         title: 'Starkare tillit och öppnare dialog över teamgränser',
         detail: 'WAYJS facilitatorstöd och FALKs reflektionsflöden synliggör spänningar tidigt och bygger gemensamt språk kring samverkan.',
         valueImpact: 'Skapar snabbare samordning, färre missförstånd och högre engagemang.',
+        description:
+          'Hög tillit gör det enklare att lyfta svåra frågor i tid, dela information och samarbeta utan revirbevakning. WAYJS skapar trygga ramar för samtal medan FALK stödjer kontinuerlig reflektion i vardagen.',
+        steps: [
+          'Identifiera gränsytor och team där friktion, tystnad eller missförstånd uppstår.',
+          'Genomför en strukturerad dialog med WAYJS för att sätta gemensamma samspelsprinciper.',
+          'Inför regelbundna reflektionspunkter i FALK kring samarbete och förväntningar.',
+          'Följ upp hur samordning och öppenhet upplevs i teamen över tid.',
+        ],
       });
     }
     if (form.focusAreas.includes('Hållbar energi & arbetsbelastning')) {
-      items.push({
+      raw.push({
+        id: 'sustainable-energy',
         title: 'Hållbar intensitet och förebyggande dagsformskoll',
         detail: 'Genom kontinuerlig avstämning av energi, belastning och prioritering fångar FALK upp obalans innan den blir utbrändhet.',
         valueImpact: 'Stärker uthållighet, minskar sjukfrånvaro/avhopp och bevarar kvalitet över tid.',
+        description:
+          'Hög prestation över tid kräver balans mellan belastning, fokus och återhämtning. Med dagsformskoll och tydliga prioriteringar kan ledning och medarbetare agera förebyggande innan energin tar slut.',
+        steps: [
+          'Kartlägg toppar i arbetsbelastning och var återhämtning saknas i nuläget.',
+          'Etablera en enkel, återkommande dagsformskoll och prioritetsrensning i vardagen.',
+          'Agera på tidiga signaler om hög belastning genom att omfördela eller pausa lägre prioriterade uppgifter.',
+          'Följ upp energibalans och leveranskvalitet som en naturlig del av ledningsuppföljningen.',
+        ],
       });
     }
     if (form.focusAreas.includes('Beslutsfart & förändringskraft')) {
-      items.push({
+      raw.push({
+        id: 'change-momentum',
         title: 'Tryggare förändringsresa med lägre friktion',
         detail: 'WAYJS konsultation kombineras med FALKs kontinuerliga stöd så att medarbetare och chefer bär förändringen tillsammans.',
         valueImpact: 'Förkortar omställningstiden och stärker organisationens anpassningsförmåga.',
+        description:
+          'Förändringar lyckas bäst när både riktning och mänskliga reaktioner tas på allvar från start. WAYJS hjälper till att forma förändringsplanen medan FALK ger löpande stöd under genomförandet.',
+        steps: [
+          'Tydliggör varför förändringen behövs, vad som förändras först och vad som ligger fast.',
+          'Fånga upp oro, frågor och praktiska hinder tidigt i konsultationen.',
+          'Stöd chefer och medarbetare löpande via FALK under övergångsfasen.',
+          'Mät adoption och beslutsfart i nya arbetssätt och justera stödet där det behövs.',
+        ],
       });
     }
-    if (items.length === 0) {
-      items.push({
+    if (raw.length === 0) {
+      raw.push({
+        id: 'wayjs-falk-core',
         title: 'Samordnad förflyttning med WAYJS & FALK',
         detail: 'Kombinerar konsultativ rådgivning med kontinuerlig reflektion och måluppföljning.',
         valueImpact: 'Skapar mätbar riktning och varaktigt mervärde för hela bolaget.',
       });
     }
-    return items;
+
+    return raw.map((entry) => {
+      const fb = buildFallbackSteps(entry.title, entry.detail, entry.valueImpact);
+      return {
+        id: entry.id,
+        title: entry.title,
+        detail: entry.detail,
+        valueImpact: entry.valueImpact,
+        description: entry.description || fb.description,
+        steps: entry.steps && entry.steps.length > 0 ? entry.steps : fb.steps,
+      };
+    });
   }, [form.focusAreas]);
 
   const handleSavePdf = () => {
@@ -530,18 +616,58 @@ function WayjsConsultationFunnelSection() {
             3. Så tar WAYJS &amp; FALK företaget från nuläge till mål — och skapar mervärde
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {wayjsValueItems.map((item) => (
-              <div
-                key={item.title}
-                className="rounded-lg border border-[#1F241D]/15 bg-white/90 p-3.5 space-y-1.5 text-xs"
-              >
-                <p className="font-semibold text-[#1F241D]">{item.title}</p>
-                <p className="opacity-85 leading-relaxed">{item.detail}</p>
-                <p className="text-[11px] font-medium text-[#2E3B2C] pt-0.5">
-                  Mervärde: {item.valueImpact}
-                </p>
-              </div>
-            ))}
+            {wayjsValueItems.map((item) => {
+              const isExpanded = selectedCardId === item.id;
+              return (
+                <div
+                  key={item.id}
+                  className={`rounded-lg border transition text-xs ${
+                    isExpanded
+                      ? 'md:col-span-2 border-[#4E5C4B] bg-white shadow-xs'
+                      : 'border-[#1F241D]/15 bg-white/90 hover:border-[#4E5C4B]/60'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    aria-expanded={isExpanded}
+                    onClick={() => setSelectedCardId(isExpanded ? null : item.id)}
+                    className="w-full text-left p-3.5 space-y-1.5 cursor-pointer"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-semibold text-[#1F241D]">{item.title}</p>
+                      <span className="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#4E5C4B]/12 text-[#2E3B2C] print:hidden">
+                        {isExpanded ? 'Dölj steg-för-steg guide' : 'Steg-för-steg guide'}
+                      </span>
+                    </div>
+                    <p className="opacity-85 leading-relaxed">{item.detail}</p>
+                    <p className="text-[11px] font-medium text-[#2E3B2C] pt-0.5">
+                      Mervärde: {item.valueImpact}
+                    </p>
+                  </button>
+
+                  {isExpanded && (
+                    <div className="px-3.5 pb-3.5 pt-2.5 border-t border-[#1F241D]/12 bg-[#E8DCC4]/25 space-y-2.5">
+                      <div className="space-y-1">
+                        <p className="text-[11px] font-bold uppercase tracking-wide opacity-70">
+                          Fördjupad beskrivning
+                        </p>
+                        <p className="leading-relaxed opacity-90">{item.description}</p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-bold uppercase tracking-wide opacity-70">
+                          Steg-för-steg guide för att nå målet
+                        </p>
+                        <ol className="list-decimal list-inside space-y-1 leading-relaxed">
+                          {item.steps.map((stepText, stepIdx) => (
+                            <li key={`${item.id}-step-${stepIdx}`}>{stepText}</li>
+                          ))}
+                        </ol>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
