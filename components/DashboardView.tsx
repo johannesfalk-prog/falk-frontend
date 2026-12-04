@@ -789,12 +789,18 @@ export default function DashboardView({
         </div>
       )}
 
-      {/* RADARHJUL + UTVECKLINGSGRAF ÖVER TID */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* KOMPASSHJULET (SVG RADAR) */}
-        <div className={`rounded-2xl p-5 border shadow-xs ${cardSurface}`}>
-          <div className="flex items-center justify-between mb-2">
-      {/* DE 4 KOMPASSERNA (OVANFÖR KOMPASSHJULET – IKONRAD MED UTFÄLLBAR BAROMETER) */}
+      {/* MODUL 1: DINA 4 KOMPASSER (EGEN RAM, FULL BREDD) */}
+      <section className={`w-full rounded-2xl p-5 sm:p-6 border shadow-xs space-y-3 ${cardSurface}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold uppercase tracking-wider opacity-75">
+            Dina 4 Kompasser
+          </h3>
+          <span className="text-[11px] opacity-65">
+            Tryck på en kompass för barometer och kalibrering
+          </span>
+        </div>
+
+
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold uppercase tracking-wider opacity-75">
@@ -904,87 +910,24 @@ export default function DashboardView({
             );
           })()}
         </div>
-      </div>
-
-      {/* KOMPASSHJULET + LINJEDIAGRAM SOM SPEGLAR DAGSFORM-POPUPEN BREDVID */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
-        <div>
-              <h3 className="text-sm font-bold">Kompasshjulet</h3>
-              <p className="text-[11px] opacity-70">
-                Balansen mellan dina 4 livskompasser
-              </p>
-            </div>
-
-        <div className={`rounded-2xl p-5 sm:p-6 border shadow-xs flex flex-col justify-between ${cardSurface}`}>
-          <div className="flex items-start justify-between gap-2 mb-3">
-            <div>
-              <h3 className="text-sm font-bold">Dagsform över tid</h3>
-              <p className="text-[11px] opacity-70">
-                Speglar resultaten från din dagliga dagsformscheck
-              </p>
-            </div>
-            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1]">
-              Dagsform
-            </span>
-          </div>
-
-          <div className="flex-1 flex items-center justify-center py-2">
-            {trendSeries.length > 0 ? (
-              <svg
-                viewBox="0 0 320 130"
-                className="w-full max-w-md h-44 mx-auto overflow-visible"
-                aria-label="Linjediagram för dagsform"
-              >
-                <line x1="30" y1="100" x2="306" y2="100" stroke={darkMode ? '#3E3C35' : '#D8CCB6'} strokeWidth="1" />
-                <line x1="30" y1="18" x2="30" y2="100" stroke={darkMode ? '#3E3C35' : '#D8CCB6'} strokeWidth="1" />
-                <polyline
-                  fill="none"
-                  stroke="#4E5C4B"
-                  strokeWidth="2.5"
-                  points={trendSeries
-                    .map((pt, idx) => {
-                      const x =
-                        trendSeries.length === 1
-                          ? 168
-                          : 30 + (idx / (trendSeries.length - 1)) * 276;
-                      const y = 100 - (Math.max(0, Math.min(100, pt.avg)) / 100) * 82;
-                      return `${x.toFixed(1)},${y.toFixed(1)}`;
-                    })
-                    .join(' ')}
-                />
-                {trendSeries.map((pt, idx) => {
-                  const x =
-                    trendSeries.length === 1
-                      ? 168
-                      : 30 + (idx / (trendSeries.length - 1)) * 276;
-                  const y = 100 - (Math.max(0, Math.min(100, pt.avg)) / 100) * 82;
-                  return (
-                    <g key={pt.id}>
-                      <circle cx={x} cy={y} r="4" fill="#C57B57" />
-                      <text x={x} y={116} textAnchor="middle" className="text-[9px] fill-current opacity-80">
-                        {pt.label}
-                      </text>
-                      <text x={x} y={Math.max(10, y - 8)} textAnchor="middle" className="text-[9px] font-semibold fill-current">
-                        {pt.avg}%
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
-            ) : (
-              <p className="text-xs opacity-70 text-center">
-                Inga dagsformresultat registrerade ännu.
-              </p>
-            )}
-          </div>
         </div>
-      </div>
-            {compassValues && (
-              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1]">
-                Nuläge
-              </span>
-            )}
+      </section>
+
+      {/* MODUL 2: KOMPASSHJULET (EGEN RAM, FULL BREDD) */}
+      <section className={`w-full rounded-2xl p-5 sm:p-6 border shadow-xs space-y-4 ${cardSurface}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold">Kompasshjulet</h3>
+            <p className="text-[11px] opacity-70">
+              Balansen mellan dina 4 livskompasser
+            </p>
           </div>
+          {compassValues && (
+            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1]">
+              Nuläge
+            </span>
+          )}
+        </div>
 
           <div
             onTouchStart={(e) => {
@@ -1238,9 +1181,73 @@ export default function DashboardView({
                 );
               })}
             </div>
-          </div>
         </div>
-      </div>
+      </section>
+
+      {/* MODUL 3: DAGSFORM ÖVER TID (EGEN RAM, FULL BREDD) */}
+      <section className={`w-full rounded-2xl p-5 sm:p-6 border shadow-xs flex flex-col justify-between ${cardSurface}`}>
+          <div className="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <h3 className="text-sm font-bold">Dagsform över tid</h3>
+              <p className="text-[11px] opacity-70">
+                Speglar resultaten från din dagliga dagsformscheck
+              </p>
+            </div>
+            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1]">
+              Dagsform
+            </span>
+          </div>
+
+          <div className="flex-1 flex items-center justify-center py-2">
+            {trendSeries.length > 0 ? (
+              <svg
+                viewBox="0 0 320 130"
+                className="w-full max-w-md h-44 mx-auto overflow-visible"
+                aria-label="Linjediagram för dagsform"
+              >
+                <line x1="30" y1="100" x2="306" y2="100" stroke={darkMode ? '#3E3C35' : '#D8CCB6'} strokeWidth="1" />
+                <line x1="30" y1="18" x2="30" y2="100" stroke={darkMode ? '#3E3C35' : '#D8CCB6'} strokeWidth="1" />
+                <polyline
+                  fill="none"
+                  stroke="#4E5C4B"
+                  strokeWidth="2.5"
+                  points={trendSeries
+                    .map((pt, idx) => {
+                      const x =
+                        trendSeries.length === 1
+                          ? 168
+                          : 30 + (idx / (trendSeries.length - 1)) * 276;
+                      const y = 100 - (Math.max(0, Math.min(100, pt.avg)) / 100) * 82;
+                      return `${x.toFixed(1)},${y.toFixed(1)}`;
+                    })
+                    .join(' ')}
+                />
+                {trendSeries.map((pt, idx) => {
+                  const x =
+                    trendSeries.length === 1
+                      ? 168
+                      : 30 + (idx / (trendSeries.length - 1)) * 276;
+                  const y = 100 - (Math.max(0, Math.min(100, pt.avg)) / 100) * 82;
+                  return (
+                    <g key={pt.id}>
+                      <circle cx={x} cy={y} r="4" fill="#C57B57" />
+                      <text x={x} y={116} textAnchor="middle" className="text-[9px] fill-current opacity-80">
+                        {pt.label}
+                      </text>
+                      <text x={x} y={Math.max(10, y - 8)} textAnchor="middle" className="text-[9px] font-semibold fill-current">
+                        {pt.avg}%
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            ) : (
+              <p className="text-xs opacity-70 text-center">
+                Inga dagsformresultat registrerade ännu.
+              </p>
+            )}
+          </div>
+      </section>
 
 
       {/* DE 8 UTVECKLINGSOMRÅDENA */}
