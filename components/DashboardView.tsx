@@ -185,6 +185,7 @@ export default function DashboardView({
     }
     return 'default';
   });
+  const [selectedCompassKey, setSelectedCompassKey] = useState<string | null>('Personlig');
   const [compassModuleMode, setCompassModuleMode] = useState<'grid' | 'bars'>('grid');
   const compassModuleSwipeStartXRef = useRef<number | null>(null);
   const memoryTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -793,125 +794,115 @@ export default function DashboardView({
         {/* KOMPASSHJULET (SVG RADAR) */}
         <div className={`rounded-2xl p-5 border shadow-xs ${cardSurface}`}>
           <div className="flex items-center justify-between mb-2">
-      {/* DE 4 KOMPASSERNA (OVANFÖR KOMPASSHJULET – PÅ RAD MED SVEPTILL STAPEL/PROCENT-VY) */}
-      <div
-        onTouchStart={(e) => {
-          compassModuleSwipeStartXRef.current = e.touches[0]?.clientX ?? null;
-        }}
-        onTouchEnd={(e) => {
-          const startX = compassModuleSwipeStartXRef.current;
-          compassModuleSwipeStartXRef.current = null;
-          const endX = e.changedTouches[0]?.clientX ?? null;
-          if (startX === null || endX === null) return;
-          const deltaX = endX - startX;
-          if (Math.abs(deltaX) < 48) return;
-          setCompassModuleMode((prev) => (prev === 'grid' ? 'bars' : 'grid'));
-        }}
-        className="space-y-2.5 select-none touch-pan-y"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* DE 4 KOMPASSERNA (OVANFÖR KOMPASSHJULET – IKONRAD MED UTFÄLLBAR BAROMETER) */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold uppercase tracking-wider opacity-75">
             Dina 4 Kompasser
           </h3>
-          <div className="flex items-center gap-2" role="tablist" aria-label="Växla vy för Dina 4 Kompasser">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={compassModuleMode === 'grid'}
-              onClick={() => setCompassModuleMode('grid')}
-              className={`text-[11px] font-semibold px-2.5 py-1 rounded-full transition-colors ${
-                compassModuleMode === 'grid'
-                  ? 'bg-[#4E5C4B] text-white'
-                  : 'bg-black/5 dark:bg-white/10 opacity-75 hover:opacity-100'
-              }`}
-            >
-              Kompasser
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={compassModuleMode === 'bars'}
-              onClick={() => setCompassModuleMode('bars')}
-              className={`text-[11px] font-semibold px-2.5 py-1 rounded-full transition-colors ${
-                compassModuleMode === 'bars'
-                  ? 'bg-[#4E5C4B] text-white'
-                  : 'bg-black/5 dark:bg-white/10 opacity-75 hover:opacity-100'
-              }`}
-            >
-              Stapel & procent
-            </button>
-          </div>
+          <span className="text-[11px] opacity-65">
+            Tryck på en kompass för barometer och kalibrering
+          </span>
         </div>
 
-        {compassModuleMode === 'grid' ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {COMPASS_FOUR.map((c) => {
-              const score = compassValues ? compassValues[c.key as keyof typeof compassValues] : null;
-              return (
-                <div
-                  key={c.key}
-                  className={`rounded-2xl p-4 border shadow-xs ${cardSurface}`}
-                >
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="font-bold text-sm">{c.label}</span>
-                    <span className="text-sm font-bold text-[#C57B57]">
-                      {score !== null ? `${score}%` : '—'}
-                    </span>
-                  </div>
-                  <p className="text-xs opacity-75 mb-2.5">{c.question}</p>
-                  <div className="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden mb-2">
-                    <div
-                      className="h-full bg-[#4E5C4B] rounded-full transition-all duration-300"
-                      style={{ width: `${score ?? 0}%` }}
-                    />
-                  </div>
-                  <div className="text-[11px] opacity-65">
-                    Områden: {c.areas.join(' · ')}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className={`rounded-2xl p-4 sm:p-5 border shadow-xs space-y-3.5 ${cardSurface}`}>
+        <div className={`rounded-2xl p-4 sm:p-5 border shadow-xs ${cardSurface}`}>
+          <div className="grid grid-cols-4 gap-2 sm:gap-4 items-start">
             {COMPASS_FOUR.map((c) => {
               const rawScore = compassValues ? compassValues[c.key as keyof typeof compassValues] : null;
-              const pct = typeof rawScore === 'number' ? Math.max(0, Math.min(100, rawScore)) : 0;
+              const score = typeof rawScore === 'number' ? Math.max(0, Math.min(100, rawScore)) : null;
+              const isSelected = selectedCompassKey === c.key;
+              const needleDeg = score !== null ? Math.round((score / 100) * 180 - 90) : -35;
+
               return (
-                <div key={c.key} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold">{c.label}</span>
-                    <span className="font-bold text-[#C57B57]">
-                      {rawScore !== null ? `${pct}%` : '—'}
+                <div key={c.key} className="flex flex-col items-center">
+                  <button
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() =>
+                      setSelectedCompassKey((prev) => (prev === c.key ? null : c.key))
+                    }
+                    className="group flex flex-col items-center gap-1.5 focus:outline-none"
+                  >
+                    <span
+                      className={`text-xs sm:text-sm font-bold transition-colors ${
+                        isSelected ? 'text-[#4E5C4B]' : 'opacity-85 group-hover:opacity-100'
+                      }`}
+                    >
+                      {c.label}
                     </span>
-                  </div>
-                  <div className="w-full h-3 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[#4E5C4B] transition-all duration-300"
-                      style={{ width: `${pct}%` }}
-                    />
+                    <span
+                      className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full border-2 flex items-center justify-center transition-all ${
+                        isSelected
+                          ? 'border-[#4E5C4B] bg-[#4E5C4B]/12 scale-105 shadow-xs'
+                          : 'border-current/35 bg-black/[0.02] dark:bg-white/[0.03] group-hover:border-[#4E5C4B]/70'
+                      }`}
+                    >
+                      <svg
+                        viewBox="0 0 48 48"
+                        className="w-9 h-9 sm:w-10 sm:h-10"
+                        style={{ transform: `rotate(${needleDeg}deg)` }}
+                        aria-hidden="true"
+                      >
+                        <circle cx="24" cy="24" r="2.2" fill="currentColor" />
+                        <polygon points="24,6 28,24 24,21 20,24" fill="#4E5C4B" />
+                        <polygon points="24,42 27,24 24,27 21,24" fill="#C57B57" />
+                      </svg>
+                    </span>
+                  </button>
+
+                  <div className="h-3 flex items-center justify-center mt-0.5" aria-hidden="true">
+                    {isSelected && (
+                      <span className="w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-b-[7px] border-b-[#4E5C4B]" />
+                    )}
                   </div>
                 </div>
               );
             })}
           </div>
-        )}
 
-        <div className="flex items-center justify-center gap-2 pt-1">
-          {(['grid', 'bars'] as const).map((m, idx) => {
-            const active = compassModuleMode === m;
+          {selectedCompassKey && (() => {
+            const activeCompass = COMPASS_FOUR.find((item) => item.key === selectedCompassKey);
+            if (!activeCompass) return null;
+            const rawScore = compassValues ? compassValues[activeCompass.key as keyof typeof compassValues] : null;
+            const score = typeof rawScore === 'number' ? Math.max(0, Math.min(100, rawScore)) : null;
+
             return (
-              <button
-                key={m}
-                type="button"
-                aria-label={`Kompassvy ${idx + 1}`}
-                onClick={() => setCompassModuleMode(m)}
-                className={`h-2 rounded-full transition-all ${
-                  active ? 'w-5 bg-[#4E5C4B]' : 'w-2 bg-black/20 dark:bg-white/25'
-                }`}
-              />
+              <div className="mt-1 rounded-xl border border-current/15 bg-black/[0.02] dark:bg-white/[0.03] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-sm sm:text-base font-bold">
+                      {activeCompass.label} kompass
+                    </h4>
+                    <p className="text-xs opacity-75">{activeCompass.question}</p>
+                  </div>
+                  <span className="text-lg sm:text-xl font-bold text-[#C57B57]">
+                    {score !== null ? `${score}%` : '—'}
+                  </span>
+                </div>
+
+                <div className="w-full h-3 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-[#4E5C4B] transition-all duration-300"
+                    style={{ width: `${score ?? 0}%` }}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <span className="text-[11px] opacity-65">
+                    Områden: {activeCompass.areas.join(' · ')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onOpenCalibration}
+                    className="px-3 py-1.5 rounded-xl bg-[#4E5C4B] text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs hover:opacity-95 transition-opacity"
+                  >
+                    <Compass className="w-3.5 h-3.5" />
+                    <span>Kalibrera {activeCompass.label.toLowerCase()}</span>
+                  </button>
+                </div>
+              </div>
             );
-          })}
+          })()}
         </div>
       </div>
 
