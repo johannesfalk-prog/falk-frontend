@@ -50,6 +50,7 @@ interface DashboardViewProps {
   onStartReflection: (promptText: string) => void;
   onBackToChat: () => void;
   onSyncLatestScores?: (scores: Record<string, number>) => void;
+  onOpenDailyMoodPopup?: () => void;
 }
 
 function extractCompassValues(
@@ -152,6 +153,7 @@ export default function DashboardView({
   onStartReflection,
   onBackToChat,
   onSyncLatestScores,
+  onOpenDailyMoodPopup,
 }: DashboardViewProps) {
   const [calibrations, setCalibrations] = useState<CalibrationSnapshot[]>([]);
   const [goals, setGoals] = useState<GoalItem[]>([]);
@@ -379,10 +381,22 @@ export default function DashboardView({
     return null;
   }, [calibrations]);
 
-  const compassValues = useMemo(
-    () => extractCompassValues(activeScores),
-    [activeScores]
-  );
+  const compassValues = useMemo(() => {
+    const base = extractCompassValues(activeScores);
+    if (!base) return null;
+    const otherAvg = Math.round((base.Personlig + base.Relation + base.Arbete) / 3);
+    const falkBoost = Array.isArray(insights) && insights.length > 0
+      ? Math.min(10, insights.length * 2)
+      : 0;
+    const aggregatedLiv = Math.max(
+      0,
+      Math.min(100, Math.round((base.Liv + otherAvg) / 2 + falkBoost / 2))
+    );
+    return {
+      ...base,
+      Liv: aggregatedLiv,
+    };
+  }, [activeScores, insights]);
 
   const averageCompassScore = useMemo(() => {
     if (!compassValues) return null;
@@ -791,25 +805,16 @@ export default function DashboardView({
 
       {/* MODUL 1: DINA 4 KOMPASSER (EGEN RAM, FULL BREDD) */}
       <section className={`w-full rounded-2xl p-5 sm:p-6 border shadow-xs space-y-3 ${cardSurface}`}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold uppercase tracking-wider opacity-75">
+        <div>
+          <h3 className="text-sm font-bold uppercase tracking-wider">
             Dina 4 Kompasser
           </h3>
-          <span className="text-[11px] opacity-65">
+          <p className="text-[11px] opacity-75 mt-0.5">
             Tryck på en kompass för barometer och kalibrering
-          </span>
+          </p>
         </div>
 
-
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold uppercase tracking-wider opacity-75">
-            Dina 4 Kompasser
-          </h3>
-          <span className="text-[11px] opacity-65">
-            Tryck på en kompass för barometer och kalibrering
-          </span>
-        </div>
+        <div className="space-y-3">
 
         <div className={`rounded-2xl p-4 sm:p-5 border shadow-xs ${cardSurface}`}>
           <div className="grid grid-cols-4 gap-2 sm:gap-4 items-start">
@@ -837,10 +842,10 @@ export default function DashboardView({
                       {c.label}
                     </span>
                     <span
-                      className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full border-2 flex items-center justify-center transition-all ${
+                      className={`w-13 h-13 sm:w-14 sm:h-14 rounded-full border-2 flex items-center justify-center transition-all ${
                         isSelected
-                          ? 'border-[#4E5C4B] bg-[#4E5C4B]/12 scale-105 shadow-xs'
-                          : 'border-current/35 bg-black/[0.02] dark:bg-white/[0.03] group-hover:border-[#4E5C4B]/70'
+                          ? 'border-[#4E5C4B] bg-[#4E5C4B]/20 scale-105 shadow-sm ring-2 ring-[#4E5C4B]/30'
+                          : 'border-[#4E5C4B]/45 bg-[#FAF7F0] dark:bg-[#2A2925] group-hover:border-[#4E5C4B]'
                       }`}
                     >
                       <svg
@@ -877,7 +882,7 @@ export default function DashboardView({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h4 className="text-sm sm:text-base font-bold">
-                      {activeCompass.label} kompass
+                      {activeCompass.label}
                     </h4>
                     <p className="text-xs opacity-75">{activeCompass.question}</p>
                   </div>
@@ -1013,14 +1018,42 @@ export default function DashboardView({
                       </>
                     )}
 
-                    <text
-                      x={radarGeometry.cx}
-                      y={18}
-                      textAnchor="middle"
-                      className="text-[10px] font-semibold fill-current"
-                    >
-                      Personlig {compassValues ? `${compassValues.Personlig}%` : ''}
-                    </text>
+                    {compassValues && (
+                      <>
+                        <text
+                          x={radarGeometry.cx}
+                          y={16}
+                          textAnchor="middle"
+                          className="text-[10px] font-semibold fill-current"
+                        >
+                          Personlig {compassValues.Personlig}%
+                        </text>
+                        <text
+                          x={radarGeometry.cx + radarGeometry.maxR + 10}
+                          y={radarGeometry.cy + 3}
+                          textAnchor="start"
+                          className="text-[10px] font-semibold fill-current"
+                        >
+                          Relation {compassValues.Relation}%
+                        </text>
+                        <text
+                          x={radarGeometry.cx}
+                          y={radarGeometry.cy + radarGeometry.maxR + 18}
+                          textAnchor="middle"
+                          className="text-[10px] font-semibold fill-current"
+                        >
+                          Arbete {compassValues.Arbete}%
+                        </text>
+                        <text
+                          x={radarGeometry.cx - radarGeometry.maxR - 10}
+                          y={radarGeometry.cy + 3}
+                          textAnchor="end"
+                          className="text-[10px] font-semibold fill-current"
+                        >
+                          Liv {compassValues.Liv}%
+                        </text>
+                      </>
+                    )}
                   </svg>
                 </div>
               )}
@@ -1193,9 +1226,19 @@ export default function DashboardView({
                 Speglar resultaten från din dagliga dagsformscheck
               </p>
             </div>
-            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1]">
-              Dagsform
-            </span>
+            {onOpenDailyMoodPopup ? (
+              <button
+                type="button"
+                onClick={onOpenDailyMoodPopup}
+                className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1] hover:bg-[#4E5C4B]/25 transition cursor-pointer"
+              >
+                Dagsform
+              </button>
+            ) : (
+              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1]">
+                Dagsform
+              </span>
+            )}
           </div>
 
           <div className="flex-1 flex items-center justify-center py-2">

@@ -103,25 +103,25 @@ export const DEFAULT_FOCUS: FocusSliders = {
 export const COMPASS_FOUR = [
   {
     key: "Personlig",
-    label: "Personlig kompass",
+    label: "Personlig",
     question: "Hur leder jag mig själv?",
     areas: ["Personlig utveckling", "Spiritualitet"],
   },
   {
     key: "Relation",
-    label: "Relationskompass",
+    label: "Relation",
     question: "Hur bygger jag starka relationer?",
     areas: ["Intim relation", "Familj"],
   },
   {
     key: "Arbete",
-    label: "Arbetskompass",
+    label: "Arbete",
     question: "Hur skapar jag värde?",
     areas: ["Jobb och karriär", "Finans"],
   },
   {
     key: "Liv",
-    label: "Livskompass",
+    label: "Liv",
     question: "Hur bygger jag ett hållbart liv?",
     areas: ["Hälsa och träning", "Ägodelar"],
   },

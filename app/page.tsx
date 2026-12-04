@@ -2602,6 +2602,7 @@ const [cardContext, setCardContext] = useState<{
             }}
             onBackToChat={() => setActiveView('chat')}
             onSyncLatestScores={setSavedCompassScores}
+            onOpenDailyMoodPopup={() => setShowDailyMoodPopup(true)}
           />
         )}
       </main>
