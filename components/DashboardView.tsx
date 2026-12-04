@@ -1284,6 +1284,28 @@ export default function DashboardView({
                   );
                 })}
               </svg>
+            ) : averageCompassScore !== null ? (
+              <div className="w-full max-w-md mx-auto flex flex-col items-center justify-center gap-2 py-2">
+                <svg
+                  viewBox="0 0 320 110"
+                  className="w-full h-32 mx-auto overflow-visible"
+                  aria-label="Aktuell dagsform nuläge"
+                >
+                  <line x1="36" y1="84" x2="284" y2="84" stroke={darkMode ? '#3E3C35' : '#D8CCB6'} strokeWidth="1" />
+                  <circle cx="160" cy={84 - (Math.max(0, Math.min(100, averageCompassScore)) / 100) * 62} r="4.5" fill="#C57B57" />
+                  <text
+                    x="160"
+                    y={Math.max(12, 84 - (Math.max(0, Math.min(100, averageCompassScore)) / 100) * 62 - 9)}
+                    textAnchor="middle"
+                    className="text-[10px] font-semibold fill-current"
+                  >
+                    {averageCompassScore}%
+                  </text>
+                  <text x="160" y="102" textAnchor="middle" className="text-[9px] fill-current opacity-75">
+                    Idag (nuläge)
+                  </text>
+                </svg>
+              </div>
             ) : (
               <p className="text-xs opacity-70 text-center">
                 Inga dagsformresultat registrerade ännu.
