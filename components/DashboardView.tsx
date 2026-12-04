@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -575,6 +575,8 @@ export default function DashboardView({
 
   const activeGoalsCount = goals.filter((g) => g.status !== 'completed').length;
 
+  const chartSwipeStartXRef = useRef<number | null>(null);
+
   return (
     <section className="space-y-6 pb-8">
       {/* TOPPHEADER */}
@@ -872,7 +874,27 @@ export default function DashboardView({
               </text>
             </svg>
 
-          <div className="w-full pt-2 border-t border-black/5 dark:border-white/10 space-y-2.5">
+          <div
+            onTouchStart={(e) => {
+              chartSwipeStartXRef.current = e.touches[0]?.clientX ?? null;
+            }}
+            onTouchEnd={(e) => {
+              const startX = chartSwipeStartXRef.current;
+              chartSwipeStartXRef.current = null;
+              const endX = e.changedTouches[0]?.clientX ?? null;
+              if (startX === null || endX === null) return;
+              const deltaX = endX - startX;
+              if (Math.abs(deltaX) < 48) return;
+              const order = ['default', 'circle', 'bar', 'line'] as const;
+              const currentIdx = order.indexOf(chartViewMode);
+              const nextIdx =
+                deltaX < 0
+                  ? (currentIdx + 1) % order.length
+                  : (currentIdx - 1 + order.length) % order.length;
+              setChartViewMode(order[nextIdx]);
+            }}
+            className="w-full pt-2 border-t border-black/5 dark:border-white/10 space-y-2.5 touch-pan-y"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-semibold opacity-80">
                 Diagramvisning (sparas automatiskt)
