@@ -185,6 +185,9 @@ export default function DashboardView({
     }
     return 'default';
   });
+  const [compassModuleMode, setCompassModuleMode] = useState<'grid' | 'bars'>('grid');
+  const compassModuleSwipeStartXRef = useRef<number | null>(null);
+  const memoryTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [selectedProfileTopic, setSelectedProfileTopic] = useState<string>(FALK_PROFILE_TOPICS[0]);
   const [profileInputText, setProfileInputText] = useState<string>('');
   const [savingProfileMemory, setSavingProfileMemory] = useState<boolean>(false);
@@ -790,12 +793,201 @@ export default function DashboardView({
         {/* KOMPASSHJULET (SVG RADAR) */}
         <div className={`rounded-2xl p-5 border shadow-xs ${cardSurface}`}>
           <div className="flex items-center justify-between mb-2">
-            <div>
+      {/* DE 4 KOMPASSERNA (OVANFÖR KOMPASSHJULET – PÅ RAD MED SVEPTILL STAPEL/PROCENT-VY) */}
+      <div
+        onTouchStart={(e) => {
+          compassModuleSwipeStartXRef.current = e.touches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(e) => {
+          const startX = compassModuleSwipeStartXRef.current;
+          compassModuleSwipeStartXRef.current = null;
+          const endX = e.changedTouches[0]?.clientX ?? null;
+          if (startX === null || endX === null) return;
+          const deltaX = endX - startX;
+          if (Math.abs(deltaX) < 48) return;
+          setCompassModuleMode((prev) => (prev === 'grid' ? 'bars' : 'grid'));
+        }}
+        className="space-y-2.5 select-none touch-pan-y"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold uppercase tracking-wider opacity-75">
+            Dina 4 Kompasser
+          </h3>
+          <div className="flex items-center gap-2" role="tablist" aria-label="Växla vy för Dina 4 Kompasser">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={compassModuleMode === 'grid'}
+              onClick={() => setCompassModuleMode('grid')}
+              className={`text-[11px] font-semibold px-2.5 py-1 rounded-full transition-colors ${
+                compassModuleMode === 'grid'
+                  ? 'bg-[#4E5C4B] text-white'
+                  : 'bg-black/5 dark:bg-white/10 opacity-75 hover:opacity-100'
+              }`}
+            >
+              Kompasser
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={compassModuleMode === 'bars'}
+              onClick={() => setCompassModuleMode('bars')}
+              className={`text-[11px] font-semibold px-2.5 py-1 rounded-full transition-colors ${
+                compassModuleMode === 'bars'
+                  ? 'bg-[#4E5C4B] text-white'
+                  : 'bg-black/5 dark:bg-white/10 opacity-75 hover:opacity-100'
+              }`}
+            >
+              Stapel & procent
+            </button>
+          </div>
+        </div>
+
+        {compassModuleMode === 'grid' ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {COMPASS_FOUR.map((c) => {
+              const score = compassValues ? compassValues[c.key as keyof typeof compassValues] : null;
+              return (
+                <div
+                  key={c.key}
+                  className={`rounded-2xl p-4 border shadow-xs ${cardSurface}`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="font-bold text-sm">{c.label}</span>
+                    <span className="text-sm font-bold text-[#C57B57]">
+                      {score !== null ? `${score}%` : '—'}
+                    </span>
+                  </div>
+                  <p className="text-xs opacity-75 mb-2.5">{c.question}</p>
+                  <div className="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden mb-2">
+                    <div
+                      className="h-full bg-[#4E5C4B] rounded-full transition-all duration-300"
+                      style={{ width: `${score ?? 0}%` }}
+                    />
+                  </div>
+                  <div className="text-[11px] opacity-65">
+                    Områden: {c.areas.join(' · ')}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className={`rounded-2xl p-4 sm:p-5 border shadow-xs space-y-3.5 ${cardSurface}`}>
+            {COMPASS_FOUR.map((c) => {
+              const rawScore = compassValues ? compassValues[c.key as keyof typeof compassValues] : null;
+              const pct = typeof rawScore === 'number' ? Math.max(0, Math.min(100, rawScore)) : 0;
+              return (
+                <div key={c.key} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold">{c.label}</span>
+                    <span className="font-bold text-[#C57B57]">
+                      {rawScore !== null ? `${pct}%` : '—'}
+                    </span>
+                  </div>
+                  <div className="w-full h-3 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#4E5C4B] transition-all duration-300"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="flex items-center justify-center gap-2 pt-1">
+          {(['grid', 'bars'] as const).map((m, idx) => {
+            const active = compassModuleMode === m;
+            return (
+              <button
+                key={m}
+                type="button"
+                aria-label={`Kompassvy ${idx + 1}`}
+                onClick={() => setCompassModuleMode(m)}
+                className={`h-2 rounded-full transition-all ${
+                  active ? 'w-5 bg-[#4E5C4B]' : 'w-2 bg-black/20 dark:bg-white/25'
+                }`}
+              />
+            );
+          })}
+        </div>
+      </div>
+
+      {/* KOMPASSHJULET + LINJEDIAGRAM SOM SPEGLAR DAGSFORM-POPUPEN BREDVID */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+        <div>
               <h3 className="text-sm font-bold">Kompasshjulet</h3>
               <p className="text-[11px] opacity-70">
                 Balansen mellan dina 4 livskompasser
               </p>
             </div>
+
+        <div className={`rounded-2xl p-5 sm:p-6 border shadow-xs flex flex-col justify-between ${cardSurface}`}>
+          <div className="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <h3 className="text-sm font-bold">Dagsform över tid</h3>
+              <p className="text-[11px] opacity-70">
+                Speglar resultaten från din dagliga dagsformscheck
+              </p>
+            </div>
+            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1]">
+              Dagsform
+            </span>
+          </div>
+
+          <div className="flex-1 flex items-center justify-center py-2">
+            {trendSeries.length > 0 ? (
+              <svg
+                viewBox="0 0 320 130"
+                className="w-full max-w-md h-44 mx-auto overflow-visible"
+                aria-label="Linjediagram för dagsform"
+              >
+                <line x1="30" y1="100" x2="306" y2="100" stroke={darkMode ? '#3E3C35' : '#D8CCB6'} strokeWidth="1" />
+                <line x1="30" y1="18" x2="30" y2="100" stroke={darkMode ? '#3E3C35' : '#D8CCB6'} strokeWidth="1" />
+                <polyline
+                  fill="none"
+                  stroke="#4E5C4B"
+                  strokeWidth="2.5"
+                  points={trendSeries
+                    .map((pt, idx) => {
+                      const x =
+                        trendSeries.length === 1
+                          ? 168
+                          : 30 + (idx / (trendSeries.length - 1)) * 276;
+                      const y = 100 - (Math.max(0, Math.min(100, pt.avg)) / 100) * 82;
+                      return `${x.toFixed(1)},${y.toFixed(1)}`;
+                    })
+                    .join(' ')}
+                />
+                {trendSeries.map((pt, idx) => {
+                  const x =
+                    trendSeries.length === 1
+                      ? 168
+                      : 30 + (idx / (trendSeries.length - 1)) * 276;
+                  const y = 100 - (Math.max(0, Math.min(100, pt.avg)) / 100) * 82;
+                  return (
+                    <g key={pt.id}>
+                      <circle cx={x} cy={y} r="4" fill="#C57B57" />
+                      <text x={x} y={116} textAnchor="middle" className="text-[9px] fill-current opacity-80">
+                        {pt.label}
+                      </text>
+                      <text x={x} y={Math.max(10, y - 8)} textAnchor="middle" className="text-[9px] font-semibold fill-current">
+                        {pt.avg}%
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            ) : (
+              <p className="text-xs opacity-70 text-center">
+                Inga dagsformresultat registrerade ännu.
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
             {compassValues && (
               <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1]">
                 Nuläge
@@ -1059,40 +1251,6 @@ export default function DashboardView({
         </div>
       </div>
 
-      {/* DE 4 KOMPASSERNA */}
-      <div className="space-y-2.5">
-        <h3 className="text-sm font-bold uppercase tracking-wider opacity-75">
-          Dina 4 Kompasser
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {COMPASS_FOUR.map((c) => {
-            const score = compassValues ? compassValues[c.key as keyof typeof compassValues] : null;
-            return (
-              <div
-                key={c.key}
-                className={`rounded-2xl p-4 border shadow-xs ${cardSurface}`}
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <span className="font-bold text-sm">{c.label}</span>
-                  <span className="text-sm font-bold text-[#C57B57]">
-                    {score !== null ? `${score}%` : '—'}
-                  </span>
-                </div>
-                <p className="text-xs opacity-75 mb-2.5">{c.question}</p>
-                <div className="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden mb-2">
-                  <div
-                    className="h-full bg-[#4E5C4B] rounded-full transition-all duration-300"
-                    style={{ width: `${score ?? 0}%` }}
-                  />
-                </div>
-                <div className="text-[11px] opacity-65">
-                  Områden: {c.areas.join(' · ')}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
 
       {/* DE 8 UTVECKLINGSOMRÅDENA */}
       <div className="space-y-2.5">
@@ -1562,12 +1720,23 @@ export default function DashboardView({
                 ))}
               </select>
 
-              <input
-                type="text"
+              <textarea
+                ref={memoryTextareaRef}
+                rows={2}
                 value={profileInputText}
-                onChange={(e) => setProfileInputText(e.target.value)}
+                onChange={(e) => {
+                  setProfileInputText(e.target.value);
+                  const el = e.currentTarget;
+                  el.style.height = 'auto';
+                  el.style.height = `${Math.min(el.scrollHeight, 192)}px`;
+                }}
+                onFocus={(e) => {
+                  const el = e.currentTarget;
+                  el.style.height = 'auto';
+                  el.style.height = `${Math.min(el.scrollHeight, 192)}px`;
+                }}
                 placeholder={`Skriv vad som är viktigt kring ${selectedProfileTopic.toLowerCase()}...`}
-                className={`sm:col-span-2 rounded-xl px-3 py-2 text-xs border bg-transparent ${
+                className={`sm:col-span-2 rounded-xl px-3 py-2 text-xs border bg-transparent resize-none max-h-48 overflow-y-auto leading-relaxed ${
                   darkMode ? 'border-white/15' : 'border-black/15'
                 }`}
               />
