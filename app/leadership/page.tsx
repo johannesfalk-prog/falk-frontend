@@ -109,13 +109,6 @@ interface ConsultationAnswers {
   keyFriction: string;
 }
 
-const WAYJS_FOCUS_AREAS = [
-  'Ledarskap & rolltydlighet',
-  'Strategisk riktning & exekvering',
-  'Tillit, kultur & samarbete',
-  'Hållbar energi & arbetsbelastning',
-  'Beslutsfart & förändringskraft',
-];
 
 function buildPdfBytes(lines: string[]): Uint8Array {
   const esc = (s: string) =>
@@ -167,62 +160,91 @@ function buildPdfBytes(lines: string[]): Uint8Array {
   return new TextEncoder().encode(pdf);
 }
 
-function WayjsConsultationFunnelSection() {
-  const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [form, setForm] = useState<ConsultationAnswers>({
-    companyName: '',
-    contactRole: 'VD / Ledning',
-    teamSize: '25–100 medarbetare',
-    currentReadiness: 55,
-    targetReadiness: 85,
-    currentSituation: '',
-    desiredGoal: '',
-    focusAreas: ['Ledarskap & rolltydlighet', 'Strategisk riktning & exekvering'],
-    keyFriction: '',
-  });
+type FunnelTrack = 'company' | 'relationship';
+type CaseStatus = 'Nytt ärende' | 'Pågående' | 'Uppföljning' | 'Klart';
 
-  const gapPoints = Math.max(0, form.targetReadiness - form.currentReadiness);
+interface ConsultationAnswers {
+  companyName: string;
+  contactRole: string;
+  teamSize: string;
+  currentReadiness: number;
+  targetReadiness: number;
+  currentSituation: string;
+  desiredGoal: string;
+  focusAreas: string[];
+  keyFriction: string;
+}
 
-  const toggleFocusArea = (area: string) => {
-    setForm((prev) => {
-      const exists = prev.focusAreas.includes(area);
-      const next = exists ? prev.focusAreas.filter((a) => a !== area) : [...prev.focusAreas, area];
-      return { ...prev, focusAreas: next.length > 0 ? next : [area] };
-    });
-  };
+interface ConsultationCaseRecord {
+  id: string;
+  track: FunnelTrack;
+  title: string;
+  subtitle: string;
+  status: CaseStatus;
+  updatedAt: string;
+  currentReadiness: number;
+  targetReadiness: number;
+  answers: ConsultationAnswers;
+}
 
-  interface WayjsValueCardItem {
-    id: string;
-    title: string;
-    detail: string;
-    valueImpact: string;
-    description: string;
-    steps: string[];
-  }
+interface WayjsValueCardItem {
+  id: string;
+  title: string;
+  detail: string;
+  valueImpact: string;
+  description: string;
+  steps: string[];
+}
 
-  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
 
-  const buildFallbackSteps = (title: string, detail: string, valueImpact: string): { description: string; steps: string[] } => ({
-    description: `${detail} Under konsultationen kopplas "${title}" direkt till företagets nuläge och mål för att säkerställa att arbetet omsätts i praktisk handling.`,
+const WAYJS_FOCUS_AREAS = [
+  'Ledarskap & rolltydlighet',
+  'Strategisk riktning & exekvering',
+  'Tillit, kultur & samarbete',
+  'Hållbar energi & arbetsbelastning',
+  'Beslutsfart & förändringskraft',
+];
+
+const RELATIONSHIP_FOCUS_AREAS = [
+  'Kommunikation & aktivt lyssnande',
+  'Tillit, trygghet & sårbarhet',
+  'Gemensam riktning & livsmål',
+  'Tid, närvaro & vardagslogistik',
+  'Konflikthantering & återhämtning',
+];
+
+const CASE_STATUSES: CaseStatus[] = ['Nytt ärende', 'Pågående', 'Uppföljning', 'Klart'];
+const CASES_STORAGE_KEY = 'wayjs_consultation_cases_v1';
+
+function buildFallbackSteps(
+  title: string,
+  detail: string,
+  valueImpact: string,
+  contextLabel: string
+): { description: string; steps: string[] } {
+  return {
+    description: `${detail} Under konsultationen kopplas "${title}" direkt till ${contextLabel} för att säkerställa att arbetet omsätts i praktisk handling.`,
     steps: [
-      `Kartlägg nuläge & friktion för "${title}" tillsammans med berörda roller och dokumentera utgångsläget.`,
+      `Kartlägg nuläge & friktion för "${title}" tillsammans och dokumentera utgångsläget.`,
       `Definiera tydligt målläge och gemensamma spelregler i WAYJS konsultation.`,
       `Aktivera löpande uppföljning och reflektion i FALK för att förankra förflyttningen i vardagen.`,
       `Följ upp effekten mot målet (${valueImpact.toLowerCase()}) och justera nästa steg.`,
     ],
-  });
+  };
+}
 
-  const wayjsValueItems = useMemo<WayjsValueCardItem[]>(() => {
-    const raw: Array<{
-      id: string;
-      title: string;
-      detail: string;
-      valueImpact: string;
-      description?: string;
-      steps?: string[];
-    }> = [];
+function buildValueItems(track: FunnelTrack, focusAreas: string[]): WayjsValueCardItem[] {
+  const raw: Array<{
+    id: string;
+    title: string;
+    detail: string;
+    valueImpact: string;
+    description?: string;
+    steps?: string[];
+  }> = [];
 
-    if (form.focusAreas.includes('Ledarskap & rolltydlighet')) {
+  if (track === 'company') {
+    if (focusAreas.includes('Ledarskap & rolltydlighet')) {
       raw.push({
         id: 'leadership-clarity',
         title: 'Tydligare ledarskap & mandat i vardagen',
@@ -238,7 +260,7 @@ function WayjsConsultationFunnelSection() {
         ],
       });
     }
-    if (form.focusAreas.includes('Strategisk riktning & exekvering')) {
+    if (focusAreas.includes('Strategisk riktning & exekvering')) {
       raw.push({
         id: 'strategy-execution',
         title: 'Från vision till konkret veckoförflyttning',
@@ -254,7 +276,7 @@ function WayjsConsultationFunnelSection() {
         ],
       });
     }
-    if (form.focusAreas.includes('Tillit, kultur & samarbete')) {
+    if (focusAreas.includes('Tillit, kultur & samarbete')) {
       raw.push({
         id: 'trust-culture',
         title: 'Starkare tillit och öppnare dialog över teamgränser',
@@ -270,7 +292,7 @@ function WayjsConsultationFunnelSection() {
         ],
       });
     }
-    if (form.focusAreas.includes('Hållbar energi & arbetsbelastning')) {
+    if (focusAreas.includes('Hållbar energi & arbetsbelastning')) {
       raw.push({
         id: 'sustainable-energy',
         title: 'Hållbar intensitet och förebyggande dagsformskoll',
@@ -286,7 +308,7 @@ function WayjsConsultationFunnelSection() {
         ],
       });
     }
-    if (form.focusAreas.includes('Beslutsfart & förändringskraft')) {
+    if (focusAreas.includes('Beslutsfart & förändringskraft')) {
       raw.push({
         id: 'change-momentum',
         title: 'Tryggare förändringsresa med lägre friktion',
@@ -310,28 +332,184 @@ function WayjsConsultationFunnelSection() {
         valueImpact: 'Skapar mätbar riktning och varaktigt mervärde för hela bolaget.',
       });
     }
+  } else {
+    if (focusAreas.includes('Kommunikation & aktivt lyssnande')) {
+      raw.push({
+        id: 'rel-communication',
+        title: 'Tryggare samtal där båda blir hörda utan försvar',
+        detail: 'WAYJS och FALK hjälper paret att sätta enkla samtalsramar som minskar missförstånd och låsta mönster.',
+        valueImpact: 'Skapar lugnare dialog, snabbare avstämning och större känslomässig närhet.',
+        description:
+          'När tempot är högt är det lätt att prata förbi varandra eller fastna i upprepade missförstånd. Med strukturerad reflektion i FALK och vägledning från WAYJS blir det enklare att lyssna färdigt och uttrycka behov tydligt.',
+        steps: [
+          'Sätt av en kort, ostörd samtalstid i veckan med tydlig turordning utan avbrott.',
+          'Börja med att beskriva egna känslor och behov före slutsatser eller antaganden.',
+          'Använd reflektioner i FALK för att fånga upp vad som skaver innan det växer.',
+          'Följ upp hur samtalen känns efter två veckor och justera samtalsramarna tillsammans.',
+        ],
+      });
+    }
+    if (focusAreas.includes('Tillit, trygghet & sårbarhet')) {
+      raw.push({
+        id: 'rel-trust',
+        title: 'Fördjupad tillit och känslomässig trygghet i relationen',
+        detail: 'Genom ärliga avstämningar och gemensamma löften stärker WAYJS och FALK tilliten mellan parterna.',
+        valueImpact: 'Bygger långsiktig trygghet, öppenhet och stabilitet i relationen.',
+        description:
+          'Tillit växer när ord och handling stämmer överens över tid och när det är tryggt att vara sårbar. WAYJS stöttar samtal om gränser och förväntningar medan FALK hjälper er att hålla tråden levande i vardagen.',
+        steps: [
+          'Prata öppet om vad som skapar trygghet respektive osäkerhet i relationen just nu.',
+          'Formulera 2–3 tydliga överenskommelser kring öppenhet, gränser och löften.',
+          'Gör regelbundna avstämningar i FALK kring hur tilliten upplevs i vardagen.',
+          'Bekräfta små steg i rätt riktning och håll dialogen varm och nyfiken.',
+        ],
+      });
+    }
+    if (focusAreas.includes('Gemensam riktning & livsmål')) {
+      raw.push({
+        id: 'rel-direction',
+        title: 'Gemensam kompass för framtid, drömmar och livsval',
+        detail: 'FALK och WAYJS hjälper paret att förena individuella behov med en gemensam bild av vart ni vill framåt.',
+        valueImpact: 'Ger tydligare prioriteringar, färre dragkamper och starkare vi-känsla.',
+        description:
+          'Varje individ bär egna drömmar och livsfaser. Genom att sätta ord på både det egna och det gemensamma målet blir det lättare att fatta beslut om boende, arbete, fritid och framtid tillsammans.',
+        steps: [
+          'Skriv ner varsin bild av nuläget och vart ni längtar på 1–3 års sikt.',
+          'Jämför och hitta de gemensamma trådarna samt de individuella behoven som behöver rymmas.',
+          'Bryt ner den gemensamma riktningen till konkreta steg för innevarande månad.',
+          'Gör en kvartalsvis avstämning för att kalibrera riktningen när livet förändras.',
+        ],
+      });
+    }
+    if (focusAreas.includes('Tid, närvaro & vardagslogistik')) {
+      raw.push({
+        id: 'rel-time-logistics',
+        title: 'Bättre balans mellan vardagslogistik och kvalitetstid',
+        detail: 'Genom att tydliggöra ansvar och avsätta medveten tid minskar vardagspusslets press på relationen.',
+        valueImpact: 'Frigör gemensam energi, minskar stress och skapar mer utrymme för varandra.',
+        description:
+          'När vardagslogistik och måsten tar hela utrymmet riskerar relationen att bli ett projektschema. WAYJS och FALK hjälper er att fördela ansvar rättvist och skydda stunder för riktig närvaro.',
+        steps: [
+          'Lista återkommande vardagsuppgifter och se var obalans eller dold stress uppstår.',
+          'Fördela ansvar tydligt och skapa gemensamma rutiner för planering och avlastning.',
+          'Boka in återkommande stunder utan skärmar eller logistikprat för ren närvaro.',
+          'Stäm av energinivån i relationen med jämna mellanrum och justera vid behov.',
+        ],
+      });
+    }
+    if (focusAreas.includes('Konflikthantering & återhämtning')) {
+      raw.push({
+        id: 'rel-repair',
+        title: 'Snabbare reparation och mjukare väg genom svåra lägen',
+        detail: 'WAYJS och FALK ger verktyg för att varva ner, ta ansvar för sin del och hitta tillbaka till varandra efter friktion.',
+        valueImpact: 'Förkortar långdragna konflikter och stärker motståndskraften i relationen.',
+        description:
+          'Alla par möter perioder av friktion eller stress. Det avgörande är hur snabbt och tryggt ni hittar tillbaka till kontakt, tar ansvar för er egen del och återställer värmen.',
+        steps: [
+          'Kom överens om en paus- och nedvarvningsregel när känslorna blir för starka.',
+          'Öva på att beskriva vad som hände och vad ni behöver för att återknyta utan skuldbeläggning.',
+          'Använd reflektioner i FALK för att synliggöra mönster och triggers i lugnare stunder.',
+          'Bekräfta reparationen efteråt så att ni båda känner er sedda och trygga.',
+        ],
+      });
+    }
+    if (raw.length === 0) {
+      raw.push({
+        id: 'wayjs-falk-rel-core',
+        title: 'Gemensam förflyttning för par med WAYJS & FALK',
+        detail: 'Kombinerar vägledning och reflektion för att stärka relationens nuläge, riktning och närvaro.',
+        valueImpact: 'Skapar djupare förståelse, trygghet och varaktigt mervärde för paret.',
+      });
+    }
+  }
 
-    return raw.map((entry) => {
-      const fb = buildFallbackSteps(entry.title, entry.detail, entry.valueImpact);
-      return {
-        id: entry.id,
-        title: entry.title,
-        detail: entry.detail,
-        valueImpact: entry.valueImpact,
-        description: entry.description || fb.description,
-        steps: entry.steps && entry.steps.length > 0 ? entry.steps : fb.steps,
-      };
-    });
-  }, [form.focusAreas]);
+  const contextLabel = track === 'company' ? 'företagets nuläge och mål' : 'parets nuläge och önskade relation';
+  return raw.map((entry) => {
+    const fb = buildFallbackSteps(entry.title, entry.detail, entry.valueImpact, contextLabel);
+    return {
+      id: entry.id,
+      title: entry.title,
+      detail: entry.detail,
+      valueImpact: entry.valueImpact,
+      description: entry.description || fb.description,
+      steps: entry.steps && entry.steps.length > 0 ? entry.steps : fb.steps,
+    };
+  });
+}
+
+function createDefaultForm(track: FunnelTrack): ConsultationAnswers {
+  if (track === 'company') {
+    return {
+      companyName: '',
+      contactRole: 'VD / Ledning',
+      teamSize: '25–100 medarbetare',
+      currentReadiness: 55,
+      targetReadiness: 85,
+      currentSituation: '',
+      desiredGoal: '',
+      focusAreas: ['Ledarskap & rolltydlighet', 'Strategisk riktning & exekvering'],
+      keyFriction: '',
+    };
+  }
+  return {
+    companyName: '',
+    contactRole: 'Partner 1 & Partner 2',
+    teamSize: 'Parrelation',
+    currentReadiness: 55,
+    targetReadiness: 85,
+    currentSituation: '',
+    desiredGoal: '',
+    focusAreas: ['Kommunikation & aktivt lyssnande', 'Gemensam riktning & livsmål'],
+    keyFriction: '',
+  };
+}
+
+function SingleConsultationFunnelCard({
+  track,
+  form,
+  onChangeForm,
+  onSaveCase,
+  activeCaseId,
+  activeCaseStatus,
+  onChangeActiveCaseStatus,
+  onNewCase,
+}: {
+  track: FunnelTrack;
+  form: ConsultationAnswers;
+  onChangeForm: (next: ConsultationAnswers) => void;
+  onSaveCase: () => void;
+  activeCaseId: string | null;
+  activeCaseStatus: CaseStatus;
+  onChangeActiveCaseStatus: (st: CaseStatus) => void;
+  onNewCase: () => void;
+}) {
+  const isCompany = track === 'company';
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
+
+  const focusOptions = isCompany ? WAYJS_FOCUS_AREAS : RELATIONSHIP_FOCUS_AREAS;
+  const gapPoints = Math.max(0, form.targetReadiness - form.currentReadiness);
+  const valueItems = useMemo(() => buildValueItems(track, form.focusAreas), [track, form.focusAreas]);
+
+  const toggleFocusArea = (area: string) => {
+    const exists = form.focusAreas.includes(area);
+    const next = exists ? form.focusAreas.filter((a) => a !== area) : [...form.focusAreas, area];
+    onChangeForm({ ...form, focusAreas: next.length > 0 ? next : [area] });
+  };
 
   const handleSavePdf = () => {
-    const companyLabel = form.companyName.trim() || 'Företag under konsultation';
+    const entityLabel =
+      form.companyName.trim() ||
+      (isCompany ? 'Företag under konsultation' : 'Par under konsultation');
     const lines: string[] = [
-      'WAYJS KONSULTATIONSRAPPORT - NULAGE, MAL & MERVARDE',
-      `Foretag: ${companyLabel} | Roll: ${form.contactRole} | Storlek: ${form.teamSize}`,
-      `Nulage: ${form.currentReadiness}% -> Onskat mal: ${form.targetReadiness}% (Gap: +${gapPoints} enheter)`,
+      isCompany
+        ? 'WAYJS KONSULTATIONSRAPPORT - NULAGE, MAL & MERVARDE'
+        : 'WAYJS PAR & RELATIONER RAPPORT - NULAGE, MAL & MERVARDE',
+      `${isCompany ? 'Foretag' : 'Par / Relation'}: ${entityLabel} | ${isCompany ? 'Roll' : 'Konstellation'}: ${form.contactRole} | ${isCompany ? 'Storlek' : 'Typ'}: ${form.teamSize}`,
+      `Status: ${activeCaseStatus} | Nulage: ${form.currentReadiness}% -> Onskat mal: ${form.targetReadiness}% (Gap: +${gapPoints} enheter)`,
       `Fokusomraden: ${form.focusAreas.join(', ') || 'Ej valt'}`,
-      '--- NULAGE & DAGSLAGE ---',
+      '--- NULAGE & DAGSLAge ---',
       form.currentSituation.trim() || 'Ej ifyllt under konsultationen.',
       '--- ONSKAT MAL ---',
       form.desiredGoal.trim() || 'Ej ifyllt under konsultationen.',
@@ -339,17 +517,24 @@ function WayjsConsultationFunnelSection() {
       form.keyFriction.trim() || 'Ej angiven.',
       '--- VAD WAYJS & FALK BIDRAR MED OCH MERVARDE ---',
     ];
-    wayjsValueItems.forEach((item, idx) => {
+    valueItems.forEach((item, idx) => {
       lines.push(`${idx + 1}. ${item.title}`);
       lines.push(`   Insats: ${item.detail}`);
       lines.push(`   Mervarde: ${item.valueImpact}`);
+      item.steps.forEach((st, sIdx) => {
+        lines.push(`   Steg ${sIdx + 1}: ${st}`);
+      });
     });
 
     const bytes = buildPdfBytes(lines);
     const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const slug = companyLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'wayjs-konsultation';
+    const slug =
+      entityLabel
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || (isCompany ? 'wayjs-foretag' : 'wayjs-par-relation');
     a.href = url;
     a.download = `${slug}-wayjs-rapport.pdf`;
     document.body.appendChild(a);
@@ -358,23 +543,76 @@ function WayjsConsultationFunnelSection() {
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   };
 
+  const triggerSave = () => {
+    onSaveCase();
+    setSavedFeedback('Sparat i ärendesystemet');
+    setTimeout(() => setSavedFeedback(null), 2200);
+  };
+
   return (
     <section
-      aria-label="WAYJS Konsultationsfunnel och rapport"
+      aria-label={
+        isCompany
+          ? 'Dagsläge, Mål & Mervärde med WAYJS / FALK'
+          : 'Dagsläge, Mål & Mervärde för Par & Relationer med WAYJS / FALK'
+      }
       className="rounded-2xl border border-[#1F241D]/20 bg-white/80 p-6 space-y-6 shadow-xs print:border-black/30 print:bg-white print:shadow-none"
     >
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#1F241D]/15 pb-4">
         <div>
-          <p className="text-xs uppercase tracking-widest opacity-65">WAYJS Konsultationsfunnel</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs uppercase tracking-widest opacity-65">
+              {isCompany ? 'WAYJS Konsultationsfunnel • Ärende' : 'WAYJS Par & Relationer • Ärende'}
+            </p>
+            {activeCaseId && (
+              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#1F241D]/10 text-[#1F241D]">
+                Ärende #{activeCaseId}
+              </span>
+            )}
+          </div>
           <h2 className="text-xl font-semibold mt-0.5">
-            Dagsläge, Mål &amp; Mervärde med WAYJS / FALK
+            {isCompany
+              ? 'Dagsläge, Mål & Mervärde med WAYJS / FALK'
+              : 'Dagsläge, Mål & Mervärde för Par & Relationer med WAYJS / FALK'}
           </h2>
           <p className="text-xs opacity-75 mt-1 max-w-2xl">
-            Används vid konsultation för att kartlägga var företaget står idag, vart ni vill nå och exakt hur WAYJS och FALK driver förflyttningen och skapar mervärde.
+            {isCompany
+              ? 'Används vid konsultation för att kartlägga var företaget står idag, vart ni vill nå och exakt hur WAYJS och FALK driver förflyttningen och skapar mervärde.'
+              : 'Används vid samtal och rådgivning för att kartlägga var paret/relationen står idag, vart ni vill nå och exakt hur WAYJS och FALK stöttar förflyttningen och skapar mervärde.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <select
+            aria-label="Ärendestatus"
+            value={activeCaseStatus}
+            onChange={(e) => onChangeActiveCaseStatus(e.target.value as CaseStatus)}
+            className="rounded-lg border border-[#1F241D]/25 bg-white px-2.5 py-1.5 text-xs font-medium"
+          >
+            {CASE_STATUSES.map((st) => (
+              <option key={st} value={st}>
+                {st}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={triggerSave}
+            className="rounded-lg border border-[#4E5C4B]/40 bg-[#4E5C4B]/12 text-[#2E3B2C] px-3 py-1.5 text-xs font-semibold hover:bg-[#4E5C4B]/20 transition cursor-pointer"
+          >
+            {savedFeedback || (activeCaseId ? 'Uppdatera ärende' : 'Spara som ärende')}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setStep(1);
+              setSelectedCardId(null);
+              onNewCase();
+            }}
+            className="rounded-lg border border-[#1F241D]/20 bg-white px-3 py-1.5 text-xs font-medium hover:bg-black/5 transition cursor-pointer"
+          >
+            Nytt ärende
+          </button>
           <button
             type="button"
             onClick={() => window.print()}
@@ -395,8 +633,8 @@ function WayjsConsultationFunnelSection() {
       {/* Stegindikator för konsultationsfunnel */}
       <div className="flex flex-wrap items-center gap-2 print:hidden" role="tablist" aria-label="Konsultationssteg">
         {[
-          { id: 1 as const, label: '1. Dagsläge & Nuläge' },
-          { id: 2 as const, label: '2. Önskat Mål & Fokus' },
+          { id: 1 as const, label: isCompany ? '1. Dagsläge & Nuläge' : '1. Relationsnuläge & Dagsläge' },
+          { id: 2 as const, label: isCompany ? '2. Önskat Mål & Fokus' : '2. Önskad Framtid & Fokus' },
           { id: 3 as const, label: '3. WAYJS / FALK Mervärdesrapport' },
         ].map((tab) => (
           <button
@@ -419,40 +657,48 @@ function WayjsConsultationFunnelSection() {
       {step === 1 && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 print:hidden">
           <div className="space-y-3 rounded-xl border border-[#1F241D]/15 bg-[#E8DCC4]/35 p-4">
-            <h3 className="text-sm font-semibold">Företagsprofil &amp; Nuläge</h3>
+            <h3 className="text-sm font-semibold">
+              {isCompany ? 'Företagsprofil & Nuläge' : 'Parprofil & Nuläge'}
+            </h3>
             <div>
-              <label className="block text-xs font-medium mb-1">Företagsnamn</label>
+              <label className="block text-xs font-medium mb-1">
+                {isCompany ? 'Företagsnamn' : 'Namn / Parbeteckning'}
+              </label>
               <input
                 type="text"
                 value={form.companyName}
-                onChange={(e) => setForm({ ...form, companyName: e.target.value })}
-                placeholder="Ex. Nordisk Industri AB"
+                onChange={(e) => onChangeForm({ ...form, companyName: e.target.value })}
+                placeholder={isCompany ? 'Ex. Nordisk Industri AB' : 'Ex. Anna & Erik / Relationen'}
                 className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-3 py-1.5 text-xs"
               />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-medium mb-1">Roll i konsultationen</label>
+                <label className="block text-xs font-medium mb-1">
+                  {isCompany ? 'Roll i konsultationen' : 'Samtalsupplägg'}
+                </label>
                 <input
                   type="text"
                   value={form.contactRole}
-                  onChange={(e) => setForm({ ...form, contactRole: e.target.value })}
+                  onChange={(e) => onChangeForm({ ...form, contactRole: e.target.value })}
                   className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-3 py-1.5 text-xs"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Organisationens storlek</label>
+                <label className="block text-xs font-medium mb-1">
+                  {isCompany ? 'Organisationens storlek' : 'Relationsfas / Typ'}
+                </label>
                 <input
                   type="text"
                   value={form.teamSize}
-                  onChange={(e) => setForm({ ...form, teamSize: e.target.value })}
+                  onChange={(e) => onChangeForm({ ...form, teamSize: e.target.value })}
                   className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-3 py-1.5 text-xs"
                 />
               </div>
             </div>
             <div>
               <div className="flex justify-between text-xs font-medium mb-1">
-                <span>Skattat nuläge idag</span>
+                <span>{isCompany ? 'Skattat nuläge idag' : 'Skattat nuläge i relationen idag'}</span>
                 <span className="font-bold">{form.currentReadiness}%</span>
               </div>
               <input
@@ -460,31 +706,47 @@ function WayjsConsultationFunnelSection() {
                 min={0}
                 max={100}
                 value={form.currentReadiness}
-                onChange={(e) => setForm({ ...form, currentReadiness: Number(e.target.value) })}
+                onChange={(e) => onChangeForm({ ...form, currentReadiness: Number(e.target.value) })}
                 className="w-full accent-[#4E5C4B]"
               />
             </div>
           </div>
 
           <div className="space-y-3 rounded-xl border border-[#1F241D]/15 bg-[#E8DCC4]/35 p-4">
-            <h3 className="text-sm font-semibold">Beskriv dagsläget</h3>
+            <h3 className="text-sm font-semibold">
+              {isCompany ? 'Beskriv dagsläget' : 'Beskriv nuläget i relationen'}
+            </h3>
             <div>
-              <label className="block text-xs font-medium mb-1">Hur ser vardagen, ledarskapet och samarbetet ut idag?</label>
+              <label className="block text-xs font-medium mb-1">
+                {isCompany
+                  ? 'Hur ser vardagen, ledarskapet och samarbetet ut idag?'
+                  : 'Hur ser vardagen, kommunikationen och närheten ut mellan er idag?'}
+              </label>
               <textarea
                 rows={4}
                 value={form.currentSituation}
-                onChange={(e) => setForm({ ...form, currentSituation: e.target.value })}
-                placeholder="Skriv vad som fungerar bra nu och var ni ser mest friktion eller otydlighet..."
+                onChange={(e) => onChangeForm({ ...form, currentSituation: e.target.value })}
+                placeholder={
+                  isCompany
+                    ? 'Skriv vad som fungerar bra nu och var ni ser mest friktion eller otydlighet...'
+                    : 'Skriv vad som fungerar fint mellan er nu och var ni känner mest skav eller avstånd...'
+                }
                 className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-3 py-2 text-xs"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Största flaskhalsen just nu</label>
+              <label className="block text-xs font-medium mb-1">
+                {isCompany ? 'Största flaskhalsen just nu' : 'Största friktionen eller skavet just nu'}
+              </label>
               <input
                 type="text"
                 value={form.keyFriction}
-                onChange={(e) => setForm({ ...form, keyFriction: e.target.value })}
-                placeholder="Ex. Otydlig ansvarsfördelning eller hög belastning i ledningsgruppen"
+                onChange={(e) => onChangeForm({ ...form, keyFriction: e.target.value })}
+                placeholder={
+                  isCompany
+                    ? 'Ex. Otydlig ansvarsfördelning eller hög belastning i ledningsgruppen'
+                    : 'Ex. För lite ostörd tid eller missförstånd när tempot är högt'
+                }
                 className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-3 py-1.5 text-xs"
               />
             </div>
@@ -494,7 +756,7 @@ function WayjsConsultationFunnelSection() {
                 onClick={() => setStep(2)}
                 className="rounded-lg bg-[#4E5C4B] text-white px-4 py-1.5 text-xs font-semibold hover:opacity-95 cursor-pointer"
               >
-                Nästa: Önskat mål →
+                {isCompany ? 'Nästa: Önskat mål →' : 'Nästa: Önskad framtid →'}
               </button>
             </div>
           </div>
@@ -505,12 +767,18 @@ function WayjsConsultationFunnelSection() {
         <div className="space-y-4 rounded-xl border border-[#1F241D]/15 bg-[#E8DCC4]/35 p-4 print:hidden">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium mb-1">Vart vill företaget nå? (Önskat läge)</label>
+              <label className="block text-xs font-medium mb-1">
+                {isCompany ? 'Vart vill företaget nå? (Önskat läge)' : 'Vart vill ni nå tillsammans? (Önskad relation)'}
+              </label>
               <textarea
                 rows={4}
                 value={form.desiredGoal}
-                onChange={(e) => setForm({ ...form, desiredGoal: e.target.value })}
-                placeholder="Beskriv målbild, kultur, ledarskap och resultat som företaget vill uppnå..."
+                onChange={(e) => onChangeForm({ ...form, desiredGoal: e.target.value })}
+                placeholder={
+                  isCompany
+                    ? 'Beskriv målbild, kultur, ledarskap och resultat som företaget vill uppnå...'
+                    : 'Beskriv hur ni vill att relationen, samtalen och vardagen ska kännas framåt...'
+                }
                 className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-3 py-2 text-xs"
               />
             </div>
@@ -518,21 +786,23 @@ function WayjsConsultationFunnelSection() {
               <div>
                 <div className="flex justify-between text-xs font-medium mb-1">
                   <span>Målnivå för förflyttning</span>
-                  <span className="font-bold">{form.targetReadiness}% (+{gapPoints} enheter)</span>
+                  <span className="font-bold">
+                    {form.targetReadiness}% (+{gapPoints} enheter)
+                  </span>
                 </div>
                 <input
                   type="range"
                   min={0}
                   max={100}
                   value={form.targetReadiness}
-                  onChange={(e) => setForm({ ...form, targetReadiness: Number(e.target.value) })}
+                  onChange={(e) => onChangeForm({ ...form, targetReadiness: Number(e.target.value) })}
                   className="w-full accent-[#C57B57]"
                 />
               </div>
               <div>
                 <p className="text-xs font-medium mb-1.5">Välj prioriterade fokusområden</p>
                 <div className="flex flex-wrap gap-1.5">
-                  {WAYJS_FOCUS_AREAS.map((area) => {
+                  {focusOptions.map((area) => {
                     const active = form.focusAreas.includes(area);
                     return (
                       <button
@@ -577,31 +847,49 @@ function WayjsConsultationFunnelSection() {
       <div className={`${step === 3 ? 'block' : 'hidden'} print:block space-y-4 rounded-xl border border-[#1F241D]/15 bg-[#E8DCC4]/25 p-5`}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F241D]/15 pb-3">
           <div>
-            <p className="text-[11px] uppercase tracking-wider opacity-65">Konsultationsunderlag &amp; Mervärdesplan</p>
+            <p className="text-[11px] uppercase tracking-wider opacity-65">
+              {isCompany
+                ? 'Konsultationsunderlag & Mervärdesplan'
+                : 'Relationsunderlag & Mervärdesplan för Par'}
+            </p>
             <h3 className="text-base font-bold">
-              {form.companyName.trim() || 'Företag under konsultation'} — {form.contactRole} ({form.teamSize})
+              {form.companyName.trim() ||
+                (isCompany ? 'Företag under konsultation' : 'Par under konsultation')}{' '}
+              — {form.contactRole} ({form.teamSize})
             </h3>
           </div>
-          <div className="text-xs font-semibold px-3 py-1 rounded-full bg-[#4E5C4B]/15 text-[#2E3B2C]">
-            Nuläge {form.currentReadiness}% → Mål {form.targetReadiness}% (+{gapPoints})
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white/80 border border-[#1F241D]/15">
+              {activeCaseStatus}
+            </span>
+            <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#4E5C4B]/15 text-[#2E3B2C]">
+              Nuläge {form.currentReadiness}% → Mål {form.targetReadiness}% (+{gapPoints})
+            </span>
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           <div className="rounded-lg border border-[#1F241D]/15 bg-white/80 p-3.5 space-y-1.5">
-            <p className="font-semibold uppercase tracking-wide text-[11px] opacity-70">1. Nuläge &amp; Dagsläge</p>
+            <p className="font-semibold uppercase tracking-wide text-[11px] opacity-70">
+              {isCompany ? '1. Nuläge & Dagsläge' : '1. Relationsnuläge & Dagsläge'}
+            </p>
             <p className="whitespace-pre-wrap leading-relaxed">
               {form.currentSituation.trim() || 'Ingen fritext angiven för dagsläget ännu.'}
             </p>
             {form.keyFriction.trim() && (
               <p className="pt-1 text-[11px] opacity-80">
-                <span className="font-semibold">Huvudfriktion:</span> {form.keyFriction}
+                <span className="font-semibold">
+                  {isCompany ? 'Huvudfriktion:' : 'Huvudskav / friktion:'}
+                </span>{' '}
+                {form.keyFriction}
               </p>
             )}
           </div>
 
           <div className="rounded-lg border border-[#1F241D]/15 bg-white/80 p-3.5 space-y-1.5">
-            <p className="font-semibold uppercase tracking-wide text-[11px] opacity-70">2. Vart företaget vill nå</p>
+            <p className="font-semibold uppercase tracking-wide text-[11px] opacity-70">
+              {isCompany ? '2. Vart företaget vill nå' : '2. Vart ni vill nå tillsammans'}
+            </p>
             <p className="whitespace-pre-wrap leading-relaxed">
               {form.desiredGoal.trim() || 'Ingen fritext angiven för önskat mål ännu.'}
             </p>
@@ -613,10 +901,12 @@ function WayjsConsultationFunnelSection() {
 
         <div className="space-y-2.5">
           <p className="text-xs font-bold uppercase tracking-wide opacity-75">
-            3. Så tar WAYJS &amp; FALK företaget från nuläge till mål — och skapar mervärde
+            {isCompany
+              ? '3. Så tar WAYJS & FALK företaget från nuläge till mål — och skapar mervärde'
+              : '3. Så tar WAYJS & FALK paret från nuläge till mål — och skapar mervärde'}
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {wayjsValueItems.map((item) => {
+            {valueItems.map((item) => {
               const isExpanded = selectedCardId === item.id;
               return (
                 <div
@@ -672,6 +962,346 @@ function WayjsConsultationFunnelSection() {
         </div>
       </div>
     </section>
+  );
+}
+
+function WayjsConsultationFunnelSection() {
+  const [activeTrack, setActiveTrack] = useState<FunnelTrack>('company');
+  const [companyForm, setCompanyForm] = useState<ConsultationAnswers>(() => createDefaultForm('company'));
+  const [relationshipForm, setRelationshipForm] = useState<ConsultationAnswers>(() =>
+    createDefaultForm('relationship')
+  );
+
+  const [cases, setCases] = useState<ConsultationCaseRecord[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem(CASES_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [activeCaseByTrack, setActiveCaseByTrack] = useState<Record<FunnelTrack, string | null>>({
+    company: null,
+    relationship: null,
+  });
+  const [statusByTrack, setStatusByTrack] = useState<Record<FunnelTrack, CaseStatus>>({
+    company: 'Nytt ärende',
+    relationship: 'Nytt ärende',
+  });
+  const [statusFilter, setStatusFilter] = useState<'Alla' | CaseStatus>('Alla');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CASES_STORAGE_KEY, JSON.stringify(cases));
+    } catch {
+      // Ignorera lagringsfel i begränsat läge
+    }
+  }, [cases]);
+
+  const currentForm = activeTrack === 'company' ? companyForm : relationshipForm;
+  const setCurrentForm = activeTrack === 'company' ? setCompanyForm : setRelationshipForm;
+  const activeCaseId = activeCaseByTrack[activeTrack];
+  const activeCaseStatus = statusByTrack[activeTrack];
+
+  const handleSaveCase = () => {
+    const isCompany = activeTrack === 'company';
+    const title =
+      currentForm.companyName.trim() ||
+      (isCompany ? 'Namnlöst företagsärende' : 'Namnlöst parärende');
+    const subtitle = `${currentForm.contactRole} • ${currentForm.teamSize}`;
+    const existingId = activeCaseByTrack[activeTrack];
+    const nowLabel = new Date().toLocaleString('sv-SE', {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    if (existingId) {
+      setCases((prev) =>
+        prev.map((c) =>
+          c.id === existingId
+            ? {
+                ...c,
+                track: activeTrack,
+                title,
+                subtitle,
+                status: statusByTrack[activeTrack],
+                updatedAt: nowLabel,
+                currentReadiness: currentForm.currentReadiness,
+                targetReadiness: currentForm.targetReadiness,
+                answers: { ...currentForm },
+              }
+            : c
+        )
+      );
+      return;
+    }
+
+    const newId = `W-${Math.floor(1000 + Math.random() * 9000)}`;
+    const record: ConsultationCaseRecord = {
+      id: newId,
+      track: activeTrack,
+      title,
+      subtitle,
+      status: statusByTrack[activeTrack],
+      updatedAt: nowLabel,
+      currentReadiness: currentForm.currentReadiness,
+      targetReadiness: currentForm.targetReadiness,
+      answers: { ...currentForm },
+    };
+    setCases((prev) => [record, ...prev]);
+    setActiveCaseByTrack((prev) => ({ ...prev, [activeTrack]: newId }));
+  };
+
+  const handleLoadCase = (item: ConsultationCaseRecord) => {
+    setActiveTrack(item.track);
+    if (item.track === 'company') {
+      setCompanyForm({ ...item.answers });
+    } else {
+      setRelationshipForm({ ...item.answers });
+    }
+    setActiveCaseByTrack((prev) => ({ ...prev, [item.track]: item.id }));
+    setStatusByTrack((prev) => ({ ...prev, [item.track]: item.status }));
+  };
+
+  const handleUpdateCaseStatus = (caseId: string, nextStatus: CaseStatus) => {
+    setCases((prev) =>
+      prev.map((c) => (c.id === caseId ? { ...c, status: nextStatus } : c))
+    );
+    setActiveCaseByTrack((prev) => {
+      if (prev.company === caseId) {
+        setStatusByTrack((st) => ({ ...st, company: nextStatus }));
+      }
+      if (prev.relationship === caseId) {
+        setStatusByTrack((st) => ({ ...st, relationship: nextStatus }));
+      }
+      return prev;
+    });
+  };
+
+  const handleDeleteCase = (caseId: string) => {
+    setCases((prev) => prev.filter((c) => c.id !== caseId));
+    setActiveCaseByTrack((prev) => ({
+      company: prev.company === caseId ? null : prev.company,
+      relationship: prev.relationship === caseId ? null : prev.relationship,
+    }));
+  };
+
+  const handleNewCaseForTrack = (track: FunnelTrack) => {
+    if (track === 'company') {
+      setCompanyForm(createDefaultForm('company'));
+    } else {
+      setRelationshipForm(createDefaultForm('relationship'));
+    }
+    setActiveCaseByTrack((prev) => ({ ...prev, [track]: null }));
+    setStatusByTrack((prev) => ({ ...prev, [track]: 'Nytt ärende' }));
+  };
+
+  const filteredCases = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return cases.filter((c) => {
+      const matchesStatus = statusFilter === 'Alla' || c.status === statusFilter;
+      const matchesQuery =
+        !q ||
+        c.id.toLowerCase().includes(q) ||
+        c.title.toLowerCase().includes(q) ||
+        c.subtitle.toLowerCase().includes(q) ||
+        (c.track === 'company' ? 'företag' : 'par relation').includes(q);
+      return matchesStatus && matchesQuery;
+    });
+  }, [cases, statusFilter, searchQuery]);
+
+  return (
+    <div className="space-y-4">
+      {/* Spårväljare mellan Företag och Par & Relationer */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1F241D]/15 bg-white/70 px-4 py-3 print:hidden">
+        <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Konsultationsspår">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTrack === 'company'}
+            onClick={() => setActiveTrack('company')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              activeTrack === 'company'
+                ? 'bg-[#4E5C4B] text-white'
+                : 'bg-[#1F241D]/5 text-[#1F241D] hover:bg-[#1F241D]/10'
+            }`}
+          >
+            Företag (Dagsläge, Mål &amp; Mervärde)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTrack === 'relationship'}
+            onClick={() => setActiveTrack('relationship')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              activeTrack === 'relationship'
+                ? 'bg-[#4E5C4B] text-white'
+                : 'bg-[#1F241D]/5 text-[#1F241D] hover:bg-[#1F241D]/10'
+            }`}
+          >
+            Par &amp; Relationer (Kopia)
+          </button>
+        </div>
+        <p className="text-xs opacity-75">
+          Ärendesystem • Totalt {cases.length} sparade {cases.length === 1 ? 'ärende' : 'ärenden'}
+        </p>
+      </div>
+
+      {/* Huvudmodul till vänster + Ärendehanteringsmodul till höger */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-8 space-y-6">
+          <SingleConsultationFunnelCard
+            track={activeTrack}
+            form={currentForm}
+            onChangeForm={setCurrentForm}
+            onSaveCase={handleSaveCase}
+            activeCaseId={activeCaseId}
+            activeCaseStatus={activeCaseStatus}
+            onChangeActiveCaseStatus={(st) =>
+              setStatusByTrack((prev) => ({ ...prev, [activeTrack]: st }))
+            }
+            onNewCase={() => handleNewCaseForTrack(activeTrack)}
+          />
+        </div>
+
+        {/* Modul till höger: Ärendehantering */}
+        <aside
+          aria-label="Ärendehanteringsmodul"
+          className="lg:col-span-4 rounded-2xl border border-[#1F241D]/20 bg-white/80 p-5 space-y-4 shadow-xs print:hidden"
+        >
+          <div className="border-b border-[#1F241D]/15 pb-3">
+            <p className="text-xs uppercase tracking-widest opacity-65">Ärendehantering</p>
+            <h3 className="text-base font-semibold mt-0.5">Konsultationsärenden</h3>
+            <p className="text-xs opacity-75 mt-0.5">
+              Öppna, statushantera och följ upp både företags- och parärenden på ett ställe.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-lg border border-[#1F241D]/12 bg-[#E8DCC4]/40 p-2">
+              <p className="text-[10px] uppercase opacity-70">Totalt</p>
+              <p className="text-sm font-bold">{cases.length}</p>
+            </div>
+            <div className="rounded-lg border border-[#1F241D]/12 bg-[#E8DCC4]/40 p-2">
+              <p className="text-[10px] uppercase opacity-70">Pågående</p>
+              <p className="text-sm font-bold">
+                {cases.filter((c) => c.status === 'Pågående' || c.status === 'Nytt ärende').length}
+              </p>
+            </div>
+            <div className="rounded-lg border border-[#1F241D]/12 bg-[#E8DCC4]/40 p-2">
+              <p className="text-[10px] uppercase opacity-70">Klart</p>
+              <p className="text-sm font-bold">{cases.filter((c) => c.status === 'Klart').length}</p>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Sök ärende, företag, par eller ID..."
+              aria-label="Sök ärende"
+              className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-3 py-1.5 text-xs"
+            />
+            <select
+              aria-label="Filtrera ärenden på status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as 'Alla' | CaseStatus)}
+              className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-3 py-1.5 text-xs"
+            >
+              <option value="Alla">Alla statusar</option>
+              {CASE_STATUSES.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
+            {filteredCases.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[#1F241D]/20 bg-[#E8DCC4]/25 p-4 text-xs opacity-75 text-center leading-relaxed">
+                Inga sparade ärenden matchar filtret ännu. Fyll i dagsläge och mål till vänster och klicka på{' '}
+                <span className="font-semibold">Spara som ärende</span>.
+              </div>
+            ) : (
+              filteredCases.map((item) => {
+                const isSelected = activeCaseByTrack[item.track] === item.id;
+                return (
+                  <div
+                    key={item.id}
+                    className={`rounded-xl border p-3 space-y-2 text-xs transition ${
+                      isSelected
+                        ? 'border-[#4E5C4B] bg-[#4E5C4B]/10'
+                        : 'border-[#1F241D]/15 bg-[#E8DCC4]/35'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-[#1F241D]/15">
+                            {item.id}
+                          </span>
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#4E5C4B]/15 text-[#2E3B2C]">
+                            {item.track === 'company' ? 'Företag' : 'Par & Relationer'}
+                          </span>
+                        </div>
+                        <p className="font-semibold text-[#1F241D] mt-1">{item.title}</p>
+                        <p className="text-[11px] opacity-75">{item.subtitle}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteCase(item.id)}
+                        aria-label={`Ta bort ärende ${item.id}`}
+                        className="text-[11px] opacity-65 hover:opacity-100 underline cursor-pointer"
+                      >
+                        Ta bort
+                      </button>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-[11px] opacity-75">
+                      <span>
+                        {item.currentReadiness}% → {item.targetReadiness}%
+                      </span>
+                      <span>{item.updatedAt}</span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <select
+                        aria-label={`Status för ärende ${item.id}`}
+                        value={item.status}
+                        onChange={(e) => handleUpdateCaseStatus(item.id, e.target.value as CaseStatus)}
+                        className="rounded-lg border border-[#1F241D]/20 bg-white px-2 py-1 text-[11px]"
+                      >
+                        {CASE_STATUSES.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => handleLoadCase(item)}
+                        className="rounded-lg bg-[#4E5C4B] text-white px-2.5 py-1 text-[11px] font-semibold hover:opacity-95 cursor-pointer"
+                      >
+                        {isSelected ? 'Aktivt ärende' : 'Öppna ärende'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </aside>
+      </div>
+    </div>
   );
 }
 
