@@ -1305,6 +1305,255 @@ function WayjsConsultationFunnelSection() {
   );
 }
 
+function FeedbackCaseManagementAside({
+  feedbackList,
+  selectedTicketKey,
+  onSelectTicketKey,
+  copiedId,
+  onCopyId,
+}: {
+  feedbackList: Array<{
+    id?: string | number | null;
+    rating?: string | null;
+    feedback_text?: string | null;
+    comment?: string | null;
+    message_excerpt?: string | null;
+    message_id?: string | null;
+    session_id?: string | null;
+    context_mode?: string | null;
+    created_at?: string | null;
+  }>;
+  selectedTicketKey: string | null;
+  onSelectTicketKey: (key: string | null) => void;
+  copiedId: string | null;
+  onCopyId: (idVal: string) => void;
+}) {
+  const storageKey = 'wayjs_feedback_cases_v1';
+  const [statusMap, setStatusMap] = useState<Record<string, CaseStatus>>(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [statusFilter, setStatusFilter] = useState<'Alla' | CaseStatus>('Alla');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(statusMap));
+    } catch {
+      // Ignorera lagringsfel
+    }
+  }, [statusMap]);
+
+  const entries = useMemo(() => {
+    return feedbackList.map((item, idx) => {
+      const key = item.id ? String(item.id) : `fb-${idx}`;
+      const ratingLabel =
+        item.rating === 'up'
+          ? 'Positiv'
+          : item.rating === 'down'
+            ? 'Förbättring'
+            : item.rating || 'ej angivet';
+      const text = item.feedback_text || item.comment || 'Ingen fritext angiven.';
+      const dateLabel = item.created_at ? new Date(item.created_at).toLocaleString('sv-SE') : '';
+      const status: CaseStatus = statusMap[key] || 'Nytt ärende';
+      return {
+        key,
+        rawId: item.id ? String(item.id) : null,
+        ratingLabel,
+        text,
+        excerpt: item.message_excerpt || null,
+        messageId: item.message_id || null,
+        sessionId: item.session_id || null,
+        contextMode: item.context_mode || null,
+        dateLabel,
+        status,
+      };
+    });
+  }, [feedbackList, statusMap]);
+
+  const filteredEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return entries.filter((entry) => {
+      const matchesStatus = statusFilter === 'Alla' || entry.status === statusFilter;
+      const matchesQuery =
+        !q ||
+        entry.key.toLowerCase().includes(q) ||
+        entry.text.toLowerCase().includes(q) ||
+        entry.ratingLabel.toLowerCase().includes(q) ||
+        (entry.contextMode ? entry.contextMode.toLowerCase().includes(q) : false);
+      return matchesStatus && matchesQuery;
+    });
+  }, [entries, statusFilter, searchQuery]);
+
+  const activeEntry = useMemo(() => {
+    if (!selectedTicketKey) return filteredEntries[0] || entries[0] || null;
+    return entries.find((e) => e.key === selectedTicketKey) || filteredEntries[0] || entries[0] || null;
+  }, [entries, filteredEntries, selectedTicketKey]);
+
+  const handleSetStatus = (key: string, nextStatus: CaseStatus) => {
+    setStatusMap((prev) => ({ ...prev, [key]: nextStatus }));
+  };
+
+  return (
+    <aside
+      aria-label="Ärendehantering – Feedbackärenden"
+      className="lg:col-span-5 rounded-2xl border border-[#1F241D]/20 bg-white/80 p-5 space-y-4 shadow-xs"
+    >
+      <div className="border-b border-[#1F241D]/15 pb-3">
+        <p className="text-xs uppercase tracking-widest opacity-65">Ärendehantering</p>
+        <h3 className="text-base font-semibold mt-0.5">Feedbackärenden</h3>
+        <p className="text-xs opacity-75 mt-0.5">
+          Öppna, statushantera och följ upp fritextfeedback till ledningen på ett ställe.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 text-center">
+        <div className="rounded-lg border border-[#1F241D]/12 bg-[#E8DCC4]/40 p-2">
+          <p className="text-[10px] uppercase opacity-70">Totalt</p>
+          <p className="text-sm font-bold">{entries.length}</p>
+        </div>
+        <div className="rounded-lg border border-[#1F241D]/12 bg-[#E8DCC4]/40 p-2">
+          <p className="text-[10px] uppercase opacity-70">Pågående</p>
+          <p className="text-sm font-bold">
+            {entries.filter((e) => e.status === 'Pågående' || e.status === 'Nytt ärende').length}
+          </p>
+        </div>
+        <div className="rounded-lg border border-[#1F241D]/12 bg-[#E8DCC4]/40 p-2">
+          <p className="text-[10px] uppercase opacity-70">Klart</p>
+          <p className="text-sm font-bold">{entries.filter((e) => e.status === 'Klart').length}</p>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Sök feedback, betyg eller ID..."
+          aria-label="Sök feedbackärende"
+          className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-3 py-1.5 text-xs"
+        />
+        <select
+          aria-label="Filtrera feedbackärenden på status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as 'Alla' | CaseStatus)}
+          className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-3 py-1.5 text-xs"
+        >
+          <option value="Alla">Alla statusar</option>
+          {CASE_STATUSES.map((st) => (
+            <option key={st} value={st}>
+              {st}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {activeEntry && (
+        <div className="rounded-xl border border-[#4E5C4B]/40 bg-[#4E5C4B]/10 p-3 space-y-1.5 text-xs">
+          <div className="flex items-center justify-between gap-2 text-[11px] opacity-80">
+            <span className="font-semibold">Aktivt feedbackärende • {activeEntry.ratingLabel}</span>
+            <span>{activeEntry.status}</span>
+          </div>
+          <p className="whitespace-pre-wrap leading-relaxed">{activeEntry.text}</p>
+          {activeEntry.excerpt && (
+            <p className="text-[11px] opacity-80 rounded bg-white/70 p-2">
+              <span className="font-semibold">FALKs svar:</span> {activeEntry.excerpt}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+            {activeEntry.rawId ? (
+              <button
+                type="button"
+                onClick={() => onCopyId(activeEntry.rawId!)}
+                className="underline font-medium cursor-pointer"
+              >
+                {copiedId === activeEntry.rawId ? 'ID kopierat' : `Kopiera ID (${activeEntry.rawId})`}
+              </button>
+            ) : (
+              <span className="opacity-70">Post #{activeEntry.key}</span>
+            )}
+            <button
+              type="button"
+              onClick={() =>
+                onSelectTicketKey(selectedTicketKey === activeEntry.key ? null : activeEntry.key)
+              }
+              className="rounded-lg bg-[#4E5C4B] text-white px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+            >
+              {selectedTicketKey === activeEntry.key ? 'Dölj kontext' : 'Öppna kontext'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+        {filteredEntries.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[#1F241D]/20 bg-[#E8DCC4]/25 p-4 text-xs opacity-75 text-center leading-relaxed">
+            Inga feedbackärenden matchar filtret ännu.
+          </div>
+        ) : (
+          filteredEntries.map((entry) => {
+            const isSelected = selectedTicketKey === entry.key;
+            return (
+              <div
+                key={entry.key}
+                className={`rounded-xl border p-3 space-y-2 text-xs transition ${
+                  isSelected
+                    ? 'border-[#4E5C4B] bg-[#4E5C4B]/10'
+                    : 'border-[#1F241D]/15 bg-[#E8DCC4]/35'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-[#1F241D]/15">
+                        {entry.ratingLabel}
+                      </span>
+                      {entry.contextMode && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#4E5C4B]/15 text-[#2E3B2C]">
+                          {entry.contextMode}
+                        </span>
+                      )}
+                    </div>
+                    <p className="font-semibold text-[#1F241D] mt-1 line-clamp-2">{entry.text}</p>
+                    {entry.dateLabel && <p className="text-[11px] opacity-75">{entry.dateLabel}</p>}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <select
+                    aria-label={`Status för feedbackärende ${entry.key}`}
+                    value={entry.status}
+                    onChange={(e) => handleSetStatus(entry.key, e.target.value as CaseStatus)}
+                    className="rounded-lg border border-[#1F241D]/20 bg-white px-2 py-1 text-[11px]"
+                  >
+                    {CASE_STATUSES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => onSelectTicketKey(isSelected ? null : entry.key)}
+                    className="rounded-lg bg-[#4E5C4B] text-white px-2.5 py-1 text-[11px] font-semibold hover:opacity-95 cursor-pointer"
+                  >
+                    {isSelected ? 'Valt ärende' : 'Öppna ärende'}
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </aside>
+  );
+}
+
 export default function WayjsLeadershipPage() {
   const router = useRouter();
   const [authorized, setAuthorized] = useState(false);
@@ -1582,13 +1831,10 @@ export default function WayjsLeadershipPage() {
           aria-label="Senaste fritextfeedback till ledningen – ärendesystem"
           className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
         >
-          {/* Ärendelista till vänster */}
+          {/* Vänster: Senaste fritextfeedback till ledningen */}
           <div className="lg:col-span-7 rounded-xl border border-[#1F241D]/15 bg-white/65 p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-[11px] uppercase tracking-widest opacity-65">Feedback-ärenden</p>
-                <h2 className="text-base font-semibold">Senaste fritextfeedback till ledningen</h2>
-              </div>
+              <h2 className="text-base font-semibold">Senaste fritextfeedback till ledningen</h2>
               <span className="text-xs font-medium opacity-75">
                 {feedbackList.length} {feedbackList.length === 1 ? 'post' : 'poster'}
               </span>
@@ -1687,94 +1933,18 @@ export default function WayjsLeadershipPage() {
             </div>
           </div>
 
-          {/* Hanteringsmodul till höger för feedbackärenden */}
-          <aside
-            aria-label="Hanteringsmodul för fritextfeedback"
-            className="lg:col-span-5 rounded-xl border border-[#1F241D]/15 bg-white/65 p-5 space-y-3"
-          >
-            <div className="border-b border-[#1F241D]/15 pb-2.5">
-              <p className="text-[11px] uppercase tracking-widest opacity-65">Hanteringsmodul</p>
-              <h3 className="text-base font-semibold mt-0.5">Ärendehantering – Feedback</h3>
-              <p className="text-xs opacity-75 mt-0.5">
-                Välj en feedbackpost till vänster för att granska kontext, kopiera ID och följa upp ärendet.
-              </p>
-            </div>
-
-            {(() => {
-              const activeIdx = feedbackList.findIndex(
-                (entry, i) => (entry.id || `${i}`) === selectedTicketKey
-              );
-              const activeItem = activeIdx >= 0 ? feedbackList[activeIdx] : feedbackList[0];
-              if (!activeItem) {
-                return (
-                  <p className="text-xs opacity-70">
-                    Inga feedbackärenden att hantera ännu.
-                  </p>
-                );
-              }
-              const activeId = activeItem.id || `${activeIdx >= 0 ? activeIdx : 0}`;
-              const activeText = activeItem.feedback_text || activeItem.comment || 'Ingen fritext angiven.';
-              return (
-                <div className="space-y-3 text-xs">
-                  <div className="rounded-lg border border-[#1F241D]/15 bg-[#E8DCC4]/40 p-3 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-[11px] opacity-75">
-                      <span className="font-semibold">
-                        Betyg:{' '}
-                        {activeItem.rating === 'up'
-                          ? 'Positiv'
-                          : activeItem.rating === 'down'
-                            ? 'Förbättring'
-                            : activeItem.rating || 'ej angivet'}
-                      </span>
-                      <span>
-                        {activeItem.created_at
-                          ? new Date(activeItem.created_at).toLocaleString('sv-SE')
-                          : ''}
-                      </span>
-                    </div>
-                    <p className="whitespace-pre-wrap leading-relaxed">{activeText}</p>
-                    {activeItem.id && (
-                      <div className="flex items-center gap-2 pt-1 text-[11px] opacity-80">
-                        <span>Ticket-ID: {activeItem.id}</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard?.writeText(String(activeItem.id));
-                            setCopiedId(String(activeItem.id));
-                            setTimeout(() => setCopiedId(null), 1500);
-                          }}
-                          className="underline hover:opacity-100 cursor-pointer"
-                        >
-                          {copiedId === String(activeItem.id) ? 'Kopierat' : 'Kopiera ID'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSelectedTicketKey(selectedTicketKey === activeId ? null : activeId)
-                      }
-                      className="rounded-lg border border-[#1F241D]/20 bg-[#E8DCC4]/60 px-3 py-1.5 text-xs font-semibold hover:bg-[#E8DCC4] transition cursor-pointer"
-                    >
-                      {selectedTicketKey === activeId ? 'Dölj kontext i listan' : 'Öppna kontext i listan'}
-                    </button>
-                    {selectedTicketKey && (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedTicketKey(null)}
-                        className="rounded-lg border border-[#1F241D]/15 bg-white px-3 py-1.5 text-xs hover:bg-black/5 transition cursor-pointer"
-                      >
-                        Rensa markering
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })()}
-          </aside>
+          {/* Höger: Kopia av Ärendehantering / Konsultationsärenden anpassad för Feedback */}
+          <FeedbackCaseManagementAside
+            feedbackList={feedbackList}
+            selectedTicketKey={selectedTicketKey}
+            onSelectTicketKey={setSelectedTicketKey}
+            copiedId={copiedId}
+            onCopyId={(idVal) => {
+              navigator.clipboard?.writeText(idVal);
+              setCopiedId(idVal);
+              setTimeout(() => setCopiedId(null), 1500);
+            }}
+          />
         </section>
 
         <WayjsConsultationFunnelSection />
