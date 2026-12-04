@@ -1578,10 +1578,23 @@ export default function WayjsLeadershipPage() {
           </div>
         </section>
 
-        <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="rounded-xl border border-[#1F241D]/15 bg-white/65 p-5 space-y-3">
-            <h2 className="text-base font-semibold">Senaste fritextfeedback till ledningen</h2>
-            <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+        <section
+          aria-label="Senaste fritextfeedback till ledningen – ärendesystem"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+        >
+          {/* Ärendelista till vänster */}
+          <div className="lg:col-span-7 rounded-xl border border-[#1F241D]/15 bg-white/65 p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-[11px] uppercase tracking-widest opacity-65">Feedback-ärenden</p>
+                <h2 className="text-base font-semibold">Senaste fritextfeedback till ledningen</h2>
+              </div>
+              <span className="text-xs font-medium opacity-75">
+                {feedbackList.length} {feedbackList.length === 1 ? 'post' : 'poster'}
+              </span>
+            </div>
+
+            <div className="space-y-2.5 max-h-[28rem] overflow-y-auto pr-1">
               {feedbackList.length === 0 ? (
                 <p className="text-xs opacity-70">Ingen fritextfeedback registrerad ännu.</p>
               ) : (
@@ -1601,11 +1614,20 @@ export default function WayjsLeadershipPage() {
                           setSelectedTicketKey(isOpen ? null : ticketKey);
                         }
                       }}
-                      className="rounded-lg border border-[#1F241D]/15 bg-[#E8DCC4]/40 hover:bg-[#E8DCC4]/65 transition p-3 space-y-1.5 cursor-pointer"
+                      className={`rounded-lg border transition p-3 space-y-1.5 cursor-pointer ${
+                        isOpen
+                          ? 'border-[#4E5C4B] bg-[#E8DCC4]/75'
+                          : 'border-[#1F241D]/15 bg-[#E8DCC4]/40 hover:bg-[#E8DCC4]/65'
+                      }`}
                     >
                       <div className="flex items-center justify-between text-[11px] opacity-70">
                         <span>
-                          Betyg: {item.rating === 'up' ? 'Positiv' : item.rating === 'down' ? 'Förbättring' : item.rating || 'ej angivet'}
+                          Betyg:{' '}
+                          {item.rating === 'up'
+                            ? 'Positiv'
+                            : item.rating === 'down'
+                              ? 'Förbättring'
+                              : item.rating || 'ej angivet'}
                         </span>
                         <span>
                           {item.created_at
@@ -1664,6 +1686,95 @@ export default function WayjsLeadershipPage() {
               )}
             </div>
           </div>
+
+          {/* Hanteringsmodul till höger för feedbackärenden */}
+          <aside
+            aria-label="Hanteringsmodul för fritextfeedback"
+            className="lg:col-span-5 rounded-xl border border-[#1F241D]/15 bg-white/65 p-5 space-y-3"
+          >
+            <div className="border-b border-[#1F241D]/15 pb-2.5">
+              <p className="text-[11px] uppercase tracking-widest opacity-65">Hanteringsmodul</p>
+              <h3 className="text-base font-semibold mt-0.5">Ärendehantering – Feedback</h3>
+              <p className="text-xs opacity-75 mt-0.5">
+                Välj en feedbackpost till vänster för att granska kontext, kopiera ID och följa upp ärendet.
+              </p>
+            </div>
+
+            {(() => {
+              const activeIdx = feedbackList.findIndex(
+                (entry, i) => (entry.id || `${i}`) === selectedTicketKey
+              );
+              const activeItem = activeIdx >= 0 ? feedbackList[activeIdx] : feedbackList[0];
+              if (!activeItem) {
+                return (
+                  <p className="text-xs opacity-70">
+                    Inga feedbackärenden att hantera ännu.
+                  </p>
+                );
+              }
+              const activeId = activeItem.id || `${activeIdx >= 0 ? activeIdx : 0}`;
+              const activeText = activeItem.feedback_text || activeItem.comment || 'Ingen fritext angiven.';
+              return (
+                <div className="space-y-3 text-xs">
+                  <div className="rounded-lg border border-[#1F241D]/15 bg-[#E8DCC4]/40 p-3 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px] opacity-75">
+                      <span className="font-semibold">
+                        Betyg:{' '}
+                        {activeItem.rating === 'up'
+                          ? 'Positiv'
+                          : activeItem.rating === 'down'
+                            ? 'Förbättring'
+                            : activeItem.rating || 'ej angivet'}
+                      </span>
+                      <span>
+                        {activeItem.created_at
+                          ? new Date(activeItem.created_at).toLocaleString('sv-SE')
+                          : ''}
+                      </span>
+                    </div>
+                    <p className="whitespace-pre-wrap leading-relaxed">{activeText}</p>
+                    {activeItem.id && (
+                      <div className="flex items-center gap-2 pt-1 text-[11px] opacity-80">
+                        <span>Ticket-ID: {activeItem.id}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(String(activeItem.id));
+                            setCopiedId(String(activeItem.id));
+                            setTimeout(() => setCopiedId(null), 1500);
+                          }}
+                          className="underline hover:opacity-100 cursor-pointer"
+                        >
+                          {copiedId === String(activeItem.id) ? 'Kopierat' : 'Kopiera ID'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedTicketKey(selectedTicketKey === activeId ? null : activeId)
+                      }
+                      className="rounded-lg border border-[#1F241D]/20 bg-[#E8DCC4]/60 px-3 py-1.5 text-xs font-semibold hover:bg-[#E8DCC4] transition cursor-pointer"
+                    >
+                      {selectedTicketKey === activeId ? 'Dölj kontext i listan' : 'Öppna kontext i listan'}
+                    </button>
+                    {selectedTicketKey && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedTicketKey(null)}
+                        className="rounded-lg border border-[#1F241D]/15 bg-white px-3 py-1.5 text-xs hover:bg-black/5 transition cursor-pointer"
+                      >
+                        Rensa markering
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+          </aside>
         </section>
 
         <WayjsConsultationFunnelSection />
