@@ -124,8 +124,16 @@ function buildPdfBytes(lines: string[]): Uint8Array {
       .replace(/\(/g, '\(')
       .replace(/\)/g, '\)');
 
-  const contentParts: string[] = ['BT', '/F1 11 Tf', '48 760 Td', '15 TL'];
-  lines.slice(0, 44).forEach((raw, i) => {
+  const contentParts: string[] = [
+    'BT',
+    '/F1 10 Tf',
+    '48 796 Td',
+    '(FALK) Tj',
+    '/F1 11 Tf',
+    '0 -36 Td',
+    '15 TL',
+  ];
+  lines.slice(0, 42).forEach((raw, i) => {
     const safe = esc(raw.slice(0, 92));
     if (i === 0) {
       contentParts.push(`/F1 15 Tf (${safe}) Tj /F1 10 Tf`);
@@ -1329,6 +1337,8 @@ function FeedbackCaseManagementAside({
   onCopyId: (idVal: string) => void;
 }) {
   const storageKey = 'wayjs_feedback_cases_v1';
+  const notesStorageKey = 'wayjs_feedback_case_notes_v1';
+
   const [statusMap, setStatusMap] = useState<Record<string, CaseStatus>>(() => {
     if (typeof window === 'undefined') return {};
     try {
@@ -1338,8 +1348,24 @@ function FeedbackCaseManagementAside({
       return {};
     }
   });
+
+  const [notesMap, setNotesMap] = useState<
+    Record<string, { doneNotes: string; remainingNotes: string }>
+  >(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const raw = window.localStorage.getItem(notesStorageKey);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [activeTab, setActiveTab] = useState<'Aktiva' | 'Avslutat'>('Aktiva');
   const [statusFilter, setStatusFilter] = useState<'Alla' | CaseStatus>('Alla');
   const [searchQuery, setSearchQuery] = useState('');
+  const [doneDraft, setDoneDraft] = useState('');
+  const [remainingDraft, setRemainingDraft] = useState('');
 
   useEffect(() => {
     try {
@@ -1348,6 +1374,14 @@ function FeedbackCaseManagementAside({
       // Ignorera lagringsfel
     }
   }, [statusMap]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(notesStorageKey, JSON.stringify(notesMap));
+    } catch {
+      // Ignorera lagringsfel
+    }
+  }, [notesMap]);
 
   const entries = useMemo(() => {
     return feedbackList.map((item, idx) => {
@@ -1361,6 +1395,7 @@ function FeedbackCaseManagementAside({
       const text = item.feedback_text || item.comment || 'Ingen fritext angiven.';
       const dateLabel = item.created_at ? new Date(item.created_at).toLocaleString('sv-SE') : '';
       const status: CaseStatus = statusMap[key] || 'Nytt ärende';
+      const noteObj = notesMap[key] || { doneNotes: '', remainingNotes: '' };
       return {
         key,
         rawId: item.id ? String(item.id) : null,
@@ -1372,31 +1407,73 @@ function FeedbackCaseManagementAside({
         contextMode: item.context_mode || null,
         dateLabel,
         status,
+        isArchived: status === 'Klart',
+        doneNotes: noteObj.doneNotes,
+        remainingNotes: noteObj.remainingNotes,
       };
     });
-  }, [feedbackList, statusMap]);
+  }, [feedbackList, statusMap, notesMap]);
+
+  const archivedEntries = useMemo(() => entries.filter((e) => e.isArchived), [entries]);
+  const activePoolEntries = useMemo(() => entries.filter((e) => !e.isArchived), [entries]);
+
+  const tabBaseEntries = activeTab === 'Avslutat' ? archivedEntries : activePoolEntries;
 
   const filteredEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return entries.filter((entry) => {
-      const matchesStatus = statusFilter === 'Alla' || entry.status === statusFilter;
+    return tabBaseEntries.filter((entry) => {
+      const matchesStatus =
+        activeTab === 'Avslutat' || statusFilter === 'Alla' || entry.status === statusFilter;
       const matchesQuery =
         !q ||
         entry.key.toLowerCase().includes(q) ||
         entry.text.toLowerCase().includes(q) ||
         entry.ratingLabel.toLowerCase().includes(q) ||
+        entry.doneNotes.toLowerCase().includes(q) ||
+        entry.remainingNotes.toLowerCase().includes(q) ||
         (entry.contextMode ? entry.contextMode.toLowerCase().includes(q) : false);
       return matchesStatus && matchesQuery;
     });
-  }, [entries, statusFilter, searchQuery]);
+  }, [tabBaseEntries, activeTab, statusFilter, searchQuery]);
 
   const activeEntry = useMemo(() => {
-    if (!selectedTicketKey) return filteredEntries[0] || entries[0] || null;
-    return entries.find((e) => e.key === selectedTicketKey) || filteredEntries[0] || entries[0] || null;
-  }, [entries, filteredEntries, selectedTicketKey]);
+    if (!selectedTicketKey) return filteredEntries[0] || tabBaseEntries[0] || entries[0] || null;
+    return (
+      entries.find((e) => e.key === selectedTicketKey) ||
+      filteredEntries[0] ||
+      tabBaseEntries[0] ||
+      entries[0] ||
+      null
+    );
+  }, [entries, filteredEntries, tabBaseEntries, selectedTicketKey]);
+
+  useEffect(() => {
+    if (!activeEntry) {
+      setDoneDraft('');
+      setRemainingDraft('');
+      return;
+    }
+    setDoneDraft(activeEntry.doneNotes || '');
+    setRemainingDraft(activeEntry.remainingNotes || '');
+  }, [activeEntry?.key, activeEntry?.doneNotes, activeEntry?.remainingNotes]);
 
   const handleSetStatus = (key: string, nextStatus: CaseStatus) => {
     setStatusMap((prev) => ({ ...prev, [key]: nextStatus }));
+    if (nextStatus === 'Klart') {
+      setActiveTab('Avslutat');
+    } else if (activeTab === 'Avslutat') {
+      setActiveTab('Aktiva');
+    }
+  };
+
+  const handleSaveNotes = (key: string) => {
+    setNotesMap((prev) => ({
+      ...prev,
+      [key]: {
+        doneNotes: doneDraft.trim(),
+        remainingNotes: remainingDraft.trim(),
+      },
+    }));
   };
 
   return (
@@ -1408,8 +1485,37 @@ function FeedbackCaseManagementAside({
         <p className="text-xs uppercase tracking-widest opacity-65">Ärendehantering</p>
         <h3 className="text-base font-semibold mt-0.5">Feedbackärenden</h3>
         <p className="text-xs opacity-75 mt-0.5">
-          Öppna, statushantera och följ upp fritextfeedback till ledningen på ett ställe.
+          Öppna, kommentera, statushantera och arkivera fritextfeedback till ledningen.
         </p>
+      </div>
+
+      <div className="flex items-center gap-2" role="tablist" aria-label="Feedbackflikar">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'Aktiva'}
+          onClick={() => setActiveTab('Aktiva')}
+          className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+            activeTab === 'Aktiva'
+              ? 'bg-[#4E5C4B] text-white'
+              : 'border border-[#1F241D]/15 bg-[#E8DCC4]/40 text-[#1F241D] hover:bg-[#E8DCC4]/70'
+          }`}
+        >
+          Aktiva ({activePoolEntries.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'Avslutat'}
+          onClick={() => setActiveTab('Avslutat')}
+          className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+            activeTab === 'Avslutat'
+              ? 'bg-[#4E5C4B] text-white'
+              : 'border border-[#1F241D]/15 bg-[#E8DCC4]/40 text-[#1F241D] hover:bg-[#E8DCC4]/70'
+          }`}
+        >
+          Avslutat ({archivedEntries.length})
+        </button>
       </div>
 
       <div className="grid grid-cols-3 gap-2 text-center">
@@ -1419,13 +1525,11 @@ function FeedbackCaseManagementAside({
         </div>
         <div className="rounded-lg border border-[#1F241D]/12 bg-[#E8DCC4]/40 p-2">
           <p className="text-[10px] uppercase opacity-70">Pågående</p>
-          <p className="text-sm font-bold">
-            {entries.filter((e) => e.status === 'Pågående' || e.status === 'Nytt ärende').length}
-          </p>
+          <p className="text-sm font-bold">{activePoolEntries.length}</p>
         </div>
         <div className="rounded-lg border border-[#1F241D]/12 bg-[#E8DCC4]/40 p-2">
-          <p className="text-[10px] uppercase opacity-70">Klart</p>
-          <p className="text-sm font-bold">{entries.filter((e) => e.status === 'Klart').length}</p>
+          <p className="text-[10px] uppercase opacity-70">Avslutat</p>
+          <p className="text-sm font-bold">{archivedEntries.length}</p>
         </div>
       </div>
 
@@ -1434,30 +1538,32 @@ function FeedbackCaseManagementAside({
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Sök feedback, betyg eller ID..."
+          placeholder="Sök feedback, kommentar, betyg eller ID..."
           aria-label="Sök feedbackärende"
           className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-3 py-1.5 text-xs"
         />
-        <select
-          aria-label="Filtrera feedbackärenden på status"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as 'Alla' | CaseStatus)}
-          className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-3 py-1.5 text-xs"
-        >
-          <option value="Alla">Alla statusar</option>
-          {CASE_STATUSES.map((st) => (
-            <option key={st} value={st}>
-              {st}
-            </option>
-          ))}
-        </select>
+        {activeTab === 'Aktiva' && (
+          <select
+            aria-label="Filtrera feedbackärenden på status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as 'Alla' | CaseStatus)}
+            className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-3 py-1.5 text-xs"
+          >
+            <option value="Alla">Alla aktiva statusar</option>
+            {CASE_STATUSES.filter((st) => st !== 'Klart').map((st) => (
+              <option key={st} value={st}>
+                {st}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
       {activeEntry && (
-        <div className="rounded-xl border border-[#4E5C4B]/40 bg-[#4E5C4B]/10 p-3 space-y-1.5 text-xs">
+        <div className="rounded-xl border border-[#4E5C4B]/40 bg-[#4E5C4B]/10 p-3 space-y-2.5 text-xs">
           <div className="flex items-center justify-between gap-2 text-[11px] opacity-80">
             <span className="font-semibold">Aktivt feedbackärende • {activeEntry.ratingLabel}</span>
-            <span>{activeEntry.status}</span>
+            <span>{activeEntry.status === 'Klart' ? 'Avslutat' : activeEntry.status}</span>
           </div>
           <p className="whitespace-pre-wrap leading-relaxed">{activeEntry.text}</p>
           {activeEntry.excerpt && (
@@ -1465,6 +1571,56 @@ function FeedbackCaseManagementAside({
               <span className="font-semibold">FALKs svar:</span> {activeEntry.excerpt}
             </p>
           )}
+
+          {/* Kommentarer: vad som gjorts och vad som återstår */}
+          <div className="space-y-2 pt-1 border-t border-[#1F241D]/10">
+            <div>
+              <label className="block text-[11px] font-semibold mb-1">
+                Vad som har gjorts
+              </label>
+              <textarea
+                rows={2}
+                value={doneDraft}
+                onChange={(e) => setDoneDraft(e.target.value)}
+                placeholder="Dokumentera utförda åtgärder..."
+                className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-2.5 py-1.5 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold mb-1">
+                Vad som inte är gjort / återstår
+              </label>
+              <textarea
+                rows={2}
+                value={remainingDraft}
+                onChange={(e) => setRemainingDraft(e.target.value)}
+                placeholder="Dokumentera kvarstående punkter eller nästa steg..."
+                className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-2.5 py-1.5 text-xs"
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => handleSaveNotes(activeEntry.key)}
+                className="rounded-lg border border-[#1F241D]/20 bg-white px-2.5 py-1 text-[11px] font-semibold hover:bg-black/5 cursor-pointer"
+              >
+                Spara kommentarer
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  handleSetStatus(
+                    activeEntry.key,
+                    activeEntry.status === 'Klart' ? 'Pågående' : 'Klart'
+                  )
+                }
+                className="rounded-lg bg-[#4E5C4B] text-white px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+              >
+                {activeEntry.status === 'Klart' ? 'Flytta till Aktiva' : 'Markera som Avslutat'}
+              </button>
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
             {activeEntry.rawId ? (
               <button
@@ -1482,7 +1638,7 @@ function FeedbackCaseManagementAside({
               onClick={() =>
                 onSelectTicketKey(selectedTicketKey === activeEntry.key ? null : activeEntry.key)
               }
-              className="rounded-lg bg-[#4E5C4B] text-white px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+              className="rounded-lg border border-[#1F241D]/20 bg-white px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
             >
               {selectedTicketKey === activeEntry.key ? 'Dölj kontext' : 'Öppna kontext'}
             </button>
@@ -1493,7 +1649,9 @@ function FeedbackCaseManagementAside({
       <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
         {filteredEntries.length === 0 ? (
           <div className="rounded-xl border border-dashed border-[#1F241D]/20 bg-[#E8DCC4]/25 p-4 text-xs opacity-75 text-center leading-relaxed">
-            Inga feedbackärenden matchar filtret ännu.
+            {activeTab === 'Avslutat'
+              ? 'Inga avslutade feedbackärenden ännu.'
+              : 'Inga aktiva feedbackärenden matchar filtret.'}
           </div>
         ) : (
           filteredEntries.map((entry) => {
@@ -1513,14 +1671,26 @@ function FeedbackCaseManagementAside({
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-[#1F241D]/15">
                         {entry.ratingLabel}
                       </span>
-                      {entry.contextMode && (
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#4E5C4B]/15 text-[#2E3B2C]">
-                          {entry.contextMode}
-                        </span>
-                      )}
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#4E5C4B]/15 text-[#2E3B2C]">
+                        {entry.status === 'Klart' ? 'Avslutat' : entry.status}
+                      </span>
                     </div>
                     <p className="font-semibold text-[#1F241D] mt-1 line-clamp-2">{entry.text}</p>
                     {entry.dateLabel && <p className="text-[11px] opacity-75">{entry.dateLabel}</p>}
+                    {(entry.doneNotes || entry.remainingNotes) && (
+                      <div className="mt-1.5 rounded bg-white/75 p-2 text-[11px] space-y-0.5">
+                        {entry.doneNotes && (
+                          <p>
+                            <span className="font-semibold">Gjort:</span> {entry.doneNotes}
+                          </p>
+                        )}
+                        {entry.remainingNotes && (
+                          <p>
+                            <span className="font-semibold">Återstår:</span> {entry.remainingNotes}
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1533,7 +1703,7 @@ function FeedbackCaseManagementAside({
                   >
                     {CASE_STATUSES.map((st) => (
                       <option key={st} value={st}>
-                        {st}
+                        {st === 'Klart' ? 'Avslutat' : st}
                       </option>
                     ))}
                   </select>

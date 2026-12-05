@@ -297,6 +297,29 @@ export default function SideDrawers({
   const [surveySubmitStatus, setSurveySubmitStatus] = useState<string | null>(null);
   const [completedSurveyIds, setCompletedSurveyIds] = useState<string[]>([]);
 
+  const [lastOpenedMap, setLastOpenedMap] = useState<Record<string, number>>(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const raw = window.localStorage.getItem('falk_last_opened_sessions_v1');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const recordSessionOpened = (sessionId: string) => {
+    const nowMs = Date.now();
+    setLastOpenedMap((prev) => {
+      const next = { ...prev, [sessionId]: nowMs };
+      try {
+        window.localStorage.setItem('falk_last_opened_sessions_v1', JSON.stringify(next));
+      } catch {
+        // Ignorera lagringsfel
+      }
+      return next;
+    });
+  };
+
   const sortedConversations = useMemo(() => {
     const copy = [...conversations];
     copy.sort((a, b) => {
@@ -304,12 +327,16 @@ export default function SideDrawers({
       const pinB = b.is_pinned ? 1 : 0;
       if (pinA !== pinB) return pinB - pinA;
 
+      const openedA = lastOpenedMap[a.id] || 0;
+      const openedB = lastOpenedMap[b.id] || 0;
+      if (openedA !== openedB) return openedB - openedA;
+
       const timeA = new Date(a.updated_at || a.created_at || 0).getTime();
       const timeB = new Date(b.updated_at || b.created_at || 0).getTime();
       return sortNewestFirst ? timeB - timeA : timeA - timeB;
     });
     return copy;
-  }, [conversations, sortNewestFirst]);
+  }, [conversations, sortNewestFirst, lastOpenedMap]);
 
   const handleNavClick = (target: MainView) => {
     if (target === 'library' && !isPremium) {
@@ -615,6 +642,7 @@ export default function SideDrawers({
                                 return;
                               }
                               setOpenMenuConvId(null);
+                              recordSessionOpened(conv.id);
                               onSelectConversation(conv.id);
                               onCloseLeft();
                             }}
