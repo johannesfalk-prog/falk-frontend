@@ -467,20 +467,32 @@ export default function SideDrawers({
               </button>
 
               <button
-                type="button"
-                onClick={() => handleNavClick('checklists')}
-                className={`flex w-full items-center justify-between rounded-xl py-2 pl-9 pr-3.5 text-left text-xs font-medium transition ${
-                  activeView === 'checklists'
-                    ? 'bg-[#4E5C4B] text-white shadow-sm'
-                    : 'hover:bg-black/5 opacity-90'
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                  Checklistor
-                </span>
-                {!isPremium && <Lock className="h-3.5 w-3.5 text-[#C57B57]" />}
-              </button>
+                  type="button"
+                  onClick={() => handleNavClick('checklists')}
+                  className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition ${
+                    activeView === 'checklists'
+                      ? 'bg-[#4E5C4B] text-white shadow-sm'
+                      : 'hover:bg-black/5'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <svg
+                      className="w-5 h-5 shrink-0"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M9 11l3 3L22 4" />
+                      <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                    </svg>
+                    <span>Checklistor</span>
+                  </span>
+                  {!isPremium && <Lock className="h-3.5 w-3.5 text-[#C57B57]" />}
+                </button>
             </nav>
 
             {/* Mitten: Sessionshistorik */}
