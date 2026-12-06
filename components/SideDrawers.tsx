@@ -475,9 +475,9 @@ export default function SideDrawers({
                       : 'hover:bg-black/5'
                   }`}
                 >
-                  <span className="flex items-center gap-3">
+                  <span className="flex items-center gap-2.5">
                     <svg
-                      className="w-5 h-5 shrink-0"
+                      className="h-4 w-4 shrink-0"
                       viewBox="0 0 24 24"
                       fill="none"
                       stroke="currentColor"

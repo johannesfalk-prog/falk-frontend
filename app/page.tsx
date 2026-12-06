@@ -1230,7 +1230,7 @@ const [cardContext, setCardContext] = useState<{
       };
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 45000);
+      const timeoutId = setTimeout(() => controller.abort(), 90000);
       let res: Response;
       try {
         res = await fetch(`${backendUrl}/api/chat`, {
@@ -2311,8 +2311,7 @@ const [cardContext, setCardContext] = useState<{
                                 </>
                               )}
                             </svg>
-                            <span>{copiedMessageId === msg.id ? 'Kopierad' : 'Kopiera'}</span>
-                          </button>
+                                  </button>
                           <button
                             type="button"
                             onClick={() => {
@@ -2469,15 +2468,7 @@ const [cardContext, setCardContext] = useState<{
                     </div>
 
                     {/* DE 9 SVARSIKONERNA UNDER VARJE FALK-MEDDELANDE */}
-                    <div className="flex flex-wrap items-center gap-1.5 max-w-full mt-1 pt-1.5 pb-1.5 ml-0.5">
-                      {/* Kluster 1: 4 öppna interaktionsikoner */}
-                      <div
-                        className={`inline-flex flex-wrap items-center gap-1 px-1.5 py-1 rounded-xl border ${
-                          darkMode
-                            ? 'bg-[#23211D]/80 border-[#32302B]'
-                            : 'bg-[#F2ECE0]/85 border-[#DCD0B6]'
-                        }`}
-                      >
+                    <div className="inline-flex flex-wrap items-center gap-1 max-w-full mt-0.5 pt-0.5 pb-0.5 ml-0.5">
                         {/* 1. Högtalare (TTS - Öppen för gäst) */}
                         <button
                           type="button"
@@ -2719,7 +2710,6 @@ const [cardContext, setCardContext] = useState<{
 
                       </div>
                     </div>
-                  </div>
                 );
               })}
 
