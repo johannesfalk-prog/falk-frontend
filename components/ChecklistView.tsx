@@ -509,7 +509,7 @@ export default function ChecklistView({
         <select
           value={selectedGoalFilter}
           onChange={(e) => setSelectedGoalFilter(e.target.value)}
-          className={`px-3 py-1.5 rounded-lg text-xs border outline-none ${
+          className={`w-full max-w-full sm:w-64 min-w-0 truncate px-3 py-1.5 rounded-lg text-xs border outline-none ${
             darkMode ? 'bg-[#221F1B] border-[#38332B]' : 'bg-white border-[#DDD2BA]'
           }`}
         >
