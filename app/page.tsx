@@ -2924,14 +2924,17 @@ const [cardContext, setCardContext] = useState<{
                   setActiveView(activeView === 'checklists' ? 'chat' : 'checklists');
                 }}
                 title="Checklistor"
-                className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+                aria-label="Checklistor"
+                className={`w-9 h-9 rounded-full flex items-center justify-center transition active:scale-95 cursor-pointer ${
                   activeView === 'checklists'
                     ? 'bg-[#4E5C4B] text-white'
-                    : 'hover:bg-black/5'
+                    : darkMode
+                      ? 'hover:bg-[#32302B]'
+                      : 'hover:bg-[#E8DCC4]/70'
                 }`}
               >
                 <svg
-                  className="h-4 w-4 shrink-0"
+                  className="w-5 h-5 shrink-0"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -2943,7 +2946,6 @@ const [cardContext, setCardContext] = useState<{
                   <path d="M9 11l3 3L22 4" />
                   <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
                 </svg>
-                <span>Checklistor</span>
               </button>
 
           <button
