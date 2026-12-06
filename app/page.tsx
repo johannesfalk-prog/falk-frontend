@@ -54,6 +54,7 @@ import ActionModals, { ActiveModalType } from '../components/ActionModals';
 import CalibrationModal from '../components/CalibrationModal';
 import LibraryView from '../components/LibraryView';
 import DashboardView from '../components/DashboardView';
+import { ChecklistTabSection } from '../components/ChecklistView';
 import { FalkLogo } from '@/components/FalkLogo';
 
 const FOCUS_KEYS: (keyof FocusSliders)[] = [
@@ -188,6 +189,37 @@ const [cardContext, setCardContext] = useState<{
     string | null
   >(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const copyResetTimerRef = useRef<number | null>(null);
+
+  const handleCopyMessageText = async (messageId: string, textToCopy: string) => {
+    const cleanText = String(textToCopy ?? "");
+    if (!cleanText.trim()) return;
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(cleanText);
+      } else if (typeof document !== "undefined") {
+        const ta = document.createElement("textarea");
+        ta.value = cleanText;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      setCopiedMessageId(messageId);
+      if (copyResetTimerRef.current) {
+        window.clearTimeout(copyResetTimerRef.current);
+      }
+      copyResetTimerRef.current = window.setTimeout(() => {
+        setCopiedMessageId((prev) => (prev === messageId ? null : prev));
+      }, 1600);
+    } catch {
+      // Ignorera kopieringsfel om behörighet saknas
+    }
+  };
   const [inputText, setInputText] = useState('');
   const [editingUserMsgId, setEditingUserMsgId] = useState<string | null>(null);
   const [editingUserDraft, setEditingUserDraft] = useState('');
@@ -1080,8 +1112,14 @@ const [cardContext, setCardContext] = useState<{
     return () => window.clearInterval(interval);
   }, [isGuest, isPremium, reminders]);
 
-  // Skicka meddelande till FALK
-  const handleSendMessage = async (overrideText?: string) => {
+  const [editingSourceIndex, setEditingSourceIndex] = useState<number | null>(null);
+  const [editingSourceMessageId, setEditingSourceMessageId] = useState<string | null>(null);
+
+  // Skicka meddelande till FALK (stöder även redigering på plats med trunkering av efterföljande tråd)
+  const handleSendMessage = async (
+    overrideText?: string,
+    editOptions?: { messageId?: string; threadIndex?: number }
+  ) => {
     const text = (overrideText ?? inputText).trim();
     if (!text || isSending) return;
 
@@ -1103,14 +1141,34 @@ const [cardContext, setCardContext] = useState<{
     setIsFocusOpen(false);
     setActiveView('chat');
 
+    const rawThreadIndex = editOptions?.threadIndex;
+    const resolvedThreadIndex: number | null =
+      typeof rawThreadIndex === "number" &&
+      Number.isInteger(rawThreadIndex) &&
+      rawThreadIndex >= 0 &&
+      rawThreadIndex < messages.length
+        ? rawThreadIndex
+        : null;
+    const isEditInThread = resolvedThreadIndex !== null;
+
+    const baseMessagesBeforeEdit = resolvedThreadIndex !== null
+      ? messages.slice(0, resolvedThreadIndex)
+      : messages;
+
+    const targetExistingMsg = resolvedThreadIndex !== null
+      ? messages[resolvedThreadIndex]
+      : undefined;
+
     const userMsg: Message = {
-      id: `user-${Date.now()}`,
+      id: targetExistingMsg?.id || editOptions?.messageId || `user-${Date.now()}`,
       sender: 'user',
       content: text,
-      timestamp: new Date().toISOString(),
+      timestamp: targetExistingMsg?.timestamp || new Date().toISOString(),
     };
 
-    const nextHistory = [...messages, userMsg];
+    const nextHistory = isEditInThread
+      ? [...baseMessagesBeforeEdit, userMsg]
+      : [...messages, userMsg];
     setMessages(nextHistory);
     setIsSending(true);
 
@@ -2200,12 +2258,10 @@ const [cardContext, setCardContext] = useState<{
                                 const updatedText = editingUserDraft.trim();
                                 setEditingUserMsgId(null);
                                 setEditingUserDraft('');
-                                setMessages((prev) =>
-                                  prev.map((m) =>
-                                    m.id === msg.id ? { ...m, content: updatedText } : m
-                                  )
-                                );
-                                void handleSendMessage(updatedText);
+                                void handleSendMessage(updatedText, {
+                                  messageId: msg.id,
+                                  threadIndex: idx,
+                                });
                               }}
                               className="rounded-lg bg-[#4E5C4B] text-white px-3 py-1 text-xs font-semibold hover:opacity-95 disabled:opacity-50 cursor-pointer"
                             >
@@ -2219,32 +2275,63 @@ const [cardContext, setCardContext] = useState<{
                         </div>
                       )}
                       {!isEditingThis && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingUserMsgId(msg.id);
-                            setEditingUserDraft(displayContent || '');
-                          }}
-                          title="Redigera meddelande"
-                          aria-label="Redigera meddelande"
-                          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] opacity-70 hover:opacity-100 hover:bg-black/5 transition cursor-pointer"
-                        >
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            className="h-3.5 w-3.5"
-                            aria-hidden="true"
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyMessageText(msg.id, displayContent || '')}
+                            title={copiedMessageId === msg.id ? 'Kopierat' : 'Kopiera meddelande'}
+                            aria-label={copiedMessageId === msg.id ? 'Kopierat' : 'Kopiera meddelande'}
+                            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] opacity-70 hover:opacity-100 hover:bg-black/5 transition cursor-pointer"
                           >
-                            <path d="M12 20h9" />
-                            <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
-                          </svg>
-                          <span>Redigera</span>
-                        </button>
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            >
+                              {copiedMessageId === msg.id ? (
+                                <path d="M20 6L9 17l-5-5" />
+                              ) : (
+                                <>
+                                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                </>
+                              )}
+                            </svg>
+                            <span>{copiedMessageId === msg.id ? 'Kopierad' : 'Kopiera'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingUserMsgId(msg.id);
+                              setEditingUserDraft(displayContent || '');
+                            }}
+                            title="Redigera meddelande"
+                            aria-label="Redigera meddelande"
+                            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] opacity-70 hover:opacity-100 hover:bg-black/5 transition cursor-pointer"
+                          >
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            >
+                              <path d="M12 20h9" />
+                              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
+                            </svg>
+                            <span>Redigera</span>
+                          </button>
+                        </div>
                       )}
                     </div>
                   );
@@ -2460,6 +2547,42 @@ const [cardContext, setCardContext] = useState<{
                           <ThumbsDown className="w-4 h-4" />
                         </button>
 
+                        {/* Kopiera svar (SVG) */}
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyMessageText(msg.id, displayContent || '')}
+                          title={copiedMessageId === msg.id ? 'Kopierat' : 'Kopiera svar'}
+                          aria-label={copiedMessageId === msg.id ? 'Kopierat' : 'Kopiera svar'}
+                          className={`min-w-[32px] min-h-[32px] flex items-center justify-center p-1.5 rounded-lg transition ${
+                            copiedMessageId === msg.id
+                              ? 'text-[#4E5C4B] bg-[#A8BFA1]/30'
+                              : darkMode
+                              ? 'text-[#B8B0A2] hover:bg-[#2A2824]'
+                              : 'text-[#5A544B] hover:bg-[#DCD0B6]'
+                          }`}
+                        >
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="h-4 w-4"
+                            aria-hidden="true"
+                          >
+                            {copiedMessageId === msg.id ? (
+                              <path d="M20 6L9 17l-5-5" />
+                            ) : (
+                              <>
+                                <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                              </>
+                            )}
+                          </svg>
+                        </button>
+
                         {/* 5 Premium-verktyg */}
                         {/* 5. Plus - Längre/djupare svar (Premium) */}
                         <button
@@ -2659,6 +2782,17 @@ const [cardContext, setCardContext] = useState<{
           />
         )}
 
+                {activeView === 'checklists' && isPremium && (
+          <ChecklistTabSection
+            backendUrl={backendUrl}
+            getAuthHeaders={getAuthHeaders}
+            darkMode={darkMode}
+            onOpenChatWithPrompt={(promptText: string) => {
+              setActiveView('chat');
+              void handleSendMessage(promptText);
+            }}
+          />
+        )}
         {activeView === 'dashboard' && isPremium && (
           <DashboardView
             backendUrl={backendUrl}

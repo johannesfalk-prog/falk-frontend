@@ -22,7 +22,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 
-export type MainView = 'chat' | 'library' | 'dashboard';
+export type MainView = 'chat' | 'library' | 'dashboard' | 'checklists';
 
 export interface DrawerConversation {
   id: string;
@@ -462,6 +462,22 @@ export default function SideDrawers({
                 <span className="flex items-center gap-2.5">
                   <Compass className="h-4 w-4" />
                   Min utveckling
+                </span>
+                {!isPremium && <Lock className="h-3.5 w-3.5 text-[#C57B57]" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleNavClick('checklists')}
+                className={`flex w-full items-center justify-between rounded-xl py-2 pl-9 pr-3.5 text-left text-xs font-medium transition ${
+                  activeView === 'checklists'
+                    ? 'bg-[#4E5C4B] text-white shadow-sm'
+                    : 'hover:bg-black/5 opacity-90'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                  Checklistor
                 </span>
                 {!isPremium && <Lock className="h-3.5 w-3.5 text-[#C57B57]" />}
               </button>
