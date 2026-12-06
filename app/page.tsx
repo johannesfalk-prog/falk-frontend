@@ -384,6 +384,10 @@ const [cardContext, setCardContext] = useState<{
         if (viewParam === 'calibration') {
           setCalibrationSegment('b2b');
           setCalibrationView('wizard');
+          if (!isPremium || isGuest) {
+            openPaywall('Kompassen och kompasskalibrering låses upp när du skapar konto eller uppgraderar till FALK Premium.');
+            return;
+          }
           setIsCalibrationOpen(true);
         } else if (viewParam === 'library') {
           setActiveView('library');
@@ -2039,6 +2043,10 @@ const [cardContext, setCardContext] = useState<{
                     type="button"
                     onClick={() => {
                       setCalibrationView('wizard');
+                      if (!isPremium || isGuest) {
+                        openPaywall('Kompassen och kompasskalibrering låses upp när du skapar konto eller uppgraderar till FALK Premium.');
+                        return;
+                      }
                       setIsCalibrationOpen(true);
                     }}
                     className="px-4 py-2.5 rounded-xl bg-[#4E5C4B] hover:bg-[#3F4B3D] text-white text-sm font-medium transition shadow-sm"
@@ -2782,7 +2790,7 @@ const [cardContext, setCardContext] = useState<{
           />
         )}
 
-                {activeView === 'checklists' && isPremium && (
+                {activeView === 'checklists' && isPremium && !isGuest && (
           <ChecklistTabSection
             backendUrl={backendUrl}
             getAuthHeaders={getAuthHeaders}
@@ -2802,6 +2810,10 @@ const [cardContext, setCardContext] = useState<{
             insights={insights}
             onOpenCalibration={() => {
               setCalibrationView('wizard');
+              if (!isPremium || isGuest) {
+                openPaywall('Kompassen och kompasskalibrering låses upp när du skapar konto eller uppgraderar till FALK Premium.');
+                return;
+              }
               setIsCalibrationOpen(true);
             }}
             onStartReflection={(promptText) => {
@@ -2844,6 +2856,10 @@ const [cardContext, setCardContext] = useState<{
             type="button"
             onClick={() => {
               setCalibrationView('wizard');
+              if (!isPremium || isGuest) {
+                openPaywall('Kompassen och kompasskalibrering låses upp när du skapar konto eller uppgraderar till FALK Premium.');
+                return;
+              }
               setIsCalibrationOpen(true);
             }}
             title="Kompasskalibrering"
@@ -2898,6 +2914,37 @@ const [cardContext, setCardContext] = useState<{
           >
             <TrendingUp className="w-5 h-5" strokeWidth={2} />
           </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isPremium || isGuest) {
+                    openPaywall('Checklistor och målstyrda steg låses upp när du skapar konto eller uppgraderar till FALK Premium.');
+                    return;
+                  }
+                  setActiveView(activeView === 'checklists' ? 'chat' : 'checklists');
+                }}
+                title="Checklistor"
+                className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+                  activeView === 'checklists'
+                    ? 'bg-[#4E5C4B] text-white'
+                    : 'hover:bg-black/5'
+                }`}
+              >
+                <svg
+                  className="h-4 w-4 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M9 11l3 3L22 4" />
+                  <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                </svg>
+                <span>Checklistor</span>
+              </button>
 
           <button
             type="button"
