@@ -71,6 +71,7 @@ export default function ChecklistView({
   onGoalProgressUpdated,
   onOpenChatWithPrompt,
 }: ChecklistViewProps) {
+
   const [checklists, setChecklists] = useState<GoalChecklistRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -79,6 +80,55 @@ export default function ChecklistView({
   const [focusMode, setFocusMode] = useState<boolean>(false);
 
   const [newTitle, setNewTitle] = useState<string>('');
+
+  const [suggestedSteps, setSuggestedSteps] = useState<string[]>([]);
+    const [suggestingSteps, setSuggestingSteps] = useState(false);
+  
+    const buildFallbackSteps = (title: string, goalTitle?: string): string[] => {
+      const cleanTitle = title.trim() || goalTitle?.trim() || "målet";
+      return [
+        `Definiera första konkreta steget för "${cleanTitle}" idag`,
+        "Sätt av ett fokuserat 25-minuterspass i kalendern denna vecka",
+        "Identifiera och undanröj största hindret på vägen",
+        "Följ upp framsteget och justera nästa delsteg",
+      ];
+    };
+  
+    const handleSuggestStepsInModule = async () => {
+    const bearerToken = "";
+      setSuggestingSteps(true);
+      try {
+        const linkedGoal = goals.find((g) => String(g.id) === String(newGoalId));
+        const contextTitle = newTitle.trim() || linkedGoal?.title || "mitt aktiva mål";
+        const prompt = `Föreslå 4 korta, konkreta checklista-steg (en per rad, utan numrering eller inledning) för: "${contextTitle}".`;
+        const res = await fetch(`${backendUrl}/api/chat`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {}),
+          },
+          body: JSON.stringify({ message: prompt, ephemeral: true }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const rawText = String(data?.reply || data?.response || data?.message || "");
+          const parsed = rawText
+            .split("\n")
+            .map((line) => line.replace(/^[-*•\d.)\s]+/, "").trim())
+            .filter((line) => line.length > 2 && line.length < 140 && !line.toLowerCase().includes("startar upp"));
+          if (parsed.length > 0) {
+            setSuggestedSteps(parsed.slice(0, 5));
+            return;
+          }
+        }
+        setSuggestedSteps(buildFallbackSteps(newTitle, linkedGoal?.title));
+      } catch {
+        const linkedGoal = goals.find((g) => String(g.id) === String(newGoalId));
+        setSuggestedSteps(buildFallbackSteps(newTitle, linkedGoal?.title));
+      } finally {
+        setSuggestingSteps(false);
+      }
+    };
   const [newGoalId, setNewGoalId] = useState<string>(goals[0]?.id ? String(goals[0].id) : '');
   const [newArea, setNewArea] = useState<string>(goals[0]?.area || 'Personlig utveckling');
   const [syncProgress, setSyncProgress] = useState<boolean>(true);
@@ -470,16 +520,10 @@ export default function ChecklistView({
           {onOpenChatWithPrompt && (
             <button
               type="button"
-              onClick={() => {
-                const goalObj = newGoalId ? goalMap.get(newGoalId) : goals[0];
-                const gTitle = goalObj?.title || 'mitt aktiva mål';
-                onOpenChatWithPrompt(
-                  `Hjälp mig bryta ner målet "${gTitle}" i 4 konkreta, korta checklista-steg som jag kan bocka av denna vecka.`
-                );
-              }}
+              onClick={() => void handleSuggestStepsInModule()}
               className="px-2.5 py-1 rounded-lg text-xs border border-[#C57B57]/50 text-[#C57B57] hover:bg-[#C57B57]/10 transition cursor-pointer"
             >
-              Be FALK föreslå delsteg i chatten
+              {suggestingSteps ? 'Föreslår delsteg...' : 'Föreslå delsteg direkt här'}
             </button>
           )}
         </div>
@@ -685,6 +729,39 @@ export default function ChecklistView({
           })}
         </div>
       )}
+      {suggestedSteps.length > 0 && (
+        <div className={`rounded-2xl border p-4 space-y-3 ${cardClass}`}>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wider">Föreslagna delsteg från FALK</p>
+            <button
+              type="button"
+              onClick={() => setSuggestedSteps([])}
+              className="text-xs opacity-70 hover:opacity-100 cursor-pointer"
+            >
+              Stäng
+            </button>
+          </div>
+          <div className="space-y-1.5">
+            {suggestedSteps.map((step, idx) => (
+              <div key={`${idx}-${step}`} className="flex items-center justify-between gap-2 text-sm">
+                <span>• {step}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!newTitle.trim()) {
+                      setNewTitle(step.slice(0, 48));
+                    }
+                    setSuggestedSteps((prev) => prev.filter((_, i) => i !== idx));
+                  }}
+                  className="text-xs px-2.5 py-1 rounded-lg border hover:bg-black/5 cursor-pointer"
+                >
+                  Använd som titel
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -744,5 +821,6 @@ export function ChecklistTabSection({
       }}
       onOpenChatWithPrompt={onOpenChatWithPrompt}
     />
+
   );
 }
