@@ -2425,34 +2425,15 @@ const [cardContext, setCardContext] = useState<{
                         </div>
                       )}
 
-                      {/* Genombrottsfas (1-4) och föreslagna alternativ */}
-                      {msg.breakthrough && msg.breakthrough.title && (
-                        <div
-                          className={`mt-4 pt-3 border-t ${
-                            darkMode ? 'border-[#383630]' : 'border-[#EFE7D8]'
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                            <span
-                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                                darkMode
-                                  ? 'bg-[#2F3A2D] border-[#4E5C4B] text-[#E5DEC9]'
-                                  : 'bg-[#EEF2EC] border-[#4E5C4B]/35 text-[#2F3A2D]'
-                              }`}
-                            >
-                              Genombrottsfas {msg.breakthrough.step}/4 · {msg.breakthrough.title}
-                            </span>
-                          </div>
-                          {msg.breakthrough.description && (
-                            <p
-                              className={`text-xs mb-2.5 ${
-                                darkMode ? 'text-[#C7BEB0]' : 'text-[#5A5349]'
-                              }`}
-                            >
-                              {msg.breakthrough.description}
-                            </p>
-                          )}
-                          {Array.isArray(msg.breakthrough.options) && msg.breakthrough.options.length > 0 && (
+                      {/* Tyst bakgrundsgenombrott: visa endast alternativ utan att exponera fas/steg */}
+                      {msg.breakthrough &&
+                        Array.isArray(msg.breakthrough.options) &&
+                        msg.breakthrough.options.length > 0 && (
+                          <div
+                            className={`mt-4 pt-3 border-t ${
+                              darkMode ? 'border-[#383630]' : 'border-[#EFE7D8]'
+                            }`}
+                          >
                             <div className="flex flex-wrap gap-2">
                               {msg.breakthrough.options.map((opt, optIdx) => (
                                 <button
@@ -2470,9 +2451,8 @@ const [cardContext, setCardContext] = useState<{
                                 </button>
                               ))}
                             </div>
-                          )}
-                        </div>
-                      )}
+                          </div>
+                        )}
 
                       {/* Svarskarusell om flera varianter finns i samma bubbla */}
                       {variants.length > 1 && (
