@@ -479,7 +479,7 @@ const [cardContext, setCardContext] = useState<{
     const fetchWithTimeout = async (
       url: string,
       options: RequestInit = {},
-      timeoutMs = 15000
+      timeoutMs = 40000
     ) => {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
