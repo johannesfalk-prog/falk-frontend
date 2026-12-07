@@ -1278,6 +1278,7 @@ const [cardContext, setCardContext] = useState<{
         variants: [{ content: replyText, mode: 'default' }],
         activeVariantIndex: 0,
         feedback: null,
+        breakthrough: data.breakthrough || null,
       };
 
       setMessages((prev) => [...prev, falkMsg]);
@@ -2421,6 +2422,55 @@ const [cardContext, setCardContext] = useState<{
                               );
                             })}
                           </div>
+                        </div>
+                      )}
+
+                      {/* Genombrottsfas (1-4) och föreslagna alternativ */}
+                      {msg.breakthrough && msg.breakthrough.title && (
+                        <div
+                          className={`mt-4 pt-3 border-t ${
+                            darkMode ? 'border-[#383630]' : 'border-[#EFE7D8]'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                            <span
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                                darkMode
+                                  ? 'bg-[#2F3A2D] border-[#4E5C4B] text-[#E5DEC9]'
+                                  : 'bg-[#EEF2EC] border-[#4E5C4B]/35 text-[#2F3A2D]'
+                              }`}
+                            >
+                              Genombrottsfas {msg.breakthrough.step}/4 · {msg.breakthrough.title}
+                            </span>
+                          </div>
+                          {msg.breakthrough.description && (
+                            <p
+                              className={`text-xs mb-2.5 ${
+                                darkMode ? 'text-[#C7BEB0]' : 'text-[#5A5349]'
+                              }`}
+                            >
+                              {msg.breakthrough.description}
+                            </p>
+                          )}
+                          {Array.isArray(msg.breakthrough.options) && msg.breakthrough.options.length > 0 && (
+                            <div className="flex flex-wrap gap-2">
+                              {msg.breakthrough.options.map((opt, optIdx) => (
+                                <button
+                                  key={`${msg.id}-bt-${optIdx}`}
+                                  type="button"
+                                  disabled={isSending}
+                                  onClick={() => handleSendMessage(opt)}
+                                  className={`text-left px-3 py-1.5 rounded-xl text-xs border transition disabled:opacity-50 ${
+                                    darkMode
+                                      ? 'bg-[#2C2A25] border-[#45423A] text-[#F5EFE6] hover:bg-[#3A3832]'
+                                      : 'bg-[#FAF7F0] border-[#D4C7AF] text-[#1C1C1C] hover:bg-[#EFE6D5]'
+                                  }`}
+                                >
+                                  {opt}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       )}
 

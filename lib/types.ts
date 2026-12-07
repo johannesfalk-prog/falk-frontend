@@ -17,6 +17,16 @@ export interface CalibrationExploreData {
   segment?: 'b2c' | 'b2b';
 }
 
+export interface BreakthroughMeta {
+  stage_key: string;
+  step: string;
+  title: string;
+  description: string;
+  signals?: string[];
+  primary_focus?: string;
+  options: string[];
+}
+
 export interface Message {
   areaBadges?: AreaBadge[];
   id: string;
@@ -26,6 +36,7 @@ export interface Message {
   variants?: MessageVariant[];
   activeVariantIndex?: number;
   feedback?: "up" | "down" | null;
+  breakthrough?: BreakthroughMeta | null;
 }
 
 export interface SessionItem {
