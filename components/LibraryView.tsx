@@ -365,7 +365,7 @@ export default function LibraryView({
                   }}
                   className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
                     isSelected
-                      ? 'bg-[#C57B57] text-white shadow-sm'
+                      ? 'bg-[#C57B57] text-white'
                       : darkMode
                       ? 'border border-[#333A32] bg-[#212620] text-[#CFC9BC] hover:border-[#C57B57]'
                       : 'border border-[#D5C7AC] bg-[#F7F3EA] text-[#3B4239] hover:border-[#C57B57]'
@@ -390,7 +390,7 @@ export default function LibraryView({
                   onClick={() => setSelectedCategory(category)}
                   className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                     active
-                      ? 'bg-[#4E5C4B] text-[#F7F3EA] shadow-sm'
+                      ? 'bg-[#4E5C4B] text-[#F7F3EA]'
                       : darkMode
                       ? 'border border-[#333A32] bg-[#212620] text-[#CFC9BC] hover:border-[#A8BFA1]'
                       : 'border border-[#D5C7AC] bg-[#F7F3EA]/80 text-[#3B4239] hover:border-[#4E5C4B] hover:bg-[#F7F3EA]'
@@ -469,8 +469,8 @@ export default function LibraryView({
                   onClick={() => onStartExercise(card)}
                   className={`group flex min-w-0 cursor-pointer flex-col justify-between rounded-2xl border p-5 transition duration-200 ${
                     darkMode
-                      ? 'border-[#333A32] bg-[#212620] hover:border-[#A8BFA1] hover:bg-[#262C25]'
-                      : 'border-[#D5C7AC] bg-[#F7F3EA] shadow-sm hover:-translate-y-0.5 hover:border-[#4E5C4B] hover:shadow-md'
+                      ? 'border-[#333A32]/80 bg-[#212620] hover:border-[#A8BFA1] hover:bg-[#262C25]'
+                      : 'border-[#D5C7AC]/80 bg-[#F7F3EA] hover:border-[#4E5C4B]/70'
                   }`}
                 >
                   <div className="min-w-0">
@@ -570,7 +570,7 @@ export default function LibraryView({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-2xl border p-6 shadow-xl ${
+            className={`max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-2xl border/80 p-6 ${
               darkMode
                 ? 'border-[#333A32] bg-[#212620] text-[#F2EDE4]'
                 : 'border-[#D5C7AC] bg-[#F7F3EA] text-[#1F241E]'

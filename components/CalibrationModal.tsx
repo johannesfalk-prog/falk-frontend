@@ -132,7 +132,7 @@ export default function CalibrationModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
       <div
-        className={`w-full max-w-3xl max-h-[90vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden ${
+        className={`w-full max-w-3xl max-h-[90vh] flex flex-col rounded-2xl border/80 overflow-hidden ${
           darkMode
             ? "bg-[#22211E] text-[#F5EFE6] border-[#3A3832]"
             : "bg-[#F7F2E8] text-[#1C1C1C] border-[#D4C7AF]"
@@ -219,8 +219,8 @@ export default function CalibrationModal({
                   key={c.key}
                   className={`rounded-xl p-3.5 border ${
                     darkMode
-                      ? "bg-[#2B2925] border-[#3A3832]"
-                      : "bg-white/90 border-[#DFD4BE]"
+                      ? "bg-[#2B2925] border-[#3A3832]/80"
+                      : "bg-white/90 border-[#DFD4BE]/80"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1 mb-1">
@@ -266,8 +266,8 @@ export default function CalibrationModal({
                     key={area.name}
                     className={`rounded-xl p-4 border space-y-3 ${
                       darkMode
-                        ? "bg-[#2B2925] border-[#3A3832]"
-                        : "bg-white border-[#E2D8C5]"
+                        ? "bg-[#2B2925] border-[#3A3832]/80"
+                        : "bg-white border-[#E2D8C5]/80"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -330,8 +330,8 @@ export default function CalibrationModal({
                       key={c.key}
                       className={`rounded-xl p-5 border space-y-3 ${
                         darkMode
-                          ? "bg-[#2B2925] border-[#3A3832]"
-                          : "bg-white border-[#E2D8C5]"
+                          ? "bg-[#2B2925] border-[#3A3832]/80"
+                          : "bg-white border-[#E2D8C5]/80"
                       }`}
                     >
                       <div className="flex items-center justify-between">

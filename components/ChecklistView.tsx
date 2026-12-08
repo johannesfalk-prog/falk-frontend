@@ -385,8 +385,8 @@ export default function ChecklistView({
     ? 'bg-[#1A1815] text-[#EFECE6] border-[#2E2A24]'
     : 'bg-[#FBF9F5] text-[#26231F] border-[#E4DAC4]';
   const cardClass = darkMode
-    ? 'bg-[#221F1B] border-[#332E27]'
-    : 'bg-white border-[#E6DEC8]';
+    ? 'bg-[#221F1B] border-[#332E27]/80'
+    : 'bg-white border-[#E6DEC8]/80';
   const mutedText = darkMode ? 'text-[#B5AEA2]' : 'text-[#5E574D]';
 
   return (
@@ -592,7 +592,7 @@ export default function ChecklistView({
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-base font-bold">{chk.title}</h3>
                       {linkedGoal ? (
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#4E6E58]/15 text-[#4E6E58]">
+                        <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#4E6E58]/10 text-[#4E6E58]">
                           Mål: {linkedGoal.title} ({linkedGoal.progress ?? 0}%)
                         </span>
                       ) : (

@@ -1537,7 +1537,7 @@ export default function ModeratorPage() {
                   onClick={() => setContextMode('private')}
                   className={`px-2.5 py-0.5 rounded-full transition ${
                     contextMode === 'private'
-                      ? 'bg-white text-[#1F241D] font-medium shadow-xs'
+                      ? 'bg-white text-[#1F241D] font-medium '
                       : 'text-[#1F241D]/65'
                   }`}
                 >
@@ -1560,7 +1560,7 @@ export default function ModeratorPage() {
                     !hasB2BAccess
                       ? 'text-[#1F241D]/40 cursor-not-allowed'
                       : contextMode === 'b2b'
-                        ? 'bg-white text-[#1F241D] font-medium shadow-xs'
+                        ? 'bg-white text-[#1F241D] font-medium '
                         : 'text-[#1F241D]/65'
                   }`}
                 >
@@ -1676,7 +1676,7 @@ export default function ModeratorPage() {
           </div>
 
           {activeOverlapEvent && (
-            <div className="rounded-xl bg-white border border-[#C57B57]/45 px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2 shadow-xs">
+            <div className="rounded-xl bg-white border border-[#C57B57]/45 px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ">
               <div className="space-y-0.5">
                 <p className="font-semibold text-[#1F241D]">
                   FALK fördelade ordet slumpvist vid samtidigt inpass
@@ -1736,7 +1736,7 @@ export default function ModeratorPage() {
                       key={idx}
                       className={`inline-flex items-center rounded-full text-xs transition border ${
                         isSelected
-                          ? 'bg-[#4E5C4B] text-white border-[#4E5C4B] shadow-xs'
+                          ? 'bg-[#4E5C4B] text-white border-[#4E5C4B] '
                           : 'bg-[#F5EFE4] text-[#1F241D] border-[#1F241D]/15 hover:bg-white'
                       }`}
                     >
@@ -1894,7 +1894,7 @@ export default function ModeratorPage() {
 
           {/* Lokal dold enskild incheckning (överlämning på samma enhet) */}
           {!roomCode && hasPremiumSession && localCheckinOpen && (
-            <div className="mt-1 rounded-2xl bg-white border border-[#1F241D]/15 p-4 shadow-xs space-y-3">
+            <div className="mt-1 rounded-2xl bg-white border border-[#1F241D]/15 p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-[#1F241D] flex items-center gap-1.5">
                   <EyeOff className="w-3.5 h-3.5 text-[#C57B57]" />
@@ -1983,7 +1983,7 @@ export default function ModeratorPage() {
 
           {/* Dold enskild incheckning i delat rum */}
           {roomCode && roomCheckinOpen && (
-            <div className="mt-1 rounded-2xl bg-white border border-[#1F241D]/15 p-4 shadow-xs space-y-2.5">
+            <div className="mt-1 rounded-2xl bg-white border border-[#1F241D]/15 p-4 space-y-2.5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-[#1F241D] flex items-center gap-1.5">
                   <EyeOff className="w-3.5 h-3.5 text-[#C57B57]" />
@@ -2051,7 +2051,7 @@ export default function ModeratorPage() {
         <div className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={handleJoinSharedRoom}
-            className="w-full max-w-md rounded-2xl bg-[#F5EFE4] border border-[#1F241D]/15 p-6 shadow-xl space-y-4"
+            className="w-full max-w-md rounded-2xl bg-[#F5EFE4] border border-[#1F241D]/15 p-6 space-y-4"
           >
             <div className="space-y-1">
               <span className="text-[11px] uppercase tracking-widest text-[#C57B57] font-semibold">
@@ -2166,7 +2166,7 @@ export default function ModeratorPage() {
                   )}
                 </span>
                 <div
-                  className={`max-w-[88%] sm:max-w-[78%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap shadow-xs ${
+                  className={`max-w-[88%] sm:max-w-[78%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
                     isFalk
                       ? 'bg-white text-[#1F241D] border border-[#1F241D]/5'
                       : isPart2
@@ -2185,7 +2185,7 @@ export default function ModeratorPage() {
               <span className="text-[11px] font-medium text-[#1F241D]/60 mb-1 px-1">
                 FALK
               </span>
-              <div className="bg-white text-[#1F241D]/70 rounded-2xl px-4 py-3 text-sm shadow-xs">
+              <div className="bg-white text-[#1F241D]/70 rounded-2xl px-4 py-3 text-sm ">
                 {isGeneratingCompass
                   ? 'Sammanställer er gemensamma kompass i The Final Compass™...'
                   : 'Lyssnar och väger samman perspektiven...'}
@@ -2195,7 +2195,7 @@ export default function ModeratorPage() {
 
           {/* The Final Compass™ Kort & PDF-export */}
           {activeMeta.compass_summary && (
-            <div className="rounded-2xl bg-white border-2 border-[#4E5C4B]/30 p-5 shadow-sm space-y-4">
+            <div className="rounded-2xl bg-white border-2 border-[#4E5C4B]/30 p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F241D]/10 pb-3">
                 <div>
                   <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C57B57]">
@@ -2321,7 +2321,7 @@ export default function ModeratorPage() {
           )}
 
           {safeSendSuggestion && (
-            <div className="rounded-xl bg-white/95 border border-[#C57B57]/35 px-3.5 py-2 text-xs text-[#1F241D] flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-xs">
+            <div className="rounded-xl bg-white/95 border border-[#C57B57]/35 px-3.5 py-2 text-xs text-[#1F241D] flex flex-col sm:flex-row sm:items-center justify-between gap-2 ">
               <div className="space-y-0.5 min-w-0">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9c5a38]">
                   Safe-Send förslag (mjukare formulering)
@@ -2364,7 +2364,7 @@ export default function ModeratorPage() {
 
           <form
             onSubmit={(e) => handleSendMessage(e, false)}
-            className="flex items-center gap-2 bg-white rounded-full px-3.5 py-2 shadow-xs border border-[#1F241D]/10"
+            className="flex items-center gap-2 bg-white rounded-full px-3.5 py-2 border border-[#1F241D]/10"
           >
             <button
               type="button"

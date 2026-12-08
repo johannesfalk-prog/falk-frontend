@@ -996,7 +996,7 @@ export default function ActionModals({
       onClick={onClose}
     >
       <div
-        className={`relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border p-6 shadow-2xl ${cardBg}`}
+        className={`relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border/80 p-6 ${cardBg}`}
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -1716,7 +1716,7 @@ export default function ActionModals({
             </div>
 
             {/* Daglig dagsformspopup (valbar under Inställningar & Integritet) */}
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-[#D8CCB8]/60 p-3">
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-[#D8CCB8]/40 p-3">
               <div>
                 <p className="text-sm font-medium">Daglig dagsformspopup</p>
                 <p className={`text-xs ${subText}`}>
@@ -1754,7 +1754,7 @@ export default function ActionModals({
             </div>
 
             {/* Vy / Tema */}
-            <div className="flex items-center justify-between rounded-xl border border-[#D8CCB8]/60 p-3">
+            <div className="flex items-center justify-between rounded-xl border border-[#D8CCB8]/40 p-3">
               <div>
                 <p className="text-sm font-medium">Utseende / Vy</p>
                 <p className={`text-xs ${subText}`}>
@@ -1772,7 +1772,7 @@ export default function ActionModals({
             </div>
 
             {/* FALKs Röst (endast Premium / B2B) */}
-            <div className="rounded-xl border border-[#D8CCB8]/60 p-3 space-y-2.5">
+            <div className="rounded-xl border border-[#D8CCB8]/40 p-3 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-sm font-medium">
                   <Volume2 className="h-4 w-4 text-[#4E5C4B]" />
@@ -1832,7 +1832,7 @@ export default function ActionModals({
 
             {/* Profil (enbart inloggad) */}
             {!isGuest && (
-              <form onSubmit={handleUpdateProfile} className="space-y-3 rounded-xl border border-[#D8CCB8]/60 p-3">
+              <form onSubmit={handleUpdateProfile} className="space-y-3 rounded-xl border border-[#D8CCB8]/40 p-3">
                 <div className="flex items-center gap-1.5 text-sm font-medium">
                   <User className="h-4 w-4 text-[#4E5C4B]" />
                   <span>Profil &amp; Inloggning</span>
@@ -1890,7 +1890,7 @@ export default function ActionModals({
             )}
 
             {/* Medlemskap & Betalmetod */}
-            <div className="rounded-xl border border-[#D8CCB8]/60 p-3 space-y-2">
+            <div className="rounded-xl border border-[#D8CCB8]/40 p-3 space-y-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-sm font-medium">
                   <CreditCard className="h-4 w-4 text-[#C57B57]" />
@@ -1930,10 +1930,10 @@ export default function ActionModals({
             </div>
 
             {/* Juridiska dokument (v2.5) */}
-            <div className="rounded-xl border border-[#D8CCB8]/60 p-3 space-y-2.5">
+            <div className="rounded-xl border border-[#D8CCB8]/40 p-3 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-medium">Villkor &amp; Integritetspolicy</p>
-                <span className="rounded-full border border-[#D8CCB8] px-2 py-0.5 text-[10px] font-semibold tracking-wide opacity-80">
+                <span className="text-[11px] font-medium opacity-70">
                   Version 2.5
                 </span>
               </div>
@@ -2024,7 +2024,7 @@ export default function ActionModals({
 
             {/* GDPR: Export & Radering (för inloggade) */}
             {!isGuest && (
-              <div className="rounded-xl border border-[#D8CCB8]/60 p-3 space-y-3">
+              <div className="rounded-xl border border-[#D8CCB8]/40 p-3 space-y-3">
                 <p className="text-sm font-medium">Dina GDPR-rättigheter</p>
                 <div className="flex flex-wrap gap-2">
                   <button

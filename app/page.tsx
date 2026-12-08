@@ -1994,7 +1994,7 @@ const [cardContext, setCardContext] = useState<{
             {/* VÄLKOMSTKORT + KOMPASSKALIBRERING */}
             {!activeConversationId && showWelcomeCard && messages.length === 0 && (
               <section
-                className={`relative rounded-2xl p-6 sm:p-7 mb-6 border shadow-sm ${
+                className={`relative rounded-2xl p-6 sm:p-7 mb-6 border ${
                   darkMode
                     ? 'bg-[#23221F] border-[#383630] text-[#F5EFE6]'
                     : 'bg-[#FAF7F0] border-[#DFD4BE] text-[#1C1C1C]'
@@ -2015,7 +2015,7 @@ const [cardContext, setCardContext] = useState<{
                     <span>KORSNINGEN / DIN NAVIGATIONSSTART</span>
                   </div>
                   <span
-                    className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
+                    className={`text-[11px] font-medium px-2 py-0.5 rounded-md border/60 ${
                       darkMode
                         ? 'bg-[#2B2925] border-[#44413A] text-[#E8DCC4]'
                         : 'bg-white border-[#DFD4BE] text-[#4E5C4B]'
@@ -2050,7 +2050,7 @@ const [cardContext, setCardContext] = useState<{
                       }
                       setIsCalibrationOpen(true);
                     }}
-                    className="px-4 py-2.5 rounded-xl bg-[#4E5C4B] hover:bg-[#3F4B3D] text-white text-sm font-medium transition shadow-sm"
+                    className="px-4 py-2.5 rounded-xl bg-[#4E5C4B] hover:bg-[#3F4B3D] text-white text-sm font-medium transition"
                   >
                     Starta kompasskalibrering
                   </button>
@@ -2241,7 +2241,7 @@ const [cardContext, setCardContext] = useState<{
                   return (
                     <div key={msg.id} className="flex flex-col items-end gap-1.5">
                       {isEditingThis ? (
-                        <div className="w-full max-w-[82%] rounded-2xl border border-[#4E5C4B]/40 bg-white/90 p-3 text-[#1C1C1C] shadow-xs space-y-2">
+                        <div className="w-full max-w-[82%] rounded-2xl border border-[#4E5C4B]/25 bg-white/90 p-3 text-[#1C1C1C] space-y-2">
                           <textarea
                             rows={3}
                             value={editingUserDraft}
@@ -2279,7 +2279,7 @@ const [cardContext, setCardContext] = useState<{
                           </div>
                         </div>
                       ) : (
-                        <div className="max-w-[82%] rounded-2xl rounded-br-sm px-5 py-3.5 bg-[#4E5C4B] text-white text-sm sm:text-base leading-relaxed shadow-xs whitespace-pre-wrap">
+                        <div className="max-w-[82%] rounded-2xl rounded-br-sm px-5 py-3.5 bg-[#4E5C4B] text-white text-sm sm:text-base leading-relaxed whitespace-pre-wrap">
                           {displayContent}
                         </div>
                       )}
@@ -2361,7 +2361,7 @@ const [cardContext, setCardContext] = useState<{
 
                     {/* Vit bubbla med svart text (standard) */}
                     <div
-                      className={`max-w-[90%] rounded-2xl rounded-bl-sm px-5 py-4 text-sm sm:text-base leading-relaxed shadow-xs border ${
+                      className={`max-w-[90%] rounded-2xl rounded-bl-sm px-5 py-4 text-sm sm:text-base leading-relaxed border/80 ${
                         darkMode
                           ? 'bg-[#252420] border-[#383630] text-[#F5EFE6]'
                           : 'bg-white border-[#E4DAC7] text-[#1C1C1C]'
@@ -2854,7 +2854,7 @@ const [cardContext, setCardContext] = useState<{
         className="fixed inset-x-0 z-20 md:hidden bottom-[calc(6.25rem+env(safe-area-inset-bottom,0px))] flex justify-center px-4 pointer-events-none"
       >
         <div
-          className={`pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border shadow-md backdrop-blur-md transition-all ${
+          className={`pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border/80 backdrop-blur-md transition-all ${
             darkMode
               ? 'bg-[#23221F]/92 border-[#3A3832] text-[#F5EFE6]'
               : 'bg-[#FAF7F0]/92 border-[#D5C7AC] text-[#1C1C1C]'
@@ -3022,7 +3022,7 @@ const [cardContext, setCardContext] = useState<{
           {/* POPOVER MED DE 5 FOKUSREGLAGEN (0–100%) */}
           {isFocusOpen && (
             <div
-              className={`mb-2.5 rounded-2xl p-4 border shadow-lg ${
+              className={`mb-2.5 rounded-2xl p-4 border/80 ${
                 darkMode
                   ? 'bg-[#23221F] border-[#3A3832] text-[#F5EFE6]'
                   : 'bg-[#FAF7F0] border-[#D5C7AC] text-[#1C1C1C]'
@@ -3082,7 +3082,7 @@ const [cardContext, setCardContext] = useState<{
               e.preventDefault();
               handleSendMessage();
             }}
-            className={`flex items-end gap-2 rounded-2xl px-3 py-2 border shadow-sm ${
+            className={`flex items-end gap-2 rounded-2xl px-3 py-2 border/80 ${
               darkMode
                 ? 'bg-[#252420] border-[#3A3832]'
                 : 'bg-white border-[#D5C7AC]'
@@ -3268,7 +3268,7 @@ const [cardContext, setCardContext] = useState<{
           {/* Daglig dagsformspoppup (5 snabbval kopplade till automatisk kalibrering) */}
       {dailyMoodEnabled && showDailyMoodPopup && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]">
-          <div className="w-full max-w-sm rounded-2xl border border-[#4E5C4B]/25 bg-[#F7F2E8] p-5 text-[#1C211B] shadow-2xl space-y-4">
+          <div className="w-full max-w-sm rounded-2xl border border-[#4E5C4B]/20 bg-[#F7F2E8] p-5 text-[#1C211B] space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#4E5C4B]">

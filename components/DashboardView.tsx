@@ -650,7 +650,7 @@ export default function DashboardView({
           <button
             type="button"
             onClick={onOpenCalibration}
-            className="px-3.5 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm hover:opacity-95 transition-opacity"
+            className="px-3.5 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-semibold flex items-center gap-1.5 hover:opacity-95 transition-opacity"
           >
             <Compass className="w-3.5 h-3.5" />
             <span>Kalibrera kompassen</span>
@@ -677,7 +677,7 @@ export default function DashboardView({
           onClick={() => setActiveTab('overview')}
           className={`px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${
             activeTab === 'overview'
-              ? 'bg-[#4E5C4B] text-white shadow-xs'
+              ? 'bg-[#4E5C4B] text-white'
               : 'opacity-75 hover:opacity-100'
           }`}
         >
@@ -692,7 +692,7 @@ export default function DashboardView({
           onClick={() => setActiveTab('journal')}
           className={`px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${
             activeTab === 'journal'
-              ? 'bg-[#4E5C4B] text-white shadow-xs'
+              ? 'bg-[#4E5C4B] text-white'
               : 'opacity-75 hover:opacity-100'
           }`}
         >
@@ -718,7 +718,7 @@ export default function DashboardView({
           onClick={() => setActiveTab('memories')}
           className={`px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all ${
             activeTab === 'memories'
-              ? 'bg-[#4E5C4B] text-white shadow-xs'
+              ? 'bg-[#4E5C4B] text-white'
               : 'opacity-75 hover:opacity-100'
           }`}
         >
@@ -742,7 +742,7 @@ export default function DashboardView({
         <>
       {/* 4 KPI-ÖVERSIKTSKORT (RIKTIG DATA) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className={`rounded-2xl p-4 border shadow-xs ${cardSurface}`}>
+        <div className={`rounded-2xl p-4 border ${cardSurface}`}>
           <div className="flex items-center justify-between text-xs opacity-70 mb-1">
             <span>Kompassindex</span>
             <Compass className="w-3.5 h-3.5 text-[#4E5C4B]" />
@@ -757,7 +757,7 @@ export default function DashboardView({
           </div>
         </div>
 
-        <div className={`rounded-2xl p-4 border shadow-xs ${cardSurface}`}>
+        <div className={`rounded-2xl p-4 border ${cardSurface}`}>
           <div className="flex items-center justify-between text-xs opacity-70 mb-1">
             <span>Kalibreringar</span>
             <TrendingUp className="w-3.5 h-3.5 text-[#C57B57]" />
@@ -770,7 +770,7 @@ export default function DashboardView({
           </div>
         </div>
 
-        <div className={`rounded-2xl p-4 border shadow-xs ${cardSurface}`}>
+        <div className={`rounded-2xl p-4 border ${cardSurface}`}>
           <div className="flex items-center justify-between text-xs opacity-70 mb-1">
             <span>Aktiva mål</span>
             <Target className="w-3.5 h-3.5 text-[#C57B57]" />
@@ -781,7 +781,7 @@ export default function DashboardView({
           </div>
         </div>
 
-        <div className={`rounded-2xl p-4 border shadow-xs ${cardSurface}`}>
+        <div className={`rounded-2xl p-4 border ${cardSurface}`}>
           <div className="flex items-center justify-between text-xs opacity-70 mb-1">
             <span>Insikter</span>
             <Lightbulb className="w-3.5 h-3.5 text-[#C57B57]" />
@@ -822,7 +822,7 @@ export default function DashboardView({
       )}
 
       {/* MODUL: DAGSFORM (OVANFÖR DINA 4 KOMPASSER, EGEN RAM, FULL BREDD) */}
-      <section className={`w-full rounded-2xl p-5 sm:p-6 border shadow-xs flex flex-col justify-between ${cardSurface}`}>
+      <section className={`w-full rounded-2xl p-5 sm:p-6 border flex flex-col justify-between ${cardSurface}`}>
           <div className="flex items-start justify-between gap-2 mb-3">
             <div>
               <h3 className="text-sm font-bold">Dagsform</h3>
@@ -834,12 +834,12 @@ export default function DashboardView({
               <button
                 type="button"
                 onClick={onOpenDailyMoodPopup}
-                className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1] hover:bg-[#4E5C4B]/25 transition cursor-pointer"
+                className="text-[11px] font-medium text-[#4E5C4B] dark:text-[#A8BFA1] hover:underline transition cursor-pointer"
               >
                 Dagsform
               </button>
             ) : (
-              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1]">
+              <span className="text-[11px] font-medium text-[#4E5C4B] dark:text-[#A8BFA1]">
                 Dagsform
               </span>
             )}
@@ -920,7 +920,7 @@ export default function DashboardView({
 
 
       {/* MODUL 1: DINA 4 KOMPASSER (EGEN RAM, FULL BREDD) */}
-      <section className={`w-full rounded-2xl p-5 sm:p-6 border shadow-xs space-y-3 ${cardSurface}`}>
+      <section className={`w-full rounded-2xl p-5 sm:p-6 border space-y-3 ${cardSurface}`}>
         <div>
           <h3 className="text-sm font-bold uppercase tracking-wider">
             Dina 4 Kompasser
@@ -932,7 +932,7 @@ export default function DashboardView({
 
         <div className="space-y-3">
 
-        <div className={`rounded-2xl p-4 sm:p-5 border shadow-xs ${cardSurface}`}>
+        <div className={`rounded-2xl p-4 sm:p-5 border ${cardSurface}`}>
           <div className="grid grid-cols-4 gap-2 sm:gap-4 items-start">
             {COMPASS_FOUR.map((c) => {
               const rawScore = compassValues ? compassValues[c.key as keyof typeof compassValues] : null;
@@ -1021,7 +1021,7 @@ export default function DashboardView({
                   <button
                     type="button"
                     onClick={onOpenCalibration}
-                    className="px-3 py-1.5 rounded-xl bg-[#4E5C4B] text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs hover:opacity-95 transition-opacity"
+                    className="px-3 py-1.5 rounded-xl bg-[#4E5C4B] text-white text-xs font-semibold flex items-center gap-1.5 hover:opacity-95 transition-opacity"
                   >
                     <Compass className="w-3.5 h-3.5" />
                     <span>Kalibrera {activeCompass.label.toLowerCase()}</span>
@@ -1035,7 +1035,7 @@ export default function DashboardView({
       </section>
 
       {/* MODUL 2: KOMPASSHJULET (EGEN RAM, FULL BREDD) */}
-      <section className={`w-full rounded-2xl p-5 sm:p-6 border shadow-xs space-y-4 ${cardSurface}`}>
+      <section className={`w-full rounded-2xl p-5 sm:p-6 border space-y-4 ${cardSurface}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-bold">Kompasshjulet</h3>
@@ -1044,7 +1044,7 @@ export default function DashboardView({
             </p>
           </div>
           {compassValues && (
-            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] dark:text-[#A8BFA1]">
+            <span className="text-[11px] font-medium text-[#4E5C4B] dark:text-[#A8BFA1]">
               Nuläge
             </span>
           )}
@@ -1421,7 +1421,7 @@ export default function DashboardView({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* MINA MÅL (2 KOLUMNER) */}
         <div
-          className={`lg:col-span-2 rounded-2xl p-5 border shadow-xs space-y-4 ${cardSurface}`}
+          className={`lg:col-span-2 rounded-2xl p-5 border space-y-4 ${cardSurface}`}
         >
           <div className="flex items-center justify-between">
             <div>
@@ -1576,7 +1576,7 @@ export default function DashboardView({
         </div>
 
         {/* SENASTE INSIKTER (1 KOLUMN) */}
-        <div className={`rounded-2xl p-5 border shadow-xs flex flex-col justify-between space-y-4 ${cardSurface}`}>
+        <div className={`rounded-2xl p-5 border flex flex-col justify-between space-y-4 ${cardSurface}`}>
           <div className="space-y-3">
             <h3 className="text-sm font-bold flex items-center gap-1.5">
               <Lightbulb className="w-4 h-4 text-[#C57B57]" />
@@ -1645,7 +1645,7 @@ export default function DashboardView({
 
       {/* FLIK 2: COMPASS JOURNAL™ – LIVSBOKEN */}
       {activeTab === 'journal' && (
-        <div className={`rounded-2xl p-5 sm:p-6 border shadow-xs space-y-4 ${cardSurface}`}>
+        <div className={`rounded-2xl p-5 sm:p-6 border space-y-4 ${cardSurface}`}>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h3 className="text-base font-bold flex items-center gap-2">
@@ -1663,7 +1663,7 @@ export default function DashboardView({
                   'Hjälp mig utforska ett nytt kapitel i min Livsbok utifrån var jag befinner mig just nu.'
                 )
               }
-              className="text-xs px-3.5 py-2 rounded-xl bg-[#4E5C4B] text-white font-semibold hover:opacity-95 inline-flex items-center gap-1.5 shadow-xs"
+              className="text-xs px-3.5 py-2 rounded-xl bg-[#4E5C4B] text-white font-semibold hover:opacity-95 inline-flex items-center gap-1.5"
             >
               <MessageSquare className="w-3.5 h-3.5" />
               <span>Nytt kapitel</span>
@@ -1733,7 +1733,7 @@ export default function DashboardView({
 
       {/* FLIK 3: FALKS MINNE – KONTINUITET */}
       {activeTab === 'memories' && (
-        <div className={`rounded-2xl p-5 sm:p-6 border shadow-xs space-y-5 ${cardSurface}`}>
+        <div className={`rounded-2xl p-5 sm:p-6 border space-y-5 ${cardSurface}`}>
           <div>
             <h3 className="text-base font-bold flex items-center gap-2">
               <Brain className="w-4 h-4 text-[#4E5C4B] dark:text-[#A8BFA1]" />

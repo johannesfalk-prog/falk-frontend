@@ -530,7 +530,7 @@ function SingleConsultationFunnelCard({
       lines.push(`   Insats: ${item.detail}`);
       lines.push(`   Mervarde: ${item.valueImpact}`);
       item.steps.forEach((st, sIdx) => {
-        lines.push(`   Steg ${sIdx + 1}: ${st}`);
+        lines.push(`     Steg ${sIdx + 1}: ${st}`);
       });
     });
 
@@ -564,7 +564,7 @@ function SingleConsultationFunnelCard({
           ? 'Dagsläge, Mål & Mervärde med WAYJS / FALK'
           : 'Dagsläge, Mål & Mervärde för Par & Relationer med WAYJS / FALK'
       }
-      className="rounded-2xl border border-[#1F241D]/20 bg-white/80 p-6 space-y-6 shadow-xs print:border-black/30 print:bg-white print:shadow-none"
+      className="rounded-2xl border border-[#1F241D]/20 bg-white/80 p-6 space-y-6 print:border-black/30 print:bg-white print:shadow-none"
     >
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#1F241D]/15 pb-4">
         <div>
@@ -921,7 +921,7 @@ function SingleConsultationFunnelCard({
                   key={item.id}
                   className={`rounded-lg border transition text-xs ${
                     isExpanded
-                      ? 'md:col-span-2 border-[#4E5C4B] bg-white shadow-xs'
+                      ? 'md:col-span-2 border-[#4E5C4B] bg-white '
                       : 'border-[#1F241D]/15 bg-white/90 hover:border-[#4E5C4B]/60'
                   }`}
                 >
@@ -1182,7 +1182,7 @@ function WayjsConsultationFunnelSection() {
         {/* Modul till höger: Ärendehantering */}
         <aside
           aria-label="Ärendehanteringsmodul"
-          className="lg:col-span-4 rounded-2xl border border-[#1F241D]/20 bg-white/80 p-5 space-y-4 shadow-xs print:hidden"
+          className="lg:col-span-4 rounded-2xl border border-[#1F241D]/20 bg-white/80 p-5 space-y-4 print:hidden"
         >
           <div className="border-b border-[#1F241D]/15 pb-3">
             <p className="text-xs uppercase tracking-widest opacity-65">Ärendehantering</p>
@@ -1479,7 +1479,7 @@ function FeedbackCaseManagementAside({
   return (
     <aside
       aria-label="Ärendehantering – Feedbackärenden"
-      className="lg:col-span-5 rounded-2xl border border-[#1F241D]/20 bg-white/80 p-5 space-y-4 shadow-xs"
+      className="lg:col-span-5 rounded-2xl border border-[#1F241D]/20 bg-white/80 p-5 space-y-4 "
     >
       <div className="border-b border-[#1F241D]/15 pb-3">
         <p className="text-xs uppercase tracking-widest opacity-65">Ärendehantering</p>

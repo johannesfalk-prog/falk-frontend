@@ -7,6 +7,19 @@
   --falk-accent: #C57B57;
   --falk-green: #4E5C4B;
   --falk-sage: #A8BFA1;
+  --falk-surface: #EFE6D5;
+  --falk-surface-muted: #E3D5BC;
+  --falk-surface-elevated: #F5EFE4;
+  --falk-ink: #1C1C1C;
+  --falk-ink-muted: rgba(28, 28, 28, 0.72);
+  --falk-border-width: 1px;
+  --falk-border-color: rgba(78, 92, 75, 0.18);
+  --falk-radius-sm: 8px;
+  --falk-radius-md: 12px;
+  --falk-radius-lg: 16px;
+  --falk-radius-pill: 9999px;
+  --falk-leading-body: 1.6;
+  --falk-tracking-tight: -0.015em;
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
@@ -15,11 +28,30 @@
 
 html,
 body {
-  background-color: #E8DCC4;
-  color: #1C1C1C;
+  background-color: var(--falk-bg);
+  color: var(--falk-ink);
   -webkit-text-size-adjust: 100%;
   overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+@layer components {
+  .falk-panel-calm {
+    background-color: var(--falk-surface);
+    border: var(--falk-border-width) solid var(--falk-border-color);
+    border-radius: var(--falk-radius-md);
+    box-shadow: none;
+  }
+
+  .falk-hairline {
+    border-width: var(--falk-border-width);
+    border-color: var(--falk-border-color);
+  }
+
+  .falk-copy-calm {
+    line-height: var(--falk-leading-body);
+    letter-spacing: var(--falk-tracking-tight);
+  }
 }
 
 @media (max-width: 767px) {

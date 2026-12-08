@@ -390,7 +390,7 @@ export default function SideDrawers({
           />
           <aside
             aria-label="Huvudmeny"
-            className={`relative z-10 flex h-full w-80 max-w-[85vw] flex-col border-r shadow-2xl transition-transform ${drawerSurface}`}
+            className={`relative z-10 flex h-full w-80 max-w-[85vw] flex-col border-r/80 transition-transform ${drawerSurface}`}
           >
             {/* Topp */}
             <div className="flex items-start justify-between border-b border-black/10 px-5 py-4">
@@ -485,7 +485,7 @@ export default function SideDrawers({
                       item.key === 'moderator'
                         ? 'py-2 opacity-85 hover:opacity-100 hover:bg-black/5'
                         : item.isActive
-                          ? 'bg-[#4E5C4B] text-white shadow-sm'
+                          ? 'bg-[#4E5C4B] text-white'
                           : 'hover:bg-black/5'
                     }`}
                   >
@@ -707,7 +707,7 @@ export default function SideDrawers({
 
                         {isMenuOpen && (
                           <div
-                            className={`absolute right-2 top-11 z-20 w-44 rounded-xl border p-1 shadow-lg ${cardSurface}`}
+                            className={`absolute right-2 top-11 z-20 w-44 rounded-xl border/80 p-1 ${cardSurface}`}
                           >
                             <button
                               type="button"
@@ -757,7 +757,7 @@ export default function SideDrawers({
             <div className="space-y-2.5 border-t border-black/10 px-4 py-3.5">
               <div className="flex items-center justify-between gap-2">
                 <span
-                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-white ${
+                  className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-semibold tracking-wider text-white/95 ${
                     isPremium ? 'bg-[#4E5C4B]' : 'bg-[#C57B57]'
                   }`}
                 >
@@ -816,7 +816,7 @@ export default function SideDrawers({
           />
           <aside
             aria-label="Insikter och påminnelser"
-            className={`relative z-10 flex h-full w-96 max-w-[90vw] flex-col border-l shadow-2xl transition-transform ${drawerSurface}`}
+            className={`relative z-10 flex h-full w-96 max-w-[90vw] flex-col border-l/80 transition-transform ${drawerSurface}`}
           >
             {/* Topp */}
             <div className="flex items-center justify-between border-b border-black/10 px-5 py-4">
@@ -890,10 +890,10 @@ export default function SideDrawers({
                 insights.map((item) => (
                   <div
                     key={`insight-${item.id}`}
-                    className={`rounded-2xl border p-3.5 shadow-sm ${cardSurface}`}
+                    className={`rounded-2xl border/80 p-3.5 ${cardSurface}`}
                   >
                     <div className="mb-1.5 flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#A8BFA1]/40 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#2F3B2D]">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-[#A8BFA1]/30 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#2F3B2D]">
                         <Lightbulb className="h-3 w-3" />
                         Insikt
                       </span>
@@ -981,7 +981,7 @@ export default function SideDrawers({
                             }
                           : undefined
                       }
-                      className={`rounded-2xl border p-3.5 shadow-sm transition ${cardSurface} ${
+                      className={`rounded-2xl border/80 p-3.5 transition ${cardSurface} ${
                         parsed.isSurvey
                           ? 'cursor-pointer hover:border-[#3E5C3A]/50 hover:ring-1 hover:ring-[#3E5C3A]/20'
                           : ''
@@ -989,22 +989,22 @@ export default function SideDrawers({
                     >
                       <div className="mb-1.5 flex items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#C57B57]/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#9A5332]">
+                          <span className="inline-flex items-center gap-1 rounded-md bg-[#C57B57]/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#9A5332]">
                             <Clock className="h-3 w-3" />
                             {formatFrequency(rem.frequency)}
                           </span>
                           {parsed.isSurvey && (
-                            <span className="inline-flex items-center rounded-full bg-[#3E5C3A]/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#2F3B2D]">
+                            <span className="inline-flex items-center rounded-md bg-[#3E5C3A]/12 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#2F3B2D]">
                               {parsed.surveyType}
                             </span>
                           )}
                           {isSubmitted && (
-                            <span className="inline-flex items-center rounded-full bg-emerald-700/15 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                            <span className="inline-flex items-center rounded-md bg-emerald-700/10 px-2 py-0.5 text-[10px] font-medium text-emerald-800">
                               Inskickad · Stängd (redigerbar)
                             </span>
                           )}
                           {deadlineExpired && (
-                            <span className="inline-flex items-center rounded-full bg-red-700/15 px-2 py-0.5 text-[10px] font-bold text-red-800">
+                            <span className="inline-flex items-center rounded-md bg-red-700/10 px-2 py-0.5 text-[10px] font-medium text-red-800">
                               Svarstid utgången
                             </span>
                           )}
@@ -1126,7 +1126,7 @@ export default function SideDrawers({
             onClick={() => setActiveSurveyReminder(null)}
           >
             <div
-              className={`max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-2xl border p-5 shadow-2xl ${cardSurface}`}
+              className={`max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-2xl border/80 p-5 ${cardSurface}`}
               onClick={(e) => e.stopPropagation()}
             >
               <div className="mb-3 flex items-start justify-between gap-3 border-b border-black/10 pb-3">
