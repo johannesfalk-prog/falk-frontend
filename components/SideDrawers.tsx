@@ -308,6 +308,7 @@ export default function SideDrawers({
   });
 
   const recordSessionOpened = (sessionId: string) => {
+    if (!sessionId) return;
     const nowMs = Date.now();
     setLastOpenedMap((prev) => {
       const next = { ...prev, [sessionId]: nowMs };
@@ -320,20 +321,30 @@ export default function SideDrawers({
     });
   };
 
+  useEffect(() => {
+    if (activeConversationId) {
+      recordSessionOpened(activeConversationId);
+    }
+  }, [activeConversationId]);
+
   const sortedConversations = useMemo(() => {
     const copy = [...conversations];
+    const getActiveTime = (c: DrawerConversation) => {
+      const openedTs = lastOpenedMap[c.id] || 0;
+      const updatedTs = new Date(c.updated_at || c.created_at || 0).getTime() || 0;
+      return Math.max(openedTs, updatedTs);
+    };
     copy.sort((a, b) => {
       const pinA = a.is_pinned ? 1 : 0;
       const pinB = b.is_pinned ? 1 : 0;
       if (pinA !== pinB) return pinB - pinA;
 
-      const openedA = lastOpenedMap[a.id] || 0;
-      const openedB = lastOpenedMap[b.id] || 0;
-      if (openedA !== openedB) return openedB - openedA;
-
-      const timeA = new Date(a.updated_at || a.created_at || 0).getTime();
-      const timeB = new Date(b.updated_at || b.created_at || 0).getTime();
-      return sortNewestFirst ? timeB - timeA : timeA - timeB;
+      const timeA = getActiveTime(a);
+      const timeB = getActiveTime(b);
+      if (timeA !== timeB) {
+        return sortNewestFirst ? timeB - timeA : timeA - timeB;
+      }
+      return a.id.localeCompare(b.id);
     });
     return copy;
   }, [conversations, sortNewestFirst, lastOpenedMap]);
@@ -399,83 +410,31 @@ export default function SideDrawers({
               </button>
             </div>
 
-            {/* Primär navigation */}
+            {/* Primär navigation (alfabetisk ordning) */}
             <nav className="space-y-1.5 border-b border-black/10 px-3 py-3">
-              <button
-                type="button"
-                onClick={() => handleNavClick('chat')}
-                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition ${
-                  activeView === 'chat'
-                    ? 'bg-[#4E5C4B] text-white shadow-sm'
-                    : 'hover:bg-black/5'
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <MessageSquare className="h-4 w-4" />
-                  Chatt
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (isGuest || !isPremium) {
-                    onOpenPaywall('FALK Moderator (neutral samtalsledare för relationer och team) ingår i FALK Premium.');
-                    return;
-                  }
-                  onCloseLeft();
-                  window.location.href = '/moderator';
-                }}
-                className="flex w-full items-center justify-between rounded-xl px-3.5 py-2 text-left text-sm font-medium opacity-85 hover:opacity-100 hover:bg-black/5 transition"
-              >
-                <span className="flex items-center gap-2.5">
-                  <Users className="h-4 w-4" />
-                  Samtalsrum
-                </span>
-                {(isGuest || !isPremium) && <Lock className="h-3.5 w-3.5 text-[#C57B57]" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleNavClick('library')}
-                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition ${
-                  activeView === 'library'
-                    ? 'bg-[#4E5C4B] text-white shadow-sm'
-                    : 'hover:bg-black/5'
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <BookOpen className="h-4 w-4" />
-                  Bibliotek
-                </span>
-                {!isPremium && <Lock className="h-3.5 w-3.5 text-[#C57B57]" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleNavClick('dashboard')}
-                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition ${
-                  activeView === 'dashboard'
-                    ? 'bg-[#4E5C4B] text-white shadow-sm'
-                    : 'hover:bg-black/5'
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <Compass className="h-4 w-4" />
-                  Min utveckling
-                </span>
-                {!isPremium && <Lock className="h-3.5 w-3.5 text-[#C57B57]" />}
-              </button>
-
-              <button
-                  type="button"
-                  onClick={() => handleNavClick('checklists')}
-                  className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition ${
-                    activeView === 'checklists'
-                      ? 'bg-[#4E5C4B] text-white shadow-sm'
-                      : 'hover:bg-black/5'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5">
+              {[
+                {
+                  key: 'library',
+                  label: 'Bibliotek',
+                  isActive: activeView === 'library',
+                  showLock: !isPremium,
+                  icon: <BookOpen className="h-4 w-4" />,
+                  onClick: () => handleNavClick('library'),
+                },
+                {
+                  key: 'chat',
+                  label: 'Chatt',
+                  isActive: activeView === 'chat',
+                  showLock: false,
+                  icon: <MessageSquare className="h-4 w-4" />,
+                  onClick: () => handleNavClick('chat'),
+                },
+                {
+                  key: 'checklists',
+                  label: 'Checklistor',
+                  isActive: activeView === 'checklists',
+                  showLock: !isPremium,
+                  icon: (
                     <svg
                       className="h-4 w-4 shrink-0"
                       viewBox="0 0 24 24"
@@ -489,10 +448,54 @@ export default function SideDrawers({
                       <path d="M9 11l3 3L22 4" />
                       <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
                     </svg>
-                    <span>Checklistor</span>
-                  </span>
-                  {!isPremium && <Lock className="h-3.5 w-3.5 text-[#C57B57]" />}
-                </button>
+                  ),
+                  onClick: () => handleNavClick('checklists'),
+                },
+                {
+                  key: 'dashboard',
+                  label: 'Min utveckling',
+                  isActive: activeView === 'dashboard',
+                  showLock: !isPremium,
+                  icon: <Compass className="h-4 w-4" />,
+                  onClick: () => handleNavClick('dashboard'),
+                },
+                {
+                  key: 'moderator',
+                  label: 'Samtalsrum',
+                  isActive: false,
+                  showLock: isGuest || !isPremium,
+                  icon: <Users className="h-4 w-4" />,
+                  onClick: () => {
+                    if (isGuest || !isPremium) {
+                      onOpenPaywall('FALK Moderator (neutral samtalsledare för relationer och team) ingår i FALK Premium.');
+                      return;
+                    }
+                    onCloseLeft();
+                    window.location.href = '/moderator';
+                  },
+                },
+              ]
+                .sort((a, b) => a.label.localeCompare(b.label, 'sv', { sensitivity: 'base' }))
+                .map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={item.onClick}
+                    className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition ${
+                      item.key === 'moderator'
+                        ? 'py-2 opacity-85 hover:opacity-100 hover:bg-black/5'
+                        : item.isActive
+                          ? 'bg-[#4E5C4B] text-white shadow-sm'
+                          : 'hover:bg-black/5'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      {item.icon}
+                      <span>{item.label}</span>
+                    </span>
+                    {item.showLock && <Lock className="h-3.5 w-3.5 text-[#C57B57]" />}
+                  </button>
+                ))}
             </nav>
 
             {/* Mitten: Sessionshistorik */}
