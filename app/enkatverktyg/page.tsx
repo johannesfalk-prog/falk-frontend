@@ -599,7 +599,7 @@ export default function EnkatverktygPage() {
   return (
     <div className="min-h-screen bg-[#E8DCC4] text-[#1C211B]">
       <header className="border-b border-[#4E5C4B]/15 bg-[#E8DCC4]/95 fixed top-0 left-0 right-0 z-30 backdrop-blur-sm">
-        <div className="w-full max-w-none px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="max-w-6xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <a
               href="/"
@@ -635,7 +635,7 @@ export default function EnkatverktygPage() {
       </header>
 
       <main className="min-h-screen pt-20 lg:pl-56">
-        <div className="max-w-5xl mx-auto px-4 sm:px-8 py-8">
+        <div className="w-full max-w-none pl-2 pr-3 py-6 sm:pl-3 sm:pr-5 lg:pl-2 lg:pr-6">
           <aside
             aria-label="B2B-filtermeny"
             className="mb-6 lg:mb-0 lg:fixed lg:left-0 lg:top-[76px] lg:bottom-0 lg:w-56 lg:overflow-y-auto bg-[#F7F2E8] border-b lg:border-b-0 lg:border-r border-[#4E5C4B]/20 p-4 space-y-3 z-20"
