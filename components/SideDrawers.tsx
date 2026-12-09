@@ -1266,6 +1266,23 @@ export default function SideDrawers({
                   </button>
                   {!lockedByDeadline && (
                     <button
+                      type="button"
+                      disabled={surveySubmitting}
+                      onClick={() => {
+                        if (!activeSurveyReminder) return;
+                        setSavedSurveyAnswersById((prev) => ({
+                          ...prev,
+                          [activeSurveyReminder.id]: [...surveyAnswers],
+                        }));
+                        setSurveySubmitStatus("Utkast sparat – du kan fortsätta senare.");
+                      }}
+                      className="rounded-xl border border-[#3E5C3A]/35 bg-white/80 px-3.5 py-2 text-xs font-semibold text-[#2F3B2D] transition hover:bg-[#3E5C3A]/10 disabled:opacity-60"
+                    >
+                      Spara och fortsätt
+                    </button>
+                  )}
+                  {!lockedByDeadline && (
+                    <button
                       type="submit"
                       disabled={surveySubmitting}
                       className="rounded-xl bg-[#3E5C3A] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#334d30] disabled:opacity-60"

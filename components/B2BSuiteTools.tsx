@@ -708,12 +708,56 @@ export default function B2BSuiteTools({
                 <div className="lg:col-span-5 rounded-xl border border-[#4E5C4B]/15 bg-white/85 p-4 space-y-3.5">
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-wide text-[#4E5C4B]">
-                      Delområden &amp; Svarsfördelning
+                      Delområden, Filter &amp; Fritextteman
                     </p>
-                    <h4 className="text-sm font-semibold text-[#1C211B]">
-                      Aggregerad analys (0–100)
-                    </h4>
                   </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-sm font-semibold text-[#1C211B]">
+                      Aggregerad analys &amp; nyckelord (0–100)
+                    </h4>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <select
+                        aria-label="Filtrera tidsperiod"
+                        defaultValue="all"
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          const el = document.getElementById("survey-period-delta");
+                          if (el) {
+                            el.dataset.period = v;
+                            const badge = el.querySelector("[data-period-label]");
+                            if (badge) {
+                              badge.textContent =
+                                v === "14d"
+                                  ? "Senaste 14 dagarna (+2 enheter vs föregående 14d)"
+                                  : v === "30d"
+                                  ? "Senaste 30 dagarna (+4 enheter vs föregående 30d)"
+                                  : "Alla mätomgångar (M1–Nu)";
+                            }
+                          }
+                        }}
+                        className="rounded-lg border border-[#4E5C4B]/25 bg-white px-2 py-1 text-[11px] text-[#1C211B]"
+                      >
+                        <option value="all">Alla perioder (M1–Nu)</option>
+                        <option value="30d">Senaste 30 dagarna</option>
+                        <option value="14d">Senaste 14 dagarna</option>
+                      </select>
+                      <input
+                        type="search"
+                        aria-label="Filtrera svar eller nyckelord"
+                        placeholder="Nyckelord / svar..."
+                        onChange={(e) => {
+                          const kw = e.target.value.trim().toLowerCase();
+                          document.querySelectorAll("[data-survey-theme-card]").forEach((node) => {
+                            const txt = (node.textContent || "").toLowerCase();
+                            (node as HTMLElement).style.display = !kw || txt.includes(kw) ? "" : "none";
+                          });
+                        }}
+                        className="w-32 rounded-lg border border-[#4E5C4B]/25 bg-white px-2 py-1 text-[11px] text-[#1C211B]"
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="space-y-2.5">
                   {[
                     { label: "Psykologisk trygghet (Trygghet)", score: 78, tone: "bg-[#4E5C4B]", group: "safety" },
                     { label: "Öppenhet & tidig risksignal (Trygghet)", score: 74, tone: "bg-[#4E5C4B]", group: "safety" },
@@ -722,7 +766,7 @@ export default function B2BSuiteTools({
                   ]
                     .filter((row) => surveyAnalyticsView === "all" || row.group === surveyAnalyticsView)
                     .map((row) => (
-                      <div key={row.label} className="space-y-1">
+                      <div key={row.label} data-survey-theme-card="1" className="space-y-1">
                         <div className="flex items-center justify-between text-xs">
                           <span className="text-[#1C211B] font-medium">{row.label}</span>
                           <span className="text-[#4E5C4B] font-semibold">{row.score}/100</span>
@@ -732,6 +776,35 @@ export default function B2BSuiteTools({
                         </div>
                       </div>
                     ))}
+                </div>
+                <div id="survey-period-delta" data-period="all" className="pt-2 border-t border-[#4E5C4B]/10 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-semibold text-[#4E5C4B]">
+                      Grupperade fritextteman &amp; nyckelord (anonymiserat)
+                    </p>
+                    <span data-period-label="1" className="text-[10px] text-[#4E5C4B]">
+                      Alla mätomgångar (M1–Nu)
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { tag: "återhämtning & tempo", hits: "6 omnämnanden", g: "work_env" },
+                      { tag: "rolltydlighet & mandat", hits: "5 omnämnanden", g: "work_env" },
+                      { tag: "tidig risksignal", hits: "7 omnämnanden", g: "safety" },
+                      { tag: "öppenhet i möten", hits: "5 omnämnanden", g: "safety" },
+                    ]
+                      .filter((t) => surveyAnalyticsView === "all" || t.g === surveyAnalyticsView)
+                      .map((t) => (
+                        <span
+                          key={t.tag}
+                          data-survey-theme-card="1"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F7F2E8] border border-[#4E5C4B]/20 text-[11px] text-[#1C211B]"
+                        >
+                          <span className="font-medium">{t.tag}</span>
+                          <span className="text-[#4E5C4B]">({t.hits})</span>
+                        </span>
+                      ))}
+                  </div>
                 </div>
               </div>
             )}

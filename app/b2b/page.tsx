@@ -148,14 +148,25 @@ export default function B2BPortalPage() {
   const [jointPulseNotes, setJointPulseNotes] = useState("");
   const [jointPulseSummary, setJointPulseSummary] = useState("");
 
-  // Trygghetsenkät (redigerbara frågor + utskick till Påminnelser)
+  // Gemensamt enkätverktyg: Trygghetsenkät & Arbetsmiljöenkät (redigerbara frågor + utskick till Påminnelser)
   const defaultSafetyQuestions = [
     "Hur tryggt känns det att ta upp misstag, tveksamheter eller avvikande åsikter i teamet?",
     "Hur upplever du öppenhet, respekt och stöd när arbetsbelastningen eller tempot ökar?",
     "Vad skulle göra det ännu enklare att be om hjälp eller lyfta risker tidigt?",
   ];
-  const [safetyTitle, setSafetyTitle] = useState("Team-trygghetsenkät");
+  const defaultWorkEnvQuestions = [
+    "Hur upplever du arbetsbelastning och återhämtning i din nuvarande roll?",
+    "Hur tydliga är rollförväntningar, mandat och arbetsflöden i vardagen?",
+    "Vilken konkret arbetsmiljöförbättring skulle ge störst effekt den närmaste månaden?",
+  ];
+  const [surveyTrack, setSurveyTrack] = useState<"safety" | "work_env" | "both">("both");
+  const [safetyTitle, setSafetyTitle] = useState("Trygghets- & arbetsmiljöenkät");
   const [safetyQuestions, setSafetyQuestions] = useState<string[]>(defaultSafetyQuestions);
+  const [workEnvQuestions, setWorkEnvQuestions] = useState<string[]>(defaultWorkEnvQuestions);
+  const [surveyValidationRules, setSurveyValidationRules] = useState<
+    Record<number, { required: boolean; format: "none" | "email" | "number" | "range"; minVal?: string; maxVal?: string }>
+  >({});
+  const [surveyDraftAnswers, setSurveyDraftAnswers] = useState<Record<number, string>>({});
   const [safetyFrequency, setSafetyFrequency] = useState<"once" | "weekly" | "monthly">("once");
   const [safetyRemindAt, setSafetyRemindAt] = useState("");
   const [safetyTargetAll, setSafetyTargetAll] = useState(true);
@@ -751,20 +762,35 @@ export default function B2BPortalPage() {
   const handleDispatchSafetySurvey = async (e: React.FormEvent) => {
     e.preventDefault();
     setSafetyStatusMsg(null);
-    const cleanQs = safetyQuestions.map((q) => q.trim()).filter(Boolean);
+    const activeQs =
+      surveyTrack === "safety"
+        ? safetyQuestions
+        : surveyTrack === "work_env"
+          ? workEnvQuestions
+          : [...safetyQuestions, ...workEnvQuestions];
+    const cleanQs = activeQs.map((q) => q.trim()).filter(Boolean);
     if (cleanQs.length === 0) {
-      setSafetyStatusMsg("Lägg till minst en fråga till trygghetsenkäten.");
+      setSafetyStatusMsg("Lägg till minst en fråga till enkäten.");
       return;
     }
     setSafetyDispatching(true);
     try {
       const headers = await getAuthHeaders();
+      const trackPrefix =
+        surveyTrack === "work_env"
+          ? "[Arbetsmiljöenkät]"
+          : surveyTrack === "both"
+            ? "[Trygghet & Arbetsmiljö]"
+            : "[Trygghetsenkät]";
+      const rawTitle = safetyTitle.trim() || "Trygghets- & arbetsmiljöenkät";
+      const dispatchTitle = rawTitle.startsWith("[") ? rawTitle : `${trackPrefix} ${rawTitle}`;
       const res = await fetch(`${BACKEND_URL}/api/b2b/org/safety-survey-dispatch`, {
         method: "POST",
         headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify({
           org_id: orgInfo?.id,
-          title: safetyTitle.trim() || "Trygghetsenkät",
+          title: dispatchTitle,
+          survey_track: surveyTrack,
           questions: cleanQs,
           frequency: safetyFrequency,
           remind_at: safetyRemindAt ? new Date(safetyRemindAt).toISOString() : null,
@@ -1920,280 +1946,467 @@ export default function B2BPortalPage() {
           )}
         </section>
 
-        {/* Trygghetsenkät (redigerbara frågor + utskick till Påminnelser) */}
-        <section className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-5">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+        {/* Gemensamt enkätverktyg: Trygghetsenkät & Arbetsmiljöenkät */}
+        <section className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-5 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 border-b border-[#4E5C4B]/10 pb-3">
             <div>
               <h2 className="text-base font-semibold text-[#1C211B]">
-                Trygghetsenkät
+                Enkätverktyg · Trygghet &amp; Arbetsmiljö
               </h2>
               <p className="text-xs text-[#4E5C4B] mt-0.5">
-                Redigera, lägg till eller ta bort frågor och skicka ut trygghetsenkäten direkt till medarbetarnas Påminnelser.
+                Samlat verktyg för trygghets- och arbetsmiljöenkät med validering, förlopp och spara/fortsätt-utkast.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setSafetyQuestions([...defaultSafetyQuestions]);
-                setSafetyStatusMsg(null);
-              }}
-              className="self-start md:self-auto px-3 py-1.5 rounded-xl border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
-            >
-              Återställ standardfrågor
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: "both", label: "Trygghet & Arbetsmiljö" },
+                  { id: "safety", label: "Trygghetsenkät" },
+                  { id: "work_env", label: "Arbetsmiljöenkät" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setSurveyTrack(tab.id)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
+                    surveyTrack === tab.id
+                      ? "bg-[#4E5C4B] text-white border-[#4E5C4B]"
+                      : "bg-white text-[#1C211B] border-[#4E5C4B]/25 hover:bg-[#E8DCC4]/60"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setSafetyQuestions([...defaultSafetyQuestions]);
+                  setWorkEnvQuestions([...defaultWorkEnvQuestions]);
+                  setSurveyValidationRules({});
+                  setSurveyDraftAnswers({});
+                  setSafetyStatusMsg(null);
+                }}
+                className="px-2.5 py-1 rounded-lg border border-[#4E5C4B]/25 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+              >
+                Återställ standard
+              </button>
+            </div>
           </div>
 
-          <form onSubmit={handleDispatchSafetySurvey} className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-[#1C211B] mb-1">
-                  Rubrik på trygghetsenkät
-                </label>
-                <input
-                  type="text"
-                  value={safetyTitle}
-                  onChange={(e) => setSafetyTitle(e.target.value)}
-                  className="w-full rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#1C211B] mb-1">
-                  Frekvens
-                </label>
-                <select
-                  value={safetyFrequency}
-                  onChange={(e) =>
-                    setSafetyFrequency(e.target.value as "once" | "weekly" | "monthly")
+          {(() => {
+            const activeList =
+              surveyTrack === "safety"
+                ? safetyQuestions
+                : surveyTrack === "work_env"
+                  ? workEnvQuestions
+                  : [...safetyQuestions, ...workEnvQuestions];
+            const setActiveList = (
+              updater: string[] | ((prev: string[]) => string[])
+            ) => {
+              const resolveNext = (prev: string[]) =>
+                typeof updater === "function" ? updater(prev) : updater;
+              if (surveyTrack === "work_env") {
+                setWorkEnvQuestions((prev) => resolveNext(prev));
+              } else {
+                setSafetyQuestions((prev) => resolveNext(prev));
+              }
+            };
+            const filledCount = activeList.filter((q) => q.trim().length > 0).length;
+            const progressPct =
+              activeList.length > 0 ? Math.round((filledCount / activeList.length) * 100) : 0;
+
+            const validateSample = (idx: number, val: string): string | null => {
+              const rule = surveyValidationRules[idx] || { required: false, format: "none" as const };
+              const trimmed = val.trim();
+              if (rule.required && !trimmed) {
+                return "Obligatoriskt fält saknar värde.";
+              }
+              if (!trimmed) return null;
+              if (rule.format === "email") {
+                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+                  return "Ange en giltig e-postadress.";
+                }
+              } else if (rule.format === "number" || rule.format === "range") {
+                const num = Number(trimmed.replace(",", "."));
+                if (Number.isNaN(num)) {
+                  return "Ange ett giltigt nummer.";
+                }
+                const minN = rule.minVal !== undefined && rule.minVal !== "" ? Number(rule.minVal) : null;
+                const maxN = rule.maxVal !== undefined && rule.maxVal !== "" ? Number(rule.maxVal) : null;
+                if (minN !== null && !Number.isNaN(minN) && num < minN) {
+                  return `Värdet måste vara minst ${minN}.`;
+                }
+                if (maxN !== null && !Number.isNaN(maxN) && num > maxN) {
+                  return `Värdet får vara högst ${maxN}.`;
+                }
+              }
+              return null;
+            };
+
+            return (
+              <form
+                onSubmit={(e) => {
+                  for (let i = 0; i < activeList.length; i += 1) {
+                    const err = validateSample(i, surveyDraftAnswers[i] || "");
+                    if (err) {
+                      e.preventDefault();
+                      setSafetyStatusMsg(`Fråga ${i + 1}: ${err}`);
+                      return;
+                    }
                   }
-                  className="w-full rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
-                >
-                  <option value="once">Engångsutskick</option>
-                  <option value="weekly">Varje vecka</option>
-                  <option value="monthly">Varje månad</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#1C211B] mb-1">
-                  Påminnelsetid (valfritt)
-                </label>
-                <input
-                  type="datetime-local"
-                  value={safetyRemindAt}
-                  onChange={(e) => setSafetyRemindAt(e.target.value)}
-                  className="w-full rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-[#1C211B]">
-                  Frågor i trygghetsenkäten ({safetyQuestions.length})
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSafetyQuestions((prev) => [...prev, ""])}
-                  className="px-3 py-1 rounded-lg border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
-                >
-                  + Lägg till fråga
-                </button>
-              </div>
-
-              <div className="space-y-2.5">
-                {safetyQuestions.map((q, idx) => (
-                  <div
-                    key={idx}
-                    className="flex flex-wrap sm:flex-nowrap items-center gap-2 min-w-0"
-                  >
-                    <span className="text-[11px] font-semibold text-[#4E5C4B] w-5 shrink-0">
-                      {idx + 1}.
-                    </span>
-                    <input
-                      type="text"
-                      value={q}
-                      onChange={(e) => {
-                        const next = [...safetyQuestions];
-                        next[idx] = e.target.value;
-                        setSafetyQuestions(next);
-                      }}
-                      placeholder="Skriv fråga till trygghetsenkäten..."
-                      className="min-w-0 flex-1 rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
-                    />
-                    <select
-                      aria-label={`Frågetyp ${idx + 1}`}
-                      value={
-                        /\[snabbval:/i.test(q)
-                          ? "snabbval"
-                          : /\[flerval:/i.test(q)
-                            ? "flerval"
-                            : "fritext"
-                      }
-                      onChange={(e) => {
-                        const mode = e.target.value;
-                        const cleanBase = q
-                          .replace(/\[(snabbval|flerval|fritext):[^\]]+\]/gi, "")
-                          .trim();
-                        const suffix =
-                          mode === "snabbval"
-                            ? " [snabbval:1 – Låg,2,3 – Medel,4,5 – Hög]"
-                            : mode === "flerval"
-                              ? " [flerval:Arbetsbelastning,Kommunikation,Trygghet,Återhämtning]"
-                              : "";
-                        setSafetyQuestions((prev) =>
-                          prev.map((item, i) => (i === idx ? `${cleanBase}${suffix}`.trim() : item))
-                        );
-                      }}
-                      className="shrink-0 rounded-xl border border-[#4E5C4B]/25 bg-white px-2.5 py-2 text-xs text-[#1C211B]"
-                    >
-                      <option value="fritext">Fritext</option>
-                      <option value="snabbval">Snabbval (1–5)</option>
-                      <option value="flerval">Flerval (valbara alternativ)</option>
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSafetyQuestions((prev) =>
-                          prev.map((item, i) => {
-                            if (i !== idx) return item;
-                            const trimmed = item.trim();
-                            return trimmed.startsWith("*")
-                              ? trimmed.replace(/^\*\s*/, "")
-                              : `* ${trimmed}`;
+                  void handleDispatchSafetySurvey(e);
+                }}
+                className="space-y-3.5"
+              >
+                <div className="rounded-xl border border-[#4E5C4B]/15 bg-white/85 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div className="space-y-1 flex-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-[#1C211B]">
+                        Förlopp: {filledCount}/{activeList.length} frågor klara ({progressPct}%)
+                      </span>
+                      <span className="text-[11px] text-[#4E5C4B]">
+                        Spår: {surveyTrack === "both" ? "Trygghet + Arbetsmiljö" : surveyTrack === "work_env" ? "Arbetsmiljö" : "Trygghet"}
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 rounded-full bg-[#E8DCC4] overflow-hidden">
+                      <div
+                        className="h-full bg-[#4E5C4B] transition-all"
+                        style={{ width: `${progressPct}%` }}
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      try {
+                        window.localStorage.setItem(
+                          "falk_b2b_survey_draft_v1",
+                          JSON.stringify({
+                            surveyTrack,
+                            title: safetyTitle,
+                            safetyQuestions,
+                            workEnvQuestions,
+                            rules: surveyValidationRules,
+                            draftAnswers: surveyDraftAnswers,
+                            frequency: safetyFrequency,
+                            remindAt: safetyRemindAt,
+                            savedAt: new Date().toISOString().slice(0, 16).replace("T", " "),
                           })
                         );
-                      }}
-                      className={`shrink-0 px-2.5 py-2 rounded-xl border text-xs font-medium transition ${
-                        q.trim().startsWith("*")
-                          ? "border-[#4E5C4B] bg-[#4E5C4B] text-white"
-                          : "border-[#4E5C4B]/25 bg-white text-[#1C211B] hover:bg-[#E8DCC4]/60"
-                      }`}
-                    >
-                      {q.trim().startsWith("*") ? "Obligatorisk *" : "Valfri"}
-                    </button>
-                    {safetyQuestions.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSafetyQuestions((prev) => prev.filter((_, i) => i !== idx))
-                        }
-                        className="shrink-0 px-2.5 py-2 rounded-xl border border-red-300 text-xs text-red-700 hover:bg-red-50 transition"
-                      >
-                        Ta bort
-                      </button>
-                    )}
+                        setSafetyStatusMsg("Utkast sparat (Spara och fortsätt). Du kan återvända när som helst.");
+                      } catch {
+                        setSafetyStatusMsg("Kunde inte spara utkast lokalt.");
+                      }
+                    }}
+                    className="shrink-0 px-3 py-1.5 rounded-lg border border-[#4E5C4B]/30 bg-[#F7F2E8] text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+                  >
+                    Spara och fortsätt
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-[#1C211B] mb-1">
+                      Rubrik på enkät
+                    </label>
+                    <input
+                      type="text"
+                      value={safetyTitle}
+                      onChange={(e) => setSafetyTitle(e.target.value)}
+                      className="w-full rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-1.5 text-xs text-[#1C211B]"
+                    />
                   </div>
-                ))}
-              </div>
-            </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#1C211B] mb-1">
+                      Frekvens
+                    </label>
+                    <select
+                      value={safetyFrequency}
+                      onChange={(e) =>
+                        setSafetyFrequency(e.target.value as "once" | "weekly" | "monthly")
+                      }
+                      className="w-full rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-1.5 text-xs text-[#1C211B]"
+                    >
+                      <option value="once">Engångsutskick</option>
+                      <option value="weekly">Varje vecka</option>
+                      <option value="monthly">Varje månad</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#1C211B] mb-1">
+                      Påminnelsetid (valfritt)
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={safetyRemindAt}
+                      onChange={(e) => setSafetyRemindAt(e.target.value)}
+                      className="w-full rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-1.5 text-xs text-[#1C211B]"
+                    />
+                  </div>
+                </div>
 
-            <div className="space-y-2 pt-1">
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-[#1C211B]">
-                <input
-                  type="checkbox"
-                  checked={safetyTargetAll}
-                  onChange={(e) => setSafetyTargetAll(e.target.checked)}
-                  className="rounded border-[#4E5C4B]/40"
-                />
-                Skicka till alla aktiva medlemmar i organisationen
-              </label>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-[#1C211B]">
+                      Frågor ({activeList.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveList((prev) => [...prev, ""])}
+                      className="px-2.5 py-1 rounded-lg border border-[#4E5C4B]/25 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+                    >
+                      + Lägg till fråga
+                    </button>
+                  </div>
 
-              {!safetyTargetAll && (
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {members
-                    .filter((m) => m.status === "active")
-                    .map((m) => {
-                      const active = selectedSafetyMemberIds.includes(m.user_id);
+                  <div className="space-y-2">
+                    {activeList.map((q, idx) => {
+                      const rule = surveyValidationRules[idx] || { required: false, format: "none" as const };
+                      const sampleVal = surveyDraftAnswers[idx] || "";
+                      const sampleErr = validateSample(idx, sampleVal);
                       return (
-                        <button
-                          key={m.user_id}
-                          type="button"
-                          onClick={() =>
-                            setSelectedSafetyMemberIds((prev) =>
-                              active
-                                ? prev.filter((id) => id !== m.user_id)
-                                : [...prev, m.user_id]
-                            )
-                          }
-                          className={`px-3 py-1 rounded-full text-xs border transition ${
-                            active
-                              ? "bg-[#4E5C4B] text-white border-[#4E5C4B]"
-                              : "bg-white text-[#1C211B] border-[#4E5C4B]/25"
-                          }`}
+                        <div
+                          key={idx}
+                          className="rounded-xl border border-[#4E5C4B]/15 bg-white/80 p-2.5 space-y-2"
                         >
-                          {m.email || m.user_id}
-                        </button>
+                          <div className="flex flex-wrap xl:flex-nowrap items-center gap-2 min-w-0">
+                            <span className="text-[11px] font-semibold text-[#4E5C4B] w-5 shrink-0">
+                              {idx + 1}.
+                            </span>
+                            <input
+                              type="text"
+                              value={q}
+                              onChange={(e) => {
+                                const next = [...activeList];
+                                next[idx] = e.target.value;
+                                setActiveList(next);
+                              }}
+                              placeholder="Skriv enkätfråga..."
+                              className="min-w-0 flex-1 rounded-lg border border-[#4E5C4B]/25 bg-white px-2.5 py-1.5 text-xs text-[#1C211B]"
+                            />
+                            <select
+                              aria-label={`Valideringsformat ${idx + 1}`}
+                              value={rule.format}
+                              onChange={(e) => {
+                                const fmt = e.target.value as "none" | "email" | "number" | "range";
+                                setSurveyValidationRules((prev) => ({
+                                  ...prev,
+                                  [idx]: { ...rule, format: fmt },
+                                }));
+                              }}
+                              className="shrink-0 rounded-lg border border-[#4E5C4B]/25 bg-white px-2 py-1.5 text-xs text-[#1C211B]"
+                            >
+                              <option value="none">Format: Valfritt</option>
+                              <option value="email">E-post</option>
+                              <option value="number">Nummer</option>
+                              <option value="range">Intervall (min–max)</option>
+                            </select>
+                            {rule.format === "range" && (
+                              <div className="flex items-center gap-1 shrink-0">
+                                <input
+                                  type="text"
+                                  value={rule.minVal || ""}
+                                  onChange={(e) =>
+                                    setSurveyValidationRules((prev) => ({
+                                      ...prev,
+                                      [idx]: { ...rule, minVal: e.target.value },
+                                    }))
+                                  }
+                                  placeholder="Min"
+                                  aria-label={`Minvärde fråga ${idx + 1}`}
+                                  className="w-14 rounded-lg border border-[#4E5C4B]/25 bg-white px-2 py-1 text-xs text-[#1C211B]"
+                                />
+                                <input
+                                  type="text"
+                                  value={rule.maxVal || ""}
+                                  onChange={(e) =>
+                                    setSurveyValidationRules((prev) => ({
+                                      ...prev,
+                                      [idx]: { ...rule, maxVal: e.target.value },
+                                    }))
+                                  }
+                                  placeholder="Max"
+                                  aria-label={`Maxvärde fråga ${idx + 1}`}
+                                  className="w-14 rounded-lg border border-[#4E5C4B]/25 bg-white px-2 py-1 text-xs text-[#1C211B]"
+                                />
+                              </div>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextReq = !rule.required;
+                                setSurveyValidationRules((prev) => ({
+                                  ...prev,
+                                  [idx]: { ...rule, required: nextReq },
+                                }));
+                                setActiveList((prev) =>
+                                  prev.map((item, i) => {
+                                    if (i !== idx) return item;
+                                    const trimmed = item.trim();
+                                    if (nextReq && !trimmed.startsWith("*")) return `* ${trimmed}`;
+                                    if (!nextReq && trimmed.startsWith("*")) return trimmed.replace(/^\*\s*/, "");
+                                    return item;
+                                  })
+                                );
+                              }}
+                              className={`shrink-0 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${
+                                rule.required || q.trim().startsWith("*")
+                                  ? "border-[#4E5C4B] bg-[#4E5C4B] text-white"
+                                  : "border-[#4E5C4B]/25 bg-white text-[#1C211B] hover:bg-[#E8DCC4]/60"
+                              }`}
+                            >
+                              {rule.required || q.trim().startsWith("*") ? "Obligatorisk *" : "Valfri"}
+                            </button>
+                            {activeList.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => setActiveList((prev) => prev.filter((_, i) => i !== idx))}
+                                className="shrink-0 px-2 py-1.5 rounded-lg border border-red-300 text-xs text-red-700 hover:bg-red-50 transition"
+                              >
+                                Ta bort
+                              </button>
+                            )}
+                          </div>
+
+                          {(rule.required || rule.format !== "none") && (
+                            <div className="flex flex-col sm:flex-row sm:items-center gap-2 pl-7">
+                              <input
+                                type="text"
+                                value={sampleVal}
+                                onChange={(e) =>
+                                  setSurveyDraftAnswers((prev) => ({ ...prev, [idx]: e.target.value }))
+                                }
+                                placeholder={
+                                  rule.format === "email"
+                                    ? "Testa e-postformat (t.ex. namn@foretag.se)..."
+                                    : rule.format === "number" || rule.format === "range"
+                                      ? "Testa numeriskt värde..."
+                                      : "Skriv obligatoriskt svar/anteckning..."
+                                }
+                                className="flex-1 rounded-lg border border-[#4E5C4B]/20 bg-[#FAF7F2] px-2.5 py-1 text-xs text-[#1C211B]"
+                              />
+                              {sampleErr && (
+                                <span className="text-[11px] font-medium text-red-700">{sampleErr}</span>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       );
                     })}
+                  </div>
                 </div>
-              )}
-            </div>
 
-            {safetyStatusMsg && (
-              <p className="text-xs font-medium text-[#2E5A36] bg-[#E3EFE5] border border-[#2E5A36]/20 rounded-xl px-3 py-2">
-                {safetyStatusMsg}
-              </p>
-            )}
+                <div className="space-y-1.5">
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-[#1C211B]">
+                    <input
+                      type="checkbox"
+                      checked={safetyTargetAll}
+                      onChange={(e) => setSafetyTargetAll(e.target.checked)}
+                      className="rounded border-[#4E5C4B]/40"
+                    />
+                    Skicka till alla aktiva medlemmar i organisationen
+                  </label>
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <button
-                type="submit"
-                disabled={safetyDispatching}
-                className="px-4 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] disabled:opacity-50 transition"
-              >
-                {safetyDispatching ? "Skickar ut..." : "Skicka ut trygghetsenkät till Påminnelser"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const cleanQs = safetyQuestions.map((q) => q.trim()).filter(Boolean);
-                  if (cleanQs.length === 0) return;
-                  const tpl = {
-                    id: `${Date.now()}`,
-                    title: safetyTitle.trim() || "Enkätmall",
-                    questions: cleanQs,
-                    savedAt: new Date().toISOString().slice(0, 16).replace("T", " "),
-                  };
-                  const nextTpls = [tpl, ...surveyTemplates];
-                  setSurveyTemplates(nextTpls);
-                  try {
-                    window.localStorage.setItem(
-                      "falk_b2b_survey_templates_v1",
-                      JSON.stringify(nextTpls)
-                    );
-                  } catch {}
-                  setSafetyStatusMsg(`Sparade mallen "${tpl.title}" i Arkivet.`);
-                }}
-                className="px-3.5 py-2 rounded-xl border border-[#4E5C4B]/30 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
-              >
-                Spara som mall i Arkiv
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const cleanQs = safetyQuestions.map((q) => q.trim()).filter(Boolean);
-                  const entry = {
-                    id: `${Date.now()}`,
-                    title: safetyTitle.trim() || "Enkät",
-                    questionsCount: cleanQs.length,
-                    deadline: safetyRemindAt || undefined,
-                    archivedAt: new Date().toISOString().slice(0, 16).replace("T", " "),
-                  };
-                  const nextArch = [entry, ...archivedSurveys];
-                  setArchivedSurveys(nextArch);
-                  try {
-                    window.localStorage.setItem(
-                      "falk_b2b_archived_surveys_v1",
-                      JSON.stringify(nextArch)
-                    );
-                  } catch {}
-                  setSafetyStatusMsg(`Arkiverade enkäten "${entry.title}".`);
-                }}
-                className="px-3.5 py-2 rounded-xl border border-[#4E5C4B]/20 bg-[#F7F2E8] text-xs font-medium text-[#4E5C4B] hover:text-[#1C211B] transition"
-              >
-                Arkivera enkät
-              </button>
-            </div>
-          </form>
+                  {!safetyTargetAll && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {members
+                        .filter((m) => m.status === "active")
+                        .map((m) => {
+                          const active = selectedSafetyMemberIds.includes(m.user_id);
+                          return (
+                            <button
+                              key={m.user_id}
+                              type="button"
+                              onClick={() =>
+                                setSelectedSafetyMemberIds((prev) =>
+                                  active
+                                    ? prev.filter((id) => id !== m.user_id)
+                                    : [...prev, m.user_id]
+                                )
+                              }
+                              className={`px-2.5 py-1 rounded-full text-xs border transition ${
+                                active
+                                  ? "bg-[#4E5C4B] text-white border-[#4E5C4B]"
+                                  : "bg-white text-[#1C211B] border-[#4E5C4B]/25"
+                              }`}
+                            >
+                              {m.email || m.user_id}
+                            </button>
+                          );
+                        })}
+                    </div>
+                  )}
+                </div>
+
+                {safetyStatusMsg && (
+                  <p className="text-xs font-medium text-[#2E5A36] bg-[#E3EFE5] border border-[#2E5A36]/20 rounded-xl px-3 py-2">
+                    {safetyStatusMsg}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <button
+                    type="submit"
+                    disabled={safetyDispatching}
+                    className="px-3.5 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] disabled:opacity-50 transition"
+                  >
+                    {safetyDispatching ? "Skickar ut..." : "Skicka ut enkät till Påminnelser"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cleanQs = activeList.map((q) => q.trim()).filter(Boolean);
+                      if (cleanQs.length === 0) return;
+                      const tpl = {
+                        id: `${Date.now()}`,
+                        title: safetyTitle.trim() || "Enkätmall",
+                        questions: cleanQs,
+                        savedAt: new Date().toISOString().slice(0, 16).replace("T", " "),
+                      };
+                      const nextTpls = [tpl, ...surveyTemplates];
+                      setSurveyTemplates(nextTpls);
+                      try {
+                        window.localStorage.setItem(
+                          "falk_b2b_survey_templates_v1",
+                          JSON.stringify(nextTpls)
+                        );
+                      } catch {}
+                      setSafetyStatusMsg(`Sparade mallen "${tpl.title}" i Arkivet.`);
+                    }}
+                    className="px-3 py-2 rounded-xl border border-[#4E5C4B]/30 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+                  >
+                    Spara som mall i Arkiv
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cleanQs = activeList.map((q) => q.trim()).filter(Boolean);
+                      const entry = {
+                        id: `${Date.now()}`,
+                        title: safetyTitle.trim() || "Enkät",
+                        questionsCount: cleanQs.length,
+                        deadline: safetyRemindAt || undefined,
+                        archivedAt: new Date().toISOString().slice(0, 16).replace("T", " "),
+                      };
+                      const nextArch = [entry, ...archivedSurveys];
+                      setArchivedSurveys(nextArch);
+                      try {
+                        window.localStorage.setItem(
+                          "falk_b2b_archived_surveys_v1",
+                          JSON.stringify(nextArch)
+                        );
+                      } catch {}
+                      setSafetyStatusMsg(`Arkiverade enkäten "${entry.title}".`);
+                    }}
+                    className="px-3 py-2 rounded-xl border border-[#4E5C4B]/20 bg-[#F7F2E8] text-xs font-medium text-[#4E5C4B] hover:text-[#1C211B] transition"
+                  >
+                    Arkivera enkät
+                  </button>
+                </div>
+              </form>
+            );
+          })()}
         </section>
 
           </div>
