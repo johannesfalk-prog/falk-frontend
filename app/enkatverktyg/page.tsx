@@ -494,7 +494,45 @@ export default function EnkatverktygPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#F5F2EB] text-[#1C211B] px-4 py-6 sm:px-6 lg:px-8">
+    <main className="min-h-screen bg-[#F7F2E8] text-[#1C211B] lg:pl-56">
+      <aside
+        aria-label="Navigation i enkätverktyg och B2B"
+        className="mb-6 lg:mb-0 lg:fixed lg:left-0 lg:top-0 lg:bottom-0 lg:w-56 lg:overflow-y-auto bg-[#F7F2E8] border-b lg:border-b-0 lg:border-r border-[#4E5C4B]/20 p-4 space-y-4 z-20"
+      >
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#4E5C4B]">
+          Navigation
+        </div>
+        <nav aria-label="Huvudnavigation" className="flex flex-col gap-1.5">
+          <a
+            href="/enkatverktyg"
+            className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-[#4E5C4B] text-white border-[#4E5C4B]"
+          >
+            Enkätverktyg
+          </a>
+          <a
+            href="/b2b"
+            className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-white/80 text-[#1C211B] border-[#4E5C4B]/20 hover:bg-[#E8DCC4]/60"
+          >
+            B2B-portal
+          </a>
+          <a
+            href="/b2b#matningar"
+            className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-white/80 text-[#1C211B] border-[#4E5C4B]/20 hover:bg-[#E8DCC4]/60"
+          >
+            Mätningar &amp; Enkäter
+          </a>
+          <a
+            href="/"
+            className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-white/80 text-[#1C211B] border-[#4E5C4B]/20 hover:bg-[#E8DCC4]/60"
+          >
+            Startsida
+          </a>
+        </nav>
+        <div className="text-[11px] text-[#4E5C4B] pt-3 border-t border-[#4E5C4B]/10">
+          Aktiv vy: <strong className="text-[#1C211B]">/enkatverktyg</strong>
+        </div>
+      </aside>
+      <div className="px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl space-y-6">
         <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-black/10 bg-white/85 p-5 shadow-sm">
           <div>
@@ -774,31 +812,7 @@ export default function EnkatverktygPage() {
               })}
             </div>
 
-            {/* Referenstabell från bild 2 */}
-            <div className="rounded-2xl border border-black/10 bg-white/85 p-5 shadow-sm overflow-x-auto">
-              <h2 className="text-base font-bold">Viktiga frågealternativ</h2>
-              <p className="mt-1 text-xs text-[#4A5248]">
-                En bra enkät blandar strukturerad data (lätt att mäta och jämföra) med öppna nyanser (lätt att förstå varför).
-              </p>
-              <table className="mt-3 w-full border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-black/10 text-[#4A5248]">
-                    <th className="py-2 pr-3 font-bold">Frågetyp</th>
-                    <th className="py-2 px-3 font-bold">När den passar bäst</th>
-                    <th className="py-2 pl-3 font-bold">Vad du bör tänka på</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-black/10">
-                  {QUESTION_CATALOG.map((row) => (
-                    <tr key={row.kind}>
-                      <td className="py-2.5 pr-3 font-semibold">{row.label}</td>
-                      <td className="py-2.5 px-3 text-[#3A4238]">{row.bestFor}</td>
-                      <td className="py-2.5 pl-3 text-[#3A4238]">{row.guidance}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+
           </section>
 
           {/* Höger: Ephemeral FALK-assistent som nollställs vid sidlämnande */}
@@ -865,6 +879,7 @@ export default function EnkatverktygPage() {
             </div>
           </aside>
         </div>
+      </div>
       </div>
     </main>
   );

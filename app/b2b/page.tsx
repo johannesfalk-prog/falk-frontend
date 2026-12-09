@@ -1284,6 +1284,12 @@ export default function B2BPortalPage() {
               Filtermeny
             </div>
             <nav aria-label="B2B-sektioner" className="flex flex-col gap-1.5">
+              <a
+                href="/enkatverktyg"
+                className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-white/80 text-[#1C211B] border-[#4E5C4B]/20 hover:bg-[#E8DCC4]/60"
+              >
+                Enkätverktyg
+              </a>
               {(
                 [
                   { id: "alla", label: "Alla delar", href: "#alla" },
