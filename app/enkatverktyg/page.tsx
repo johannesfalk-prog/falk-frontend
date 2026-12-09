@@ -567,96 +567,187 @@ export default function EnkatverktygPage() {
     setChatInput("");
   };
 
+  const executeFalkAction = (rawCommand: string): string => {
+    const trimmed = rawCommand.trim();
+    const lower = trimmed.toLowerCase();
+
+    const extractCount = (text: string): number => {
+      const digitMatch = text.match(/\b(\d+)\b/);
+      if (digitMatch) {
+        const parsed = parseInt(digitMatch[1], 10);
+        if (!Number.isNaN(parsed) && parsed > 0) return Math.min(parsed, 15);
+      }
+      const wordMap: Record<string, number> = {
+        en: 1,
+        ett: 1,
+        tva: 2,
+        två: 2,
+        tre: 3,
+        fyra: 4,
+        fem: 5,
+        sex: 6,
+        sju: 7,
+        atta: 8,
+        åtta: 8,
+        nio: 9,
+        tio: 10,
+      };
+      for (const [word, num] of Object.entries(wordMap)) {
+        if (new RegExp(`\\b${word}\\b`, "i").test(text)) return num;
+      }
+      return 1;
+    };
+
+    const detectKind = (text: string, indexOffset: number): QuestionKind => {
+      if (text.includes("matris") || text.includes("rutnät") || text.includes("rutnat")) return "matrix";
+      if (text.includes("ranking") || text.includes("priorit")) return "ranking";
+      if (text.includes("skala") || text.includes("likert") || text.includes("nps") || text.includes("betyg")) return "scale";
+      if (text.includes("flerval") || text.includes("flera svar")) return "multi_choice";
+      if (text.includes("enkelval") || text.includes("ett svar") || text.includes("flerval (ett")) return "single_choice";
+      if (text.includes("fritext") || text.includes("öppen") || text.includes("oppen")) return "open_text";
+      if (text.includes("datum") || text.includes("kontakt") || text.includes("tid")) return "date_time_contact";
+      const cycle: QuestionKind[] = ["scale", "single_choice", "open_text", "multi_choice", "ranking", "matrix"];
+      return cycle[indexOffset % cycle.length];
+    };
+
+    const titleMatch = trimmed.match(/(?:byt titel till|ändra titel till|andra titel till|titel:|döp om till|dop om till)\s+["“']?([^"”'\n]+)["”']?/i);
+    if (titleMatch && titleMatch[1]?.trim()) {
+      const nextTitle = titleMatch[1].trim();
+      setSurveyTitle(nextTitle);
+      return `Jag har uppdaterat enkättiteln till "${nextTitle}".`;
+    }
+
+    if (lower.includes("granska")) {
+      return reviewSurveyQuality(questions);
+    }
+
+    if (lower.includes("pulsmätning") || lower.includes("pulsmatning") || lower.includes("puls")) {
+      const built = buildPulseSurvey();
+      setSurveyTitle(built.title);
+      setSurveyTrack(built.track);
+      setQuestions(built.questions);
+      return `Jag har skapat en "${built.title}" med ${built.questions.length} frågor (skala, enkelval och kort fritext).`;
+    }
+
+    if (lower.includes("onboarding")) {
+      const built = buildOnboardingSurvey();
+      setSurveyTitle(built.title);
+      setSurveyTrack(built.track);
+      setQuestions(built.questions);
+      return `Jag har skapat en "${built.title}" med ${built.questions.length} frågor (betygsskala, flerval, fritext och uppföljningsfält).`;
+    }
+
+    if (lower.includes("workshop") || lower.includes("uppföljningsenkät") || lower.includes("uppfoljningsenkat")) {
+      const built = buildWorkshopFollowupSurvey();
+      setSurveyTitle(built.title);
+      setSurveyTrack(built.track);
+      setQuestions(built.questions);
+      return `Jag har skapat en "${built.title}" med ${built.questions.length} frågor (skala, ranking och kort fritext).`;
+    }
+
+    if (
+      lower.includes("hel enkät") ||
+      lower.includes("hel enkat") ||
+      lower.includes("skapa en enkät") ||
+      lower.includes("skapa en enkat") ||
+      (lower.includes("trygghet") && (lower.includes("arbetsmiljö") || lower.includes("arbetsmiljo")))
+    ) {
+      const built = buildCombinedSafetyWorkEnvSurvey();
+      setSurveyTitle(built.title);
+      setSurveyTrack(built.track);
+      setQuestions(built.questions);
+      return `Jag har skapat en komplett "${built.title}" med ${built.questions.length} frågor (skala, matris, flerval, ranking och öppen fritext).`;
+    }
+
+    if (
+      lower.includes("fråga") ||
+      lower.includes("fraga") ||
+      lower.includes("utöka") ||
+      lower.includes("utoka") ||
+      lower.includes("lägg till") ||
+      lower.includes("lagg till") ||
+      lower.includes("matris") ||
+      lower.includes("rutnät") ||
+      lower.includes("rutnat") ||
+      lower.includes("ranking") ||
+      lower.includes("priorit") ||
+      lower.includes("skala") ||
+      lower.includes("likert") ||
+      lower.includes("nps") ||
+      lower.includes("flerval") ||
+      lower.includes("fritext")
+    ) {
+      const count = extractCount(lower);
+      const addedLabels: string[] = [];
+      setQuestions((prev) => {
+        const next = [...prev];
+        for (let i = 0; i < count; i++) {
+          const kind = detectKind(lower, prev.length + i);
+          next.push(createQuestion(kind, next.length + 1));
+          addedLabels.push(catalogByKind.get(kind)?.label || kind);
+        }
+        return next;
+      });
+      const summary = addedLabels.length > 0 ? ` (${addedLabels.join(", ")})` : "";
+      return `Jag har lagt till ${count} ${count === 1 ? "ny fråga" : "nya frågor"}${summary} i enkäten.`;
+    }
+
+    if (lower.includes("arbetsmiljö") || lower.includes("arbetsmiljo")) {
+      setSurveyTrack("work_env");
+      return "Jag har bytt enkätspår till Arbetsmiljö.";
+    }
+    if (lower.includes("trygghet")) {
+      setSurveyTrack("safety");
+      return "Jag har bytt enkätspår till Trygghet.";
+    }
+    if (lower.includes("sammanslagen") || lower.includes("kombinerad")) {
+      setSurveyTrack("combined");
+      return "Jag har bytt enkätspår till Sammanslagen (Trygghet + Arbetsmiljö).";
+    }
+
+    setQuestions((prev) => [...prev, createQuestion("open_text", prev.length + 1)]);
+    return `Jag tolkade "${trimmed}" som en begäran om att anpassa enkäten och la till en ny fråga. Du kan också be mig t.ex. "lägg till 2 frågor", "skapa en pulsmätning", "byt titel till ..." eller "granska enkäten".`;
+  };
+
   const handleFalkCommand = (rawCommand: string) => {
     const trimmed = rawCommand.trim();
     if (!trimmed) return;
     const lower = trimmed.toLowerCase();
 
     const userMsg: EphemeralChatMessage = {
-      id: `u-${Date.now()}`,
+      id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       role: "user",
       text: trimmed,
     };
 
-    let replyText = "";
+    const isRepeatCommand =
+      /^(gör det igen|gor det igen|upprepa|samma igen|en till likadan|kör det igen|kor det igen|igen)[.!?]*$/i.test(
+        lower
+      ) ||
+      lower.includes("senaste kommandot") ||
+      lower.includes("det senaste kommandot") ||
+      lower.includes("samma som sist");
 
-    if (lower.includes("granska")) {
-      replyText = reviewSurveyQuality(questions);
-    } else if (lower.includes("pulsmätning") || lower.includes("puls")) {
-      const built = buildPulseSurvey();
-      setSurveyTitle(built.title);
-      setSurveyTrack(built.track);
-      setQuestions(built.questions);
-      replyText = `Jag har skapat en "${built.title}" med ${built.questions.length} frågor (skala, enkelval och kort fritext).`;
-    } else if (lower.includes("onboarding")) {
-      const built = buildOnboardingSurvey();
-      setSurveyTitle(built.title);
-      setSurveyTrack(built.track);
-      setQuestions(built.questions);
-      replyText = `Jag har skapat en "${built.title}" med ${built.questions.length} frågor (betygsskala, flerval, fritext och uppföljningsfält).`;
-    } else if (lower.includes("workshop") || lower.includes("uppföljningsenkät")) {
-      const built = buildWorkshopFollowupSurvey();
-      setSurveyTitle(built.title);
-      setSurveyTrack(built.track);
-      setQuestions(built.questions);
-      replyText = `Jag har skapat en "${built.title}" med ${built.questions.length} frågor (skala, ranking och kort fritext).`;
-    } else if (
-      lower.includes("hel enkät") ||
-      lower.includes("skapa en enkät") ||
-      (lower.includes("trygghet") && lower.includes("arbetsmiljö"))
-    ) {
-      const built = buildCombinedSafetyWorkEnvSurvey();
-      setSurveyTitle(built.title);
-      setSurveyTrack(built.track);
-      setQuestions(built.questions);
-      replyText = `Jag har skapat en komplett "${built.title}" med ${built.questions.length} frågor (skala, matris, flerval, ranking och öppen fritext).`;
-    } else if (lower.includes("matris") || lower.includes("rutnät")) {
-      setQuestions((prev) => [...prev, createQuestion("matrix", prev.length + 1)]);
-      replyText = "Jag har lagt till en ny fråga av typen Matris / Rutnät i enkäten.";
-    } else if (lower.includes("ranking") || lower.includes("prioriter")) {
-      setQuestions((prev) => [...prev, createQuestion("ranking", prev.length + 1)]);
-      replyText = "Jag har lagt till en ny Ranking / Prioritering-fråga i enkäten.";
-    } else if (lower.includes("skala") || lower.includes("nps") || lower.includes("likert")) {
-      setQuestions((prev) => [...prev, createQuestion("scale", prev.length + 1)]);
-      replyText = "Jag har lagt till en ny Skalfråga (Likert / NPS / betyg) i enkäten.";
-    } else if (lower.includes("flerval") && lower.includes("flera")) {
-      setQuestions((prev) => [...prev, createQuestion("multi_choice", prev.length + 1)]);
-      replyText = "Jag har lagt till en ny fråga med Flerval (flera svar).";
-    } else if (lower.includes("flerval") || lower.includes("ett svar")) {
-      setQuestions((prev) => [...prev, createQuestion("single_choice", prev.length + 1)]);
-      replyText = "Jag har lagt till en ny fråga med Flerval (ett svar).";
-    } else if (lower.includes("fritext") || lower.includes("öppen")) {
-      setQuestions((prev) => [...prev, createQuestion("open_text", prev.length + 1)]);
-      replyText = "Jag har lagt till en ny fråga med Öppen fritext.";
-    } else if (lower.includes("datum") || lower.includes("kontakt") || lower.includes("tid")) {
-      setQuestions((prev) => [...prev, createQuestion("date_time_contact", prev.length + 1)]);
-      replyText = "Jag har lagt till ett fält för Datum, tid & kontaktfält med samtyckesnotis.";
-    } else if (lower.includes("rensa") || lower.includes("töm frågor")) {
-      setQuestions([]);
-      replyText = "Jag har rensat alla frågor så att du kan börja från ett tomt utkast.";
-    } else if (lower.startsWith("titel:") || lower.startsWith("byt titel till ")) {
-      const nextTitle = trimmed.replace(/^(titel:|byt titel till\s+)/i, "").trim();
-      if (nextTitle) {
-        setSurveyTitle(nextTitle);
-        replyText = `Jag har uppdaterat enkättiteln till "${nextTitle}".`;
-      } else {
-        replyText = "Ange gärna vilken titel du vill ha efter en titeländring.";
-      }
-    } else {
+    const previousUserMsg = [...chatMessages].reverse().find((m) => m.role === "user");
+    const effectiveCommand = isRepeatCommand && previousUserMsg ? previousUserMsg.text : trimmed;
+
+    let replyText = executeFalkAction(effectiveCommand);
+    if (isRepeatCommand && previousUserMsg) {
+      replyText = `Jag utförde det senaste kommandot ("${previousUserMsg.text}") igen: ${replyText}`;
+    } else if (isRepeatCommand && !previousUserMsg) {
       replyText =
-        "Jag är redo att justera enkäten på kommando. Prova t.ex. att be mig skapa en hel trygghets- och arbetsmiljöenkät, lägga till en matris, ranking eller NPS-skala.";
+        'Det finns inget tidigare kommando i den här chatten än. Skriv t.ex. "lägg till 2 frågor" eller "skapa en pulsmätning".';
     }
 
     const assistantMsg: EphemeralChatMessage = {
-      id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       role: "assistant",
       text: replyText,
     };
 
     setChatMessages((prev) => [...prev, userMsg, assistantMsg]);
     setChatInput("");
-    setStatusBanner(replyText);
-  };
+  };;
 
 
 
@@ -1208,7 +1299,7 @@ export default function EnkatverktygPage() {
                   </button>
                 </div>
 
-                <div className="space-y-2.5 min-h-[680px] max-h-[960px] overflow-y-auto flex-1 pr-1">
+                <div className="space-y-2.5 min-h-[450px] max-h-[640px] overflow-y-auto flex-1 pr-1">
                   {chatMessages.map((msg) => (
                     <div
                       key={msg.id}
