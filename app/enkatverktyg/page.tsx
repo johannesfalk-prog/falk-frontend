@@ -1,0 +1,868 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, Bot, Plus, RotateCcw, Send, Sparkles, Trash2 } from "lucide-react";
+
+type QuestionKind =
+  | "single_choice"
+  | "multi_choice"
+  | "scale"
+  | "matrix"
+  | "ranking"
+  | "open_text"
+  | "date_time_contact";
+
+interface SurveyQuestionItem {
+  id: string;
+  kind: QuestionKind;
+  prompt: string;
+  required: boolean;
+  options: string[];
+  rows: string[];
+  allowOther?: boolean;
+  maxSelections?: number;
+  scaleMin?: number;
+  scaleMax?: number;
+  scaleMinLabel?: string;
+  scaleMaxLabel?: string;
+  textLength?: "kort" | "lång";
+  fieldFormat?: "valfritt" | "datum" | "tid" | "epost" | "nummer" | "intervall";
+  consentNote?: string;
+}
+
+interface EphemeralChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+}
+
+const QUESTION_CATALOG: Array<{
+  kind: QuestionKind;
+  label: string;
+  bestFor: string;
+  guidance: string;
+  defaultPrompt: string;
+  defaultOptions: string[];
+  defaultRows: string[];
+}> = [
+  {
+    kind: "single_choice",
+    label: "Flerval (ett svar)",
+    bestFor: "Demografi, tydliga kategorier eller val mellan ömsesidigt uteslutande alternativ.",
+    guidance: 'Lägg ofta till "Annat (ange)" och undvik överlappande svarsalternativ.',
+    defaultPrompt: "Vilket svarsalternativ beskriver din nuvarande situation bäst?",
+    defaultOptions: ["Alternativ 1", "Alternativ 2", "Annat (ange)"],
+    defaultRows: [],
+  },
+  {
+    kind: "multi_choice",
+    label: "Flerval (flera svar)",
+    bestFor: "Funktioner användare gillar, kanaler de använder eller behov som kan gälla samtidigt.",
+    guidance: "Ange tydligt om de kan välja flera (eller sätt ett maxantal).",
+    defaultPrompt: "Vilka delar eller behov är mest aktuella för dig just nu? (Välj upp till 3)",
+    defaultOptions: ["Trygghet i teamet", "Arbetsbelastning", "Återhämtning", "Tydliga mål"],
+    defaultRows: [],
+  },
+  {
+    kind: "scale",
+    label: "Skalor (Likert, NPS, betyg)",
+    bestFor: "Attityder, nöjdhet, kundlojalitet (NPS) eller upplevd svårighetsgrad.",
+    guidance: "Håll skalan konsekvent genom enkäten och definiera ytterpunkterna tydligt.",
+    defaultPrompt: "Hur sannolikt är det att du rekommenderar arbetsplatsen/tjänsten (0–10 NPS)?",
+    defaultOptions: [],
+    defaultRows: [],
+  },
+  {
+    kind: "matrix",
+    label: "Matris / Rutnät",
+    bestFor: "Flera påståenden mot samma skala för att spara plats och tid.",
+    guidance: "Begränsa antalet rader så att respondenter inte fastnar eller kryssar slentrianmässigt.",
+    defaultPrompt: "Ta ställning till följande påståenden om trygghet och arbetsmiljö:",
+    defaultOptions: ["Instämmer helt", "Instämmer delvis", "Tveksam", "Tar avstånd"],
+    defaultRows: ["Jag känner psykologisk trygghet i gruppen", "Arbetsbelastningen är hållbar över tid"],
+  },
+  {
+    kind: "ranking",
+    label: "Ranking / Prioritering",
+    bestFor: "Att tvinga fram en ordning mellan alternativ (1:a, 2:a, 3:e plats).",
+    guidance: "Funkar bäst med få alternativ (cirka 3–6), annars blir det tungt.",
+    defaultPrompt: "Prioritera följande förbättringsområden i ordning (1:a, 2:a, 3:e plats):",
+    defaultOptions: ["Bättre kommunikation", "Minskad stress", "Tydligare roller", "Mer stöd"],
+    defaultRows: [],
+  },
+  {
+    kind: "open_text",
+    label: "Öppen fritext (kort/lång)",
+    bestFor: "Fördjupning, förbättringsförslag eller oväntade insikter.",
+    guidance: "Använd sparsamt och helst som uppföljning på en kvantitativ fråga.",
+    defaultPrompt: "Vad vill du lyfta fram som fördjupning eller förbättringsförslag?",
+    defaultOptions: [],
+    defaultRows: [],
+  },
+  {
+    kind: "date_time_contact",
+    label: "Datum, tid & kontaktfält",
+    bestFor: "Bokningar, uppföljningar eller segmentering med e-post/ID.",
+    guidance: "Ha tydlig datavalidering och informerande samtycke vid personuppgifter.",
+    defaultPrompt: "Önskat datum/tid eller kontaktuppgift för uppföljning:",
+    defaultOptions: [],
+    defaultRows: [],
+  },
+];
+
+function createQuestion(kind: QuestionKind, index: number): SurveyQuestionItem {
+  const meta = QUESTION_CATALOG.find((item) => item.kind === kind) || QUESTION_CATALOG[0];
+  return {
+    id: `q-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 6)}`,
+    kind,
+    prompt: meta.defaultPrompt,
+    required: kind === "single_choice" || kind === "scale",
+    options: [...meta.defaultOptions],
+    rows: [...meta.defaultRows],
+    allowOther: kind === "single_choice",
+    maxSelections: kind === "multi_choice" ? 3 : undefined,
+    scaleMin: kind === "scale" ? 0 : undefined,
+    scaleMax: kind === "scale" ? 10 : undefined,
+    scaleMinLabel: kind === "scale" ? "Inte alls" : undefined,
+    scaleMaxLabel: kind === "scale" ? "Helt och hållet" : undefined,
+    textLength: kind === "open_text" ? "lång" : undefined,
+    fieldFormat: kind === "date_time_contact" ? "datum" : undefined,
+    consentNote:
+      kind === "date_time_contact"
+        ? "Endast angivet frivilligt för uppföljning enligt informerat samtycke."
+        : undefined,
+  };
+}
+
+function buildPulseSurvey(): {
+  title: string;
+  track: "combined" | "safety" | "work_env";
+  questions: SurveyQuestionItem[];
+} {
+  return {
+    title: "Kort pulsmätning",
+    track: "combined",
+    questions: [
+      {
+        ...createQuestion("scale", 1),
+        prompt: "Hur upplever du energin och balansen i arbetet just nu (0–10)?",
+        scaleMin: 0,
+        scaleMax: 10,
+        scaleMinLabel: "Mycket låg",
+        scaleMaxLabel: "Mycket hög",
+      },
+      {
+        ...createQuestion("single_choice", 2),
+        prompt: "Hur känns tempot den här veckan?",
+        options: ["Lagom", "Något högt", "För högt", "Annat (ange)"],
+        allowOther: true,
+      },
+      {
+        ...createQuestion("open_text", 3),
+        prompt: "Vad är det viktigaste vi bör känna till inför kommande vecka?",
+        textLength: "kort",
+      },
+    ],
+  };
+}
+
+function buildOnboardingSurvey(): {
+  title: string;
+  track: "combined" | "safety" | "work_env";
+  questions: SurveyQuestionItem[];
+} {
+  return {
+    title: "Onboarding-enkät",
+    track: "combined",
+    questions: [
+      {
+        ...createQuestion("scale", 1),
+        prompt: "Hur välkommen och förberedd kände du dig under din start (1–5)?",
+        scaleMin: 1,
+        scaleMax: 5,
+        scaleMinLabel: "Inte alls",
+        scaleMaxLabel: "Mycket väl",
+      },
+      {
+        ...createQuestion("multi_choice", 2),
+        prompt: "Vad har varit mest hjälpsamt under introduktionen? (Välj upp till 3)",
+        options: ["Introduktionsplan", "Fadder / mentor", "Genomgång av verktyg", "Teamträffar"],
+        maxSelections: 3,
+      },
+      {
+        ...createQuestion("open_text", 3),
+        prompt: "Vad kan vi göra tydligare eller bättre för nästa nyanställd?",
+        textLength: "lång",
+      },
+      {
+        ...createQuestion("date_time_contact", 4),
+        prompt: "Önskat datum/tid för avstämning eller kontaktuppgift:",
+        fieldFormat: "datum",
+        consentNote: "Används enbart för uppföljning av onboarding enligt samtycke.",
+      },
+    ],
+  };
+}
+
+function buildWorkshopFollowupSurvey(): {
+  title: string;
+  track: "combined" | "safety" | "work_env";
+  questions: SurveyQuestionItem[];
+} {
+  return {
+    title: "Uppföljningsenkät efter workshop",
+    track: "work_env",
+    questions: [
+      {
+        ...createQuestion("scale", 1),
+        prompt: "Hur värdefull upplevde du workshopen för ditt arbete (1–5)?",
+        scaleMin: 1,
+        scaleMax: 5,
+        scaleMinLabel: "Lågt värde",
+        scaleMaxLabel: "Högt värde",
+      },
+      {
+        ...createQuestion("ranking", 2),
+        prompt: "Rangordna vilka beslut eller insatser från workshopen som är viktigast att driva (1 = högst):",
+        options: ["Nästa steg & ansvar", "Tidsplan & uppföljning", "Gemensamma arbetssätt", "Dokumentation & delning"],
+      },
+      {
+        ...createQuestion("open_text", 3),
+        prompt: "Vilken konkret insikt eller fråga tar du med dig härifrån?",
+        textLength: "kort",
+      },
+    ],
+  };
+}
+
+function reviewSurveyQuality(items: SurveyQuestionItem[]): string {
+  if (items.length === 0) {
+    return "Kvalitetsgranskning: Enkäten är tom. Börja med en tydlig skal- eller flervalsfråga och följ upp vid behov med en kort fritextfråga.";
+  }
+  const tips: string[] = [];
+
+  let consecutiveOpen = 0;
+  let hasConsecutiveOpen = false;
+  for (const q of items) {
+    if (q.kind === "open_text") {
+      consecutiveOpen += 1;
+      if (consecutiveOpen >= 2) hasConsecutiveOpen = true;
+    } else {
+      consecutiveOpen = 0;
+    }
+  }
+  if (hasConsecutiveOpen) {
+    tips.push("Flera öppna fritextfrågor i rad kan öka avhopp – sprid ut dem eller använd dem som uppföljning på kvantitativa frågor.");
+  }
+
+  const hasScale = items.some((q) => q.kind === "scale");
+  if (!hasScale) {
+    tips.push("Ingen skalfråga (Likert/NPS/betyg) hittades – lägg gärna till en skala för enkel jämförelse över tid.");
+  }
+
+  for (let i = 0; i < items.length; i++) {
+    const q = items[i];
+    if (q.kind === "ranking" && q.options.length > 6) {
+      tips.push(`Fråga ${i + 1} (Ranking) har ${q.options.length} alternativ – begränsa helst till 3–6 alternativ.`);
+    }
+    if (q.kind === "matrix" && q.rows.length > 4) {
+      tips.push(`Fråga ${i + 1} (Matris) har ${q.rows.length} rader – färre rader minskar risken för slentriansvar.`);
+    }
+    if (q.kind === "date_time_contact" && !q.consentNote?.trim()) {
+      tips.push(`Fråga ${i + 1} (Kontakt/datum) saknar samtyckesnotis – lägg till informerat samtycke vid personuppgifter.`);
+    }
+  }
+
+  if (tips.length === 0) {
+    return `Kvalitetsgranskning (${items.length} frågor): Bra balans mellan struktur och nyans, tydliga frågetyper och rimlig längd.`;
+  }
+  return `Kvalitetsgranskning (${items.length} frågor): ` + tips.join(" ");
+}
+
+function buildCombinedSafetyWorkEnvSurvey(): {
+  title: string;
+  track: "combined" | "safety" | "work_env";
+  questions: SurveyQuestionItem[];
+} {
+  return {
+    title: "Sammanslagen Trygghets- & Arbetsmiljöenkät",
+    track: "combined",
+    questions: [
+      {
+        ...createQuestion("scale", 1),
+        prompt: "Hur trygg och hållbar upplever du din arbetssituation just nu (0–10)?",
+        scaleMin: 0,
+        scaleMax: 10,
+        scaleMinLabel: "Mycket låg trygghet / hög belastning",
+        scaleMaxLabel: "Mycket hög trygghet / god balans",
+      },
+      {
+        ...createQuestion("matrix", 2),
+        prompt: "Bedöm trygghet och arbetsmiljö utifrån följande påståenden:",
+        options: ["Stämmer sällan", "Delvis", "Stämmer oftast", "Stämmer helt"],
+        rows: [
+          "Jag vågar säga ifrån och ta upp svåra frågor i teamet",
+          "Arbetskrav och resurser hänger ihop i vardagen",
+          "Det finns utrymme för återhämtning efter intensiva perioder",
+        ],
+      },
+      {
+        ...createQuestion("multi_choice", 3),
+        prompt: "Vilka områden behöver mest fokus framåt? (Välj upp till 3)",
+        options: [
+          "Psykologisk trygghet",
+          "Arbetsbelastning & tempo",
+          "Ledarskap & tydlighet",
+          "Återhämtning & balans",
+          "Fysisk arbetsmiljö",
+        ],
+        maxSelections: 3,
+      },
+      {
+        ...createQuestion("ranking", 4),
+        prompt: "Rangordna vad som skulle göra störst skillnad kommande kvartal (1 = högst):",
+        options: [
+          "Tydligare prioriteringar",
+          "Mer tid för återhämtning",
+          "Starkare teamdialog",
+          "Bättre verktyg och stöd",
+        ],
+      },
+      {
+        ...createQuestion("open_text", 5),
+        prompt: "Vad är viktigast att förstå bakom dina svar (trygghet eller arbetsmiljö)?",
+        textLength: "lång",
+      },
+    ],
+  };
+}
+
+export default function EnkatverktygPage() {
+  const [surveyTitle, setSurveyTitle] = useState<string>(
+    "Sammanslagen Trygghets- & Arbetsmiljöenkät"
+  );
+  const [surveyTrack, setSurveyTrack] = useState<"combined" | "safety" | "work_env">("combined");
+  const [questions, setQuestions] = useState<SurveyQuestionItem[]>(() => [
+    createQuestion("single_choice", 1),
+    createQuestion("scale", 2),
+    createQuestion("open_text", 3),
+  ]);
+
+  // Strikt lokal/ephemeral chat-state: sparas aldrig i sessioner/storage och nollställs vid sidlämnande
+  const [chatMessages, setChatMessages] = useState<EphemeralChatMessage[]>([
+    {
+      id: "welcome-ephemeral",
+      role: "assistant",
+      text: "Hej! Jag hjälper dig bygga och justera enkäten här. Den här chatten sparas inte i sessioner och nollställs när du lämnar enkätverktyget. Be mig t.ex. skapa en trygghets- och arbetsmiljöenkät, lägga till en skala, matris, ranking eller byta titel.",
+    },
+  ]);
+  const [chatInput, setChatInput] = useState<string>("");
+  const [statusBanner, setStatusBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      setChatMessages([]);
+      setChatInput("");
+    };
+  }, []);
+
+  const catalogByKind = useMemo(() => {
+    const map = new Map<QuestionKind, (typeof QUESTION_CATALOG)[number]>();
+    for (const item of QUESTION_CATALOG) {
+      map.set(item.kind, item);
+    }
+    return map;
+  }, []);
+
+  const handleAddQuestion = (kind: QuestionKind) => {
+    setQuestions((prev) => [...prev, createQuestion(kind, prev.length + 1)]);
+    const label = catalogByKind.get(kind)?.label || "Fråga";
+    setStatusBanner(`Lade till frågetypen "${label}".`);
+  };
+
+  const handleUpdateQuestion = (id: string, patch: Partial<SurveyQuestionItem>) => {
+    setQuestions((prev) => prev.map((q) => (q.id === id ? { ...q, ...patch } : q)));
+  };
+
+  const handleRemoveQuestion = (id: string) => {
+    setQuestions((prev) => prev.filter((q) => q.id !== id));
+  };
+
+  const handleResetEphemeralChat = () => {
+    setChatMessages([
+      {
+        id: `reset-${Date.now()}`,
+        role: "assistant",
+        text: "Chatten i enkätverktyget har nollställts lokalt och sparas inte i några sessioner.",
+      },
+    ]);
+    setChatInput("");
+  };
+
+  const handleFalkCommand = (rawCommand: string) => {
+    const trimmed = rawCommand.trim();
+    if (!trimmed) return;
+    const lower = trimmed.toLowerCase();
+
+    const userMsg: EphemeralChatMessage = {
+      id: `u-${Date.now()}`,
+      role: "user",
+      text: trimmed,
+    };
+
+    let replyText = "";
+
+    if (lower.includes("granska")) {
+      replyText = reviewSurveyQuality(questions);
+    } else if (lower.includes("pulsmätning") || lower.includes("puls")) {
+      const built = buildPulseSurvey();
+      setSurveyTitle(built.title);
+      setSurveyTrack(built.track);
+      setQuestions(built.questions);
+      replyText = `Jag har skapat en "${built.title}" med ${built.questions.length} frågor (skala, enkelval och kort fritext).`;
+    } else if (lower.includes("onboarding")) {
+      const built = buildOnboardingSurvey();
+      setSurveyTitle(built.title);
+      setSurveyTrack(built.track);
+      setQuestions(built.questions);
+      replyText = `Jag har skapat en "${built.title}" med ${built.questions.length} frågor (betygsskala, flerval, fritext och uppföljningsfält).`;
+    } else if (lower.includes("workshop") || lower.includes("uppföljningsenkät")) {
+      const built = buildWorkshopFollowupSurvey();
+      setSurveyTitle(built.title);
+      setSurveyTrack(built.track);
+      setQuestions(built.questions);
+      replyText = `Jag har skapat en "${built.title}" med ${built.questions.length} frågor (skala, ranking och kort fritext).`;
+    } else if (
+      lower.includes("hel enkät") ||
+      lower.includes("skapa en enkät") ||
+      (lower.includes("trygghet") && lower.includes("arbetsmiljö"))
+    ) {
+      const built = buildCombinedSafetyWorkEnvSurvey();
+      setSurveyTitle(built.title);
+      setSurveyTrack(built.track);
+      setQuestions(built.questions);
+      replyText = `Jag har skapat en komplett "${built.title}" med ${built.questions.length} frågor (skala, matris, flerval, ranking och öppen fritext).`;
+    } else if (lower.includes("matris") || lower.includes("rutnät")) {
+      setQuestions((prev) => [...prev, createQuestion("matrix", prev.length + 1)]);
+      replyText = "Jag har lagt till en ny fråga av typen Matris / Rutnät i enkäten.";
+    } else if (lower.includes("ranking") || lower.includes("prioriter")) {
+      setQuestions((prev) => [...prev, createQuestion("ranking", prev.length + 1)]);
+      replyText = "Jag har lagt till en ny Ranking / Prioritering-fråga i enkäten.";
+    } else if (lower.includes("skala") || lower.includes("nps") || lower.includes("likert")) {
+      setQuestions((prev) => [...prev, createQuestion("scale", prev.length + 1)]);
+      replyText = "Jag har lagt till en ny Skalfråga (Likert / NPS / betyg) i enkäten.";
+    } else if (lower.includes("flerval") && lower.includes("flera")) {
+      setQuestions((prev) => [...prev, createQuestion("multi_choice", prev.length + 1)]);
+      replyText = "Jag har lagt till en ny fråga med Flerval (flera svar).";
+    } else if (lower.includes("flerval") || lower.includes("ett svar")) {
+      setQuestions((prev) => [...prev, createQuestion("single_choice", prev.length + 1)]);
+      replyText = "Jag har lagt till en ny fråga med Flerval (ett svar).";
+    } else if (lower.includes("fritext") || lower.includes("öppen")) {
+      setQuestions((prev) => [...prev, createQuestion("open_text", prev.length + 1)]);
+      replyText = "Jag har lagt till en ny fråga med Öppen fritext.";
+    } else if (lower.includes("datum") || lower.includes("kontakt") || lower.includes("tid")) {
+      setQuestions((prev) => [...prev, createQuestion("date_time_contact", prev.length + 1)]);
+      replyText = "Jag har lagt till ett fält för Datum, tid & kontaktfält med samtyckesnotis.";
+    } else if (lower.includes("rensa") || lower.includes("töm frågor")) {
+      setQuestions([]);
+      replyText = "Jag har rensat alla frågor så att du kan börja från ett tomt utkast.";
+    } else if (lower.startsWith("titel:") || lower.startsWith("byt titel till ")) {
+      const nextTitle = trimmed.replace(/^(titel:|byt titel till\s+)/i, "").trim();
+      if (nextTitle) {
+        setSurveyTitle(nextTitle);
+        replyText = `Jag har uppdaterat enkättiteln till "${nextTitle}".`;
+      } else {
+        replyText = "Ange gärna vilken titel du vill ha efter en titeländring.";
+      }
+    } else {
+      replyText =
+        "Jag är redo att justera enkäten på kommando. Prova t.ex. att be mig skapa en hel trygghets- och arbetsmiljöenkät, lägga till en matris, ranking eller NPS-skala.";
+    }
+
+    const assistantMsg: EphemeralChatMessage = {
+      id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      role: "assistant",
+      text: replyText,
+    };
+
+    setChatMessages((prev) => [...prev, userMsg, assistantMsg]);
+    setChatInput("");
+    setStatusBanner(replyText);
+  };
+
+  return (
+    <main className="min-h-screen bg-[#F5F2EB] text-[#1C211B] px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-6">
+        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-black/10 bg-white/85 p-5 shadow-sm">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#3E5C3A]">
+              <Sparkles className="h-4 w-4" />
+              <span>FALK Enkätverktyg</span>
+            </div>
+            <h1 className="mt-1 text-2xl font-bold">Bygg och anpassa enkäter</h1>
+            <p className="mt-1 text-sm text-[#4A5248]">
+              Fullständiga frågetyper och bollplank med FALK. Enkätchatten sparas inte i sessioner och nollställs när du lämnar sidan.
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                window.location.href = "/";
+              }}
+              className="inline-flex items-center gap-2 rounded-xl border border-black/15 bg-white px-3.5 py-2 text-xs font-semibold hover:bg-black/5"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Tillbaka till start</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                window.location.href = "/b2b";
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#3E5C3A] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#334d30]"
+            >
+              <span>Öppna B2B-portalen</span>
+            </button>
+          </div>
+        </header>
+
+        {statusBanner && (
+          <div className="rounded-xl border border-[#3E5C3A]/25 bg-[#3E5C3A]/10 px-4 py-2.5 text-xs font-semibold text-[#2F3B2D]">
+            {statusBanner}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Vänster/mitten: Enkätbyggare & alla frågetyper enligt bild 2 */}
+          <section className="space-y-6 lg:col-span-8">
+            <div className="rounded-2xl border border-black/10 bg-white/85 p-5 shadow-sm space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="survey-title-input" className="block text-xs font-bold uppercase tracking-wide text-[#3E5C3A]">
+                    Enkättitel
+                  </label>
+                  <input
+                    id="survey-title-input"
+                    type="text"
+                    value={surveyTitle}
+                    onChange={(e) => setSurveyTitle(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-black/15 bg-white px-3.5 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="survey-track-select" className="block text-xs font-bold uppercase tracking-wide text-[#3E5C3A]">
+                    Enkätspår
+                  </label>
+                  <select
+                    id="survey-track-select"
+                    value={surveyTrack}
+                    onChange={(e) =>
+                      setSurveyTrack(e.target.value as "combined" | "safety" | "work_env")
+                    }
+                    className="mt-1.5 w-full rounded-xl border border-black/15 bg-white px-3.5 py-2 text-sm"
+                  >
+                    <option value="combined">Sammanslagen (Trygghet + Arbetsmiljö)</option>
+                    <option value="safety">Trygghetsenkät</option>
+                    <option value="work_env">Arbetsmiljöenkät</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <h2 className="text-sm font-bold">Lägg till frågetyp (Viktiga frågealternativ)</h2>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {QUESTION_CATALOG.map((item) => (
+                    <button
+                      key={item.kind}
+                      type="button"
+                      onClick={() => handleAddQuestion(item.kind)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#3E5C3A]/30 bg-[#3E5C3A]/10 px-3 py-1.5 text-xs font-semibold text-[#2F3B2D] transition hover:bg-[#3E5C3A]/20"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>{item.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              {questions.map((q, idx) => {
+                const meta = catalogByKind.get(q.kind);
+                return (
+                  <div
+                    key={q.id}
+                    className="rounded-2xl border border-black/10 bg-white/85 p-5 shadow-sm space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <span className="inline-block rounded-full bg-[#3E5C3A]/15 px-2.5 py-0.5 text-[11px] font-bold text-[#2F3B2D]">
+                          Fråga {idx + 1} · {meta?.label || q.kind}
+                        </span>
+                        {meta && (
+                          <p className="mt-1 text-[11px] text-[#4A5248]">
+                            <strong>När den passar bäst:</strong> {meta.bestFor} · <strong>Tänk på:</strong> {meta.guidance}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveQuestion(q.id)}
+                        aria-label={`Ta bort fråga ${idx + 1}`}
+                        className="rounded-lg p-1.5 text-[#5A6258] hover:bg-black/5 hover:text-black"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <input
+                      type="text"
+                      value={q.prompt}
+                      onChange={(e) => handleUpdateQuestion(q.id, { prompt: e.target.value })}
+                      className="w-full rounded-xl border border-black/15 bg-white px-3.5 py-2 text-sm font-medium"
+                    />
+
+                    <div className="flex flex-wrap items-center gap-4 text-xs">
+                      <label className="inline-flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={q.required}
+                          onChange={(e) => handleUpdateQuestion(q.id, { required: e.target.checked })}
+                        />
+                        <span>Obligatorisk</span>
+                      </label>
+
+                      {(q.kind === "single_choice" || q.kind === "multi_choice" || q.kind === "ranking") && (
+                        <label className="flex-1 min-w-[220px]">
+                          <span className="sr-only">Svarsalternativ</span>
+                          <input
+                            type="text"
+                            value={q.options.join(" | ")}
+                            onChange={(e) =>
+                              handleUpdateQuestion(q.id, {
+                                options: e.target.value
+                                  .split("|")
+                                  .map((s) => s.trim())
+                                  .filter(Boolean),
+                              })
+                            }
+                            placeholder="Alternativ separerade med |"
+                            className="w-full rounded-lg border border-black/15 bg-white px-2.5 py-1.5 text-xs"
+                          />
+                        </label>
+                      )}
+
+                      {q.kind === "single_choice" && (
+                        <label className="inline-flex items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(q.allowOther)}
+                            onChange={(e) =>
+                              handleUpdateQuestion(q.id, { allowOther: e.target.checked })
+                            }
+                          />
+                          <span>Annat (ange)</span>
+                        </label>
+                      )}
+
+                      {q.kind === "multi_choice" && (
+                        <label className="inline-flex items-center gap-1.5">
+                          <span>Maxval:</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={10}
+                            value={q.maxSelections ?? 3}
+                            onChange={(e) =>
+                              handleUpdateQuestion(q.id, {
+                                maxSelections: Math.max(1, Number(e.target.value) || 1),
+                              })
+                            }
+                            className="w-16 rounded-lg border border-black/15 bg-white px-2 py-1 text-xs"
+                          />
+                        </label>
+                      )}
+
+                      {q.kind === "scale" && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span>Skala:</span>
+                          <input
+                            type="number"
+                            value={q.scaleMin ?? 0}
+                            onChange={(e) =>
+                              handleUpdateQuestion(q.id, { scaleMin: Number(e.target.value) || 0 })
+                            }
+                            className="w-16 rounded-lg border border-black/15 bg-white px-2 py-1 text-xs"
+                          />
+                          <span>till</span>
+                          <input
+                            type="number"
+                            value={q.scaleMax ?? 10}
+                            onChange={(e) =>
+                              handleUpdateQuestion(q.id, { scaleMax: Number(e.target.value) || 5 })
+                            }
+                            className="w-16 rounded-lg border border-black/15 bg-white px-2 py-1 text-xs"
+                          />
+                        </div>
+                      )}
+
+                      {q.kind === "matrix" && (
+                        <label className="flex-1 min-w-[220px]">
+                          <input
+                            type="text"
+                            value={q.rows.join(" | ")}
+                            onChange={(e) =>
+                              handleUpdateQuestion(q.id, {
+                                rows: e.target.value
+                                  .split("|")
+                                  .map((s) => s.trim())
+                                  .filter(Boolean),
+                              })
+                            }
+                            placeholder="Matrisrader separerade med |"
+                            className="w-full rounded-lg border border-black/15 bg-white px-2.5 py-1.5 text-xs"
+                          />
+                        </label>
+                      )}
+
+                      {q.kind === "open_text" && (
+                        <select
+                          value={q.textLength || "lång"}
+                          onChange={(e) =>
+                            handleUpdateQuestion(q.id, {
+                              textLength: e.target.value as "kort" | "lång",
+                            })
+                          }
+                          className="rounded-lg border border-black/15 bg-white px-2.5 py-1 text-xs"
+                        >
+                          <option value="kort">Kort fritext</option>
+                          <option value="lång">Lång fritext</option>
+                        </select>
+                      )}
+
+                      {q.kind === "date_time_contact" && (
+                        <select
+                          value={q.fieldFormat || "datum"}
+                          onChange={(e) =>
+                            handleUpdateQuestion(q.id, {
+                              fieldFormat: e.target.value as
+                                | "valfritt"
+                                | "datum"
+                                | "tid"
+                                | "epost"
+                                | "nummer"
+                                | "intervall",
+                            })
+                          }
+                          className="rounded-lg border border-black/15 bg-white px-2.5 py-1 text-xs"
+                        >
+                          <option value="datum">Datum</option>
+                          <option value="tid">Tid</option>
+                          <option value="epost">E-post</option>
+                          <option value="nummer">Nummer</option>
+                          <option value="intervall">Intervall (min–max)</option>
+                          <option value="valfritt">Format: Valfritt</option>
+                        </select>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Referenstabell från bild 2 */}
+            <div className="rounded-2xl border border-black/10 bg-white/85 p-5 shadow-sm overflow-x-auto">
+              <h2 className="text-base font-bold">Viktiga frågealternativ</h2>
+              <p className="mt-1 text-xs text-[#4A5248]">
+                En bra enkät blandar strukturerad data (lätt att mäta och jämföra) med öppna nyanser (lätt att förstå varför).
+              </p>
+              <table className="mt-3 w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-black/10 text-[#4A5248]">
+                    <th className="py-2 pr-3 font-bold">Frågetyp</th>
+                    <th className="py-2 px-3 font-bold">När den passar bäst</th>
+                    <th className="py-2 pl-3 font-bold">Vad du bör tänka på</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-black/10">
+                  {QUESTION_CATALOG.map((row) => (
+                    <tr key={row.kind}>
+                      <td className="py-2.5 pr-3 font-semibold">{row.label}</td>
+                      <td className="py-2.5 px-3 text-[#3A4238]">{row.bestFor}</td>
+                      <td className="py-2.5 pl-3 text-[#3A4238]">{row.guidance}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          {/* Höger: Ephemeral FALK-assistent som nollställs vid sidlämnande */}
+          <aside className="lg:col-span-4">
+            <div className="sticky top-6 flex h-[560px] flex-col rounded-2xl border border-black/10 bg-white/90 p-4 shadow-sm">
+              <div className="flex items-center justify-between gap-2 border-b border-black/10 pb-3">
+                <div className="flex items-center gap-2">
+                  <Bot className="h-4 w-4 text-[#3E5C3A]" />
+                  <div>
+                    <h2 className="text-sm font-bold">Bolla med FALK (ej sparad)</h2>
+                    <p className="text-[11px] text-[#4A5248]">
+                      Nollställs när du lämnar enkätverktyget.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleResetEphemeralChat}
+                  title="Nollställ chatten"
+                  className="inline-flex items-center gap-1 rounded-lg border border-black/15 px-2.5 py-1 text-[11px] font-semibold hover:bg-black/5"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Nollställ</span>
+                </button>
+              </div>
+
+              <div className="my-3 flex-1 space-y-2.5 overflow-y-auto pr-1">
+                {chatMessages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`rounded-xl px-3 py-2 text-xs leading-relaxed ${
+                      msg.role === "assistant"
+                        ? "bg-[#3E5C3A]/10 text-[#1C211B]"
+                        : "ml-6 bg-[#3E5C3A] text-white"
+                    }`}
+                  >
+                    {msg.text}
+                  </div>
+                ))}
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleFalkCommand(chatInput);
+                }}
+                className="flex items-center gap-2 border-t border-black/10 pt-3"
+              >
+                <input
+                  type="text"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  placeholder="Be FALK skapa eller justera enkäten..."
+                  className="flex-1 rounded-xl border border-black/15 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#3E5C3A]/40"
+                />
+                <button
+                  type="submit"
+                  aria-label="Skicka kommando till FALK"
+                  className="inline-flex items-center justify-center rounded-xl bg-[#3E5C3A] p-2 text-white hover:bg-[#334d30]"
+                >
+                  <Send className="h-4 w-4" />
+                </button>
+              </form>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </main>
+  );
+}
