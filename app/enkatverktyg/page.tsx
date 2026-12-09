@@ -110,10 +110,13 @@ const QUESTION_CATALOG: Array<{
   },
 ];
 
+let questionSeq = 0;
+
 function createQuestion(kind: QuestionKind, index: number): SurveyQuestionItem {
+  questionSeq += 1;
   const meta = QUESTION_CATALOG.find((item) => item.kind === kind) || QUESTION_CATALOG[0];
   return {
-    id: `q-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 6)}`,
+    id: `q-${kind}-${index}-${questionSeq}`,
     kind,
     prompt: meta.defaultPrompt,
     required: kind === "single_choice" || kind === "scale",
