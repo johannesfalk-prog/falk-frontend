@@ -494,89 +494,99 @@ export default function EnkatverktygPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#F7F2E8] text-[#1C211B] lg:pl-56">
-      <aside
-        aria-label="Navigation i enkätverktyg och B2B"
-        className="mb-6 lg:mb-0 lg:fixed lg:left-0 lg:top-0 lg:bottom-0 lg:w-56 lg:overflow-y-auto bg-[#F7F2E8] border-b lg:border-b-0 lg:border-r border-[#4E5C4B]/20 p-4 space-y-4 z-20"
-      >
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#4E5C4B]">
-          Navigation
-        </div>
-        <nav aria-label="Huvudnavigation" className="flex flex-col gap-1.5">
-          <a
-            href="/enkatverktyg"
-            className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-[#4E5C4B] text-white border-[#4E5C4B]"
-          >
-            Enkätverktyg
-          </a>
-          <a
-            href="/b2b"
-            className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-white/80 text-[#1C211B] border-[#4E5C4B]/20 hover:bg-[#E8DCC4]/60"
-          >
-            B2B-portal
-          </a>
-          <a
-            href="/b2b#matningar"
-            className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-white/80 text-[#1C211B] border-[#4E5C4B]/20 hover:bg-[#E8DCC4]/60"
-          >
-            Mätningar &amp; Enkäter
-          </a>
-          <a
-            href="/"
-            className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-white/80 text-[#1C211B] border-[#4E5C4B]/20 hover:bg-[#E8DCC4]/60"
-          >
-            Startsida
-          </a>
-        </nav>
-        <div className="text-[11px] text-[#4E5C4B] pt-3 border-t border-[#4E5C4B]/10">
-          Aktiv vy: <strong className="text-[#1C211B]">/enkatverktyg</strong>
-        </div>
-      </aside>
-      <div className="px-4 py-6 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-7xl space-y-6">
-        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-black/10 bg-white/85 p-5 shadow-sm">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#3E5C3A]">
-              <Sparkles className="h-4 w-4" />
-              <span>FALK Enkätverktyg</span>
+    <div className="min-h-screen bg-[#E8DCC4] text-[#1C211B]">
+      <header className="border-b border-[#4E5C4B]/15 bg-[#E8DCC4]/95 fixed top-0 left-0 right-0 z-30 backdrop-blur-sm">
+        <div className="max-w-6xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <a
+              href="/"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#4E5C4B]/30 bg-[#F7F2E8]/80 text-xs font-medium text-[#1C211B] hover:bg-[#4E5C4B]/10 transition"
+            >
+              <span>&larr;</span>
+              <span>Tillbaka till FALK</span>
+            </a>
+            <div>
+              <div className="flex items-center gap-2.5">
+                <span className="text-lg font-bold tracking-[0.18em] text-[#1C211B]">
+                  FALK
+                </span>
+                <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#4E5C4B] text-white font-medium">
+                  Organisationsvy &middot; Enk&auml;tverktyg
+                </span>
+              </div>
+              <p className="text-xs text-[#4E5C4B] mt-0.5">
+                F&aring;gelperspektiv f&ouml;r team &amp; organisation
+              </p>
             </div>
-            <h1 className="mt-1 text-2xl font-bold">Bygg och anpassa enkäter</h1>
-            <p className="mt-1 text-sm text-[#4A5248]">
-              Fullständiga frågetyper och bollplank med FALK. Enkätchatten sparas inte i sessioner och nollställs när du lämnar sidan.
-            </p>
           </div>
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                window.location.href = "/";
-              }}
-              className="inline-flex items-center gap-2 rounded-xl border border-black/15 bg-white px-3.5 py-2 text-xs font-semibold hover:bg-black/5"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>Tillbaka till start</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                window.location.href = "/b2b";
-              }}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#3E5C3A] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#334d30]"
-            >
-              <span>Öppna B2B-portalen</span>
-            </button>
-          </div>
-        </header>
 
-        {statusBanner && (
-          <div className="rounded-xl border border-[#3E5C3A]/25 bg-[#3E5C3A]/10 px-4 py-2.5 text-xs font-semibold text-[#2F3B2D]">
-            {statusBanner}
+          <div className="flex items-center gap-3">
+            <a
+              href="/b2b"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#4E5C4B]/30 bg-[#F7F2E8]/80 text-xs font-medium text-[#1C211B] hover:bg-[#4E5C4B]/10 transition"
+            >
+              <span>B2B-portalen</span>
+            </a>
           </div>
-        )}
+        </div>
+      </header>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Vänster/mitten: Enkätbyggare & alla frågetyper enligt bild 2 */}
-          <section className="space-y-6 lg:col-span-8">
+      <main className="min-h-screen pt-20 lg:pl-56">
+        <div className="max-w-5xl mx-auto px-4 sm:px-8 py-8">
+          <aside
+            aria-label="B2B-filtermeny"
+            className="mb-6 lg:mb-0 lg:fixed lg:left-0 lg:top-[76px] lg:bottom-0 lg:w-56 lg:overflow-y-auto bg-[#F7F2E8] border-b lg:border-b-0 lg:border-r border-[#4E5C4B]/20 p-4 space-y-3 z-20"
+          >
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#4E5C4B]">
+              Filtermeny
+            </div>
+            <nav aria-label="B2B-sektioner" className="flex flex-col gap-1.5">
+              <a
+                href="/enkatverktyg"
+                className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-[#4E5C4B] text-white border-[#4E5C4B]"
+              >
+                Enk&auml;tverktyg
+              </a>
+              {(
+                [
+                  { id: "alla", label: "Alla delar", href: "/b2b#alla" },
+                  { id: "oversikt", label: "Översikt & Uppföljning", href: "/b2b#oversikt" },
+                  { id: "matningar", label: "Mätningar & Enkäter", href: "/b2b#matningar" },
+                  { id: "samtal", label: "Samtal & Ledarskap", href: "/b2b#samtal" },
+                  { id: "organisation", label: "Organisation & Integritet", href: "/b2b#organisation" },
+                  { id: "arkiv", label: "Arkiv", href: "/b2b#arkiv" },
+                ] as const
+              ).map((item) => (
+                <a
+                  key={item.id}
+                  href={item.href}
+                  className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-white/80 text-[#1C211B] border-[#4E5C4B]/20 hover:bg-[#E8DCC4]/60"
+                >
+                  {item.label}
+                </a>
+              ))}
+            </nav>
+
+            <div className="text-[11px] text-[#4E5C4B] pt-2 border-t border-[#4E5C4B]/10 space-y-1">
+              <div>
+                Aktiv vy: <strong className="text-[#1C211B]">/enkatverktyg</strong>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof navigator !== "undefined" && navigator.clipboard) {
+                    navigator.clipboard.writeText(window.location.href).catch(() => {});
+                  }
+                }}
+                className="underline hover:text-[#1C211B] text-left"
+              >
+                Kopiera l&auml;nk till denna vy
+              </button>
+            </div>
+          </aside>
+
+          <div className="space-y-6">
+            <section className="space-y-6 lg:col-span-8">
             <div className="rounded-2xl border border-black/10 bg-white/85 p-5 shadow-sm space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
@@ -814,73 +824,9 @@ export default function EnkatverktygPage() {
 
 
           </section>
-
-          {/* Höger: Ephemeral FALK-assistent som nollställs vid sidlämnande */}
-          <aside className="lg:col-span-4">
-            <div className="sticky top-6 flex h-[560px] flex-col rounded-2xl border border-black/10 bg-white/90 p-4 shadow-sm">
-              <div className="flex items-center justify-between gap-2 border-b border-black/10 pb-3">
-                <div className="flex items-center gap-2">
-                  <Bot className="h-4 w-4 text-[#3E5C3A]" />
-                  <div>
-                    <h2 className="text-sm font-bold">Bolla med FALK (ej sparad)</h2>
-                    <p className="text-[11px] text-[#4A5248]">
-                      Nollställs när du lämnar enkätverktyget.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleResetEphemeralChat}
-                  title="Nollställ chatten"
-                  className="inline-flex items-center gap-1 rounded-lg border border-black/15 px-2.5 py-1 text-[11px] font-semibold hover:bg-black/5"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Nollställ</span>
-                </button>
-              </div>
-
-              <div className="my-3 flex-1 space-y-2.5 overflow-y-auto pr-1">
-                {chatMessages.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className={`rounded-xl px-3 py-2 text-xs leading-relaxed ${
-                      msg.role === "assistant"
-                        ? "bg-[#3E5C3A]/10 text-[#1C211B]"
-                        : "ml-6 bg-[#3E5C3A] text-white"
-                    }`}
-                  >
-                    {msg.text}
-                  </div>
-                ))}
-              </div>
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleFalkCommand(chatInput);
-                }}
-                className="flex items-center gap-2 border-t border-black/10 pt-3"
-              >
-                <input
-                  type="text"
-                  value={chatInput}
-                  onChange={(e) => setChatInput(e.target.value)}
-                  placeholder="Be FALK skapa eller justera enkäten..."
-                  className="flex-1 rounded-xl border border-black/15 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#3E5C3A]/40"
-                />
-                <button
-                  type="submit"
-                  aria-label="Skicka kommando till FALK"
-                  className="inline-flex items-center justify-center rounded-xl bg-[#3E5C3A] p-2 text-white hover:bg-[#334d30]"
-                >
-                  <Send className="h-4 w-4" />
-                </button>
-              </form>
-            </div>
-          </aside>
+          </div>
         </div>
-      </div>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }
