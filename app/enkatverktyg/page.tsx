@@ -10,6 +10,7 @@ import {
 } from "@/lib/surveyStore";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { supabase } from "@/lib/supabase";
 import { ArrowLeft, Bot, Plus, RotateCcw, Send, Sparkles, Trash2 } from "lucide-react";
 
 type QuestionKind =
@@ -379,6 +380,69 @@ export default function EnkatverktygPage() {
   const [publishedSurveyId, setPublishedSurveyId] = useState<string>("");
   const [shareLink, setShareLink] = useState<string>("");
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
+  const [authChecking, setAuthChecking] = useState<boolean>(true);
+  const [sessionEmail, setSessionEmail] = useState<string | null>(null);
+  const [loginEmail, setLoginEmail] = useState<string>("");
+  const [loginPassword, setLoginPassword] = useState<string>("");
+  const [loginLoading, setLoginLoading] = useState<boolean>(false);
+  const [loginError, setLoginError] = useState<string>("");
+
+  useEffect(() => {
+    let mounted = true;
+    async function initAuth() {
+      if (!supabase) {
+        if (mounted) setAuthChecking(false);
+        return;
+      }
+      const { data } = await supabase.auth.getSession();
+      const email = data?.session?.user?.email || null;
+      if (mounted) {
+        setSessionEmail(email);
+        setAuthChecking(false);
+      }
+    }
+    initAuth();
+
+    const sub = supabase?.auth.onAuthStateChange((_event, session) => {
+      if (!mounted) return;
+      setSessionEmail(session?.user?.email || null);
+      setAuthChecking(false);
+    });
+
+    return () => {
+      mounted = false;
+      sub?.data?.subscription?.unsubscribe();
+    };
+  }, []);
+
+  const handlePortalLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase) return;
+    setLoginLoading(true);
+    setLoginError("");
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: loginEmail.trim(),
+        password: loginPassword,
+      });
+      if (error) throw error;
+      setSessionEmail(data?.user?.email || loginEmail.trim());
+      setLoginPassword("");
+    } catch (err: unknown) {
+      setLoginError(
+        err instanceof Error ? err.message : "Kunde inte logga in på B2B-portalen."
+      );
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handlePortalLogout = async () => {
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    setSessionEmail(null);
+  };
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -596,6 +660,87 @@ export default function EnkatverktygPage() {
 
 
 
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-[#E8DCC4] text-[#1C211B] flex items-center justify-center p-6">
+        <p className="text-sm tracking-wide text-[#4E5C4B] font-medium">
+          Verifierar B2B-beh&ouml;righet...
+        </p>
+      </div>
+    );
+  }
+
+  if (!sessionEmail) {
+    return (
+      <div className="min-h-screen bg-[#E8DCC4] text-[#1C211B] flex flex-col items-center justify-center p-6">
+        <div className="w-full max-w-md bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-8">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <a
+              href="/b2b"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4E5C4B] hover:text-[#1C211B] transition"
+            >
+              <span>&larr;</span>
+              <span>Till B2B-portalen</span>
+            </a>
+            <a
+              href="/"
+              className="text-xs font-medium text-[#4E5C4B] hover:text-[#1C211B] transition"
+            >
+              Startsida
+            </a>
+          </div>
+          <p className="text-xs uppercase tracking-[0.2em] text-[#4E5C4B] font-semibold">
+            FALK B2B &middot; ENK&Auml;TVERKTYG
+          </p>
+          <h1 className="text-2xl font-semibold text-[#1C211B] mt-1">
+            B2B-inloggning kr&auml;vs
+          </h1>
+          <p className="text-sm text-[#4E5C4B] mt-2 leading-relaxed">
+            Enk&auml;tverktyget &auml;r endast tillg&auml;ngligt n&auml;r du &auml;r inloggad p&aring; B2B-portalen.
+          </p>
+          <form onSubmit={handlePortalLogin} className="space-y-4 mt-5">
+            <div>
+              <label className="block text-xs font-semibold text-[#4E5C4B] mb-1">
+                E-postadress
+              </label>
+              <input
+                type="email"
+                required
+                value={loginEmail}
+                onChange={(e) => setLoginEmail(e.target.value)}
+                placeholder="namn@organisation.se"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#4E5C4B]/25 text-sm text-[#1C211B] focus:outline-none focus:border-[#4E5C4B]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#4E5C4B] mb-1">
+                L&ouml;senord
+              </label>
+              <input
+                type="password"
+                required
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                placeholder="Ditt l&ouml;senord"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#4E5C4B]/25 text-sm text-[#1C211B] focus:outline-none focus:border-[#4E5C4B]"
+              />
+            </div>
+            {loginError && (
+              <p className="text-xs font-medium text-[#8F3519]">{loginError}</p>
+            )}
+            <button
+              type="submit"
+              disabled={loginLoading}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#4E5C4B] text-white text-sm font-medium hover:bg-[#3F4B3C] transition disabled:opacity-50"
+            >
+              {loginLoading ? "Loggar in..." : "Logga in på B2B-portalen"}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#E8DCC4] text-[#1C211B]">
       <header className="border-b border-[#4E5C4B]/15 bg-[#E8DCC4]/95 fixed top-0 left-0 right-0 z-30 backdrop-blur-sm">
@@ -623,12 +768,14 @@ export default function EnkatverktygPage() {
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <a
-              href="/b2b"
-              className="px-3.5 py-1.5 rounded-xl border border-[#4E5C4B]/30 bg-[#F7F2E8] text-xs font-medium text-[#1C211B] hover:bg-[#4E5C4B]/10 transition"
+            <span className="text-xs text-[#4E5C4B] hidden sm:inline">{sessionEmail}</span>
+            <button
+              type="button"
+              onClick={handlePortalLogout}
+              className="px-3.5 py-1.5 rounded-lg border border-[#4E5C4B]/30 text-xs font-medium text-[#1C211B] hover:bg-[#4E5C4B]/10 transition"
             >
               Logga ut
-            </a>
+            </button>
           </div>
         </div>
       </header>
@@ -1061,7 +1208,7 @@ export default function EnkatverktygPage() {
                   </button>
                 </div>
 
-                <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
+                <div className="space-y-2.5 min-h-[680px] max-h-[960px] overflow-y-auto flex-1 pr-1">
                   {chatMessages.map((msg) => (
                     <div
                       key={msg.id}
