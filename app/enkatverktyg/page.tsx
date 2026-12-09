@@ -599,7 +599,7 @@ export default function EnkatverktygPage() {
   return (
     <div className="min-h-screen bg-[#E8DCC4] text-[#1C211B]">
       <header className="border-b border-[#4E5C4B]/15 bg-[#E8DCC4]/95 fixed top-0 left-0 right-0 z-30 backdrop-blur-sm">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="w-full max-w-none px-6 py-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <a
               href="/"
@@ -712,7 +712,7 @@ export default function EnkatverktygPage() {
               </div>
             </div>
 
-            <div className="grid gap-6 lg:grid-cols-[1.45fr_0.95fr]">
+            <div className="grid gap-5 lg:grid-cols-[1.65fr_1fr]">
               <div className="space-y-6">
             <div className="rounded-2xl border border-black/10 bg-white/85 p-5 shadow-sm space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
