@@ -614,7 +614,7 @@ export default function EnkatverktygPage() {
                   FALK
                 </span>
                 <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#4E5C4B] text-white font-medium">
-                  Organisationsvy &middot; Enk&auml;tverktyg
+                  Enk&auml;tverktyg
                 </span>
               </div>
               <p className="text-xs text-[#4E5C4B] mt-0.5">
@@ -622,13 +622,12 @@ export default function EnkatverktygPage() {
               </p>
             </div>
           </div>
-
           <div className="flex items-center gap-3">
             <a
               href="/b2b"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#4E5C4B]/30 bg-[#F7F2E8]/80 text-xs font-medium text-[#1C211B] hover:bg-[#4E5C4B]/10 transition"
+              className="px-3.5 py-1.5 rounded-xl border border-[#4E5C4B]/30 bg-[#F7F2E8] text-xs font-medium text-[#1C211B] hover:bg-[#4E5C4B]/10 transition"
             >
-              <span>B2B-portalen</span>
+              Logga ut
             </a>
           </div>
         </div>
@@ -1047,7 +1046,7 @@ export default function EnkatverktygPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h2 className="text-base font-semibold text-[#1C211B]">
-                      Bolla med FALK (ej sparad)
+                      FALK
                     </h2>
                     <p className="text-xs text-[#4E5C4B] mt-0.5">
                       Nollst&auml;lls n&auml;r du l&auml;mnar enk&auml;tverktyget.
