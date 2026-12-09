@@ -1,5 +1,14 @@
 "use client";
 
+import {
+  ANONYMITY_THRESHOLD,
+  DEFAULT_CONSENT_TEXT,
+  saveAndPublishSurvey,
+  type AnonymityMode,
+  type StoredQuestionKind,
+  type SurveyStatus,
+} from "@/lib/surveyStore";
+
 import React, { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Bot, Plus, RotateCcw, Send, Sparkles, Trash2 } from "lucide-react";
 
@@ -341,6 +350,8 @@ function buildCombinedSafetyWorkEnvSurvey(): {
 }
 
 export default function EnkatverktygPage() {
+
+
   const [surveyTitle, setSurveyTitle] = useState<string>(
     "Sammanslagen Trygghets- & Arbetsmiljöenkät"
   );
@@ -361,6 +372,96 @@ export default function EnkatverktygPage() {
   ]);
   const [chatInput, setChatInput] = useState<string>("");
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+
+  const [surveyStatus, setSurveyStatus] = useState<SurveyStatus>("active");
+  const [anonymityMode, setAnonymityMode] = useState<AnonymityMode>("anonymous_group");
+  const [consentText, setConsentText] = useState<string>(DEFAULT_CONSENT_TEXT);
+  const [publishedSurveyId, setPublishedSurveyId] = useState<string>("");
+  const [shareLink, setShareLink] = useState<string>("");
+  const [copiedLink, setCopiedLink] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const tpl = params.get("template");
+    if (tpl === "pulse") {
+      const built = buildPulseSurvey();
+      setSurveyTitle(built.title);
+      setSurveyTrack(built.track);
+      setQuestions(built.questions);
+    } else if (tpl === "onboarding") {
+      const built = buildOnboardingSurvey();
+      setSurveyTitle(built.title);
+      setSurveyTrack(built.track);
+      setQuestions(built.questions);
+    } else if (tpl === "workshop") {
+      const built = buildWorkshopFollowupSurvey();
+      setSurveyTitle(built.title);
+      setSurveyTrack(built.track);
+      setQuestions(built.questions);
+    } else if (tpl === "combined") {
+      setSurveyTitle("Sammanslagen Trygghets- & Arbetsmiljöenkät");
+      setSurveyTrack("combined");
+    }
+  }, []);
+
+  const handlePublishSurvey = async () => {
+    const saved = await saveAndPublishSurvey({
+      id: publishedSurveyId || undefined,
+      title: surveyTitle,
+      track: surveyTrack,
+      status: surveyStatus,
+      anonymityMode,
+      minGroupSize: ANONYMITY_THRESHOLD,
+      consentText,
+      questions: questions.map((q) => {
+        const raw = q as unknown as Record<string, unknown>;
+        const textLength: "short" | "long" | undefined =
+          q.textLength === "lång"
+            ? "long"
+            : q.textLength === "kort"
+              ? "short"
+              : undefined;
+        const kindMap: Record<QuestionKind, StoredQuestionKind> = {
+          single_choice: "single_choice",
+          multi_choice: "multiple_choice",
+          scale: "scale",
+          matrix: "matrix",
+          ranking: "ranking",
+          open_text: "open_text",
+          date_time_contact: "date_contact",
+        };
+        return {
+          id: q.id,
+          kind: kindMap[q.kind] || "single_choice",
+          prompt: q.prompt,
+          required: q.required,
+          options: Array.isArray(q.options) ? q.options : undefined,
+          includeOther: Boolean(q.allowOther),
+          scaleMin: typeof q.scaleMin === "number" ? q.scaleMin : undefined,
+          scaleMax: typeof q.scaleMax === "number" ? q.scaleMax : undefined,
+          matrixRows: Array.isArray(q.rows) ? q.rows : undefined,
+          matrixColumns:
+            Array.isArray(raw.matrixColumns) ? (raw.matrixColumns as string[]) : undefined,
+          textLength,
+          contactFormat:
+            q.fieldFormat === "epost"
+              ? "email"
+              : q.fieldFormat === "nummer"
+                ? "number"
+                : q.fieldFormat === "intervall"
+                  ? "range"
+                  : q.fieldFormat === "valfritt"
+                    ? "any"
+                    : undefined,
+        };
+      }),
+    });
+    setPublishedSurveyId(saved.id);
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    setShareLink(`${origin}/enkat/${saved.id}`);
+    setCopiedLink(false);
+  };
 
   useEffect(() => {
     return () => {
@@ -493,6 +594,8 @@ export default function EnkatverktygPage() {
     setStatusBanner(replyText);
   };
 
+
+
   return (
     <div className="min-h-screen bg-[#E8DCC4] text-[#1C211B]">
       <header className="border-b border-[#4E5C4B]/15 bg-[#E8DCC4]/95 fixed top-0 left-0 right-0 z-30 backdrop-blur-sm">
@@ -586,7 +689,31 @@ export default function EnkatverktygPage() {
           </aside>
 
           <div className="space-y-6">
-            <section className="space-y-6 lg:col-span-8">
+            
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#F7F2E8] border border-[#4E5C4B]/20 px-5 py-4">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4E5C4B]">
+                  FALK Enk&auml;tverktyg
+                </p>
+                <h1 className="text-xl font-semibold text-[#1C211B] mt-0.5">
+                  Bygg och anpassa enk&auml;ter
+                </h1>
+                <p className="text-xs text-[#4E5C4B] mt-1">
+                  Fullst&auml;ndiga fr&aring;getyper, f&auml;rdiga mallar, kvalitetsgranskning och bollplank med FALK.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href="/b2b"
+                  className="px-3.5 py-2 rounded-xl text-xs font-medium border border-[#4E5C4B]/25 bg-white/80 text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+                >
+                  &Ouml;ppna B2B-portalen
+                </a>
+              </div>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-[1.45fr_0.95fr]">
+              <div className="space-y-6">
             <div className="rounded-2xl border border-black/10 bg-white/85 p-5 shadow-sm space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
@@ -638,7 +765,98 @@ export default function EnkatverktygPage() {
               </div>
             </div>
 
-            <div className="space-y-4">
+                        <div className="rounded-2xl bg-[#F7F2E8] border border-[#4E5C4B]/20 p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-[#1C211B]">
+                    Publicera svarslänk, anonymitet &amp; samtycke
+                  </h2>
+                  <p className="text-xs text-[#4E5C4B] mt-0.5">
+                    Skapa en svarslänk till medarbetare och kollegor med k-anonymitet (minst {ANONYMITY_THRESHOLD} svar för gruppresultat) och samtycke.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <select
+                    aria-label="Enkätstatus"
+                    value={surveyStatus}
+                    onChange={(e) => setSurveyStatus(e.target.value as SurveyStatus)}
+                    className="rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
+                  >
+                    <option value="active">Aktiv (öppen för svar)</option>
+                    <option value="draft">Utkast</option>
+                    <option value="closed">Stängd</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handlePublishSurvey}
+                    className="px-4 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition"
+                  >
+                    Publicera &amp; skapa länk
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="space-y-1 text-xs">
+                  <span className="font-semibold text-[#1C211B]">Anonymitetsläge</span>
+                  <select
+                    value={anonymityMode}
+                    onChange={(e) => setAnonymityMode(e.target.value as AnonymityMode)}
+                    className="w-full rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
+                  >
+                    <option value="anonymous_group">
+                      Grupp-anonym (tröskel k ≥ {ANONYMITY_THRESHOLD}, ingen identitet i svar)
+                    </option>
+                    <option value="identified_with_consent">
+                      Identifierad med uttryckligt samtycke (GDPR)
+                    </option>
+                  </select>
+                </label>
+
+                <label className="space-y-1 text-xs">
+                  <span className="font-semibold text-[#1C211B]">Samtyckes- &amp; integritetstext</span>
+                  <input
+                    type="text"
+                    value={consentText}
+                    onChange={(e) => setConsentText(e.target.value)}
+                    className="w-full rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
+                  />
+                </label>
+              </div>
+
+              {shareLink && (
+                <div className="rounded-xl bg-white/90 border border-[#4E5C4B]/20 p-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs break-all">
+                    <span className="font-semibold text-[#1C211B]">Svarslänk: </span>
+                    <a href={`/enkat/${publishedSurveyId}`} className="underline text-[#4E5C4B]">
+                      {shareLink}
+                    </a>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (typeof navigator !== "undefined" && navigator.clipboard) {
+                          navigator.clipboard.writeText(shareLink).catch(() => {});
+                        }
+                        setCopiedLink(true);
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-[#4E5C4B]/25 bg-[#F7F2E8] text-xs font-medium text-[#1C211B]"
+                    >
+                      {copiedLink ? "Kopierad" : "Kopiera länk"}
+                    </button>
+                    <a
+                      href={`/enkat/${publishedSurveyId}`}
+                      className="px-3 py-1.5 rounded-lg bg-[#4E5C4B] text-white text-xs font-medium"
+                    >
+                      Öppna svarsvy
+                    </a>
+                  </div>
+                </div>
+              )}
+            </div>
+
+<div className="space-y-4">
               {questions.map((q, idx) => {
                 const meta = catalogByKind.get(q.kind);
                 return (
@@ -823,7 +1041,67 @@ export default function EnkatverktygPage() {
             </div>
 
 
-          </section>
+                        </div>
+
+              <aside className="rounded-2xl bg-[#F7F2E8] border border-[#4E5C4B]/20 p-5 h-fit space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-semibold text-[#1C211B]">
+                      Bolla med FALK (ej sparad)
+                    </h2>
+                    <p className="text-xs text-[#4E5C4B] mt-0.5">
+                      Nollst&auml;lls n&auml;r du l&auml;mnar enk&auml;tverktyget.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleResetEphemeralChat}
+                    className="px-3 py-1.5 rounded-xl text-xs font-medium border border-[#4E5C4B]/25 bg-white/80 text-[#1C211B] hover:bg-[#E8DCC4]/60 transition shrink-0"
+                  >
+                    Nollst&auml;ll
+                  </button>
+                </div>
+
+                <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
+                  {chatMessages.map((msg) => (
+                    <div
+                      key={msg.id}
+                      className={`rounded-xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                        msg.role === "assistant"
+                          ? "bg-white/90 text-[#1C211B] border border-[#4E5C4B]/15"
+                          : "bg-[#4E5C4B] text-white ml-6"
+                      }`}
+                    >
+                      {msg.text}
+                    </div>
+                  ))}
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleFalkCommand(chatInput);
+                    setChatInput("");
+                  }}
+                  className="flex items-center gap-2 pt-2 border-t border-[#4E5C4B]/15"
+                >
+                  <input
+                    type="text"
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    placeholder="Be FALK skapa mall, granska enkäten eller justera..."
+                    className="flex-1 rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B] focus:outline-none focus:border-[#4E5C4B]"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3.5 py-2 rounded-xl text-xs font-medium bg-[#4E5C4B] text-white hover:bg-[#3F4B3C] transition shrink-0"
+                  >
+                    Skicka
+                  </button>
+                </form>
+              </aside>
+            </div>
+
           </div>
         </div>
       </main>
