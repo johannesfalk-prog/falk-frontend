@@ -395,28 +395,6 @@ export default function ActionModals({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        if (res.status === 400 || res.status === 404 || res.status === 409) {
-          const joinRes = await fetch(`${backendUrl}/api/b2b/join`, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({ code: trimmed }),
-          });
-          const joinData = await joinRes.json().catch(() => ({}));
-          if (joinRes.ok && joinData?.ok) {
-            setPromoCode('');
-            try {
-              window.localStorage.removeItem('falk_pending_promo');
-              window.sessionStorage.removeItem('falk_pending_promo');
-            } catch {}
-            setSuccessMsg('Premium har aktiverats!');
-            await onAuthSuccess();
-            setTimeout(() => onClose(), 900);
-            return;
-          }
-          if (trimmed.toUpperCase().startsWith('FALK-') && (joinData?.message || joinData?.error)) {
-            throw new Error(joinData.message || joinData.error);
-          }
-        }
         throw new Error(data.message || data.error || 'Ogiltig eller inaktiv rabattkod.');
       }
       setPromoCode('');

@@ -1031,17 +1031,33 @@ export default function SideDrawers({
                           <p className={`mt-1 line-clamp-2 text-xs leading-relaxed ${mutedText}`}>
                             {parsed.questions.join(' • ')}
                           </p>
-                          <span className="mt-2 inline-block text-[11px] font-semibold text-[#3E5C3A] underline">
-                            {deadlineExpired
-                              ? 'Visa svar (svarstiden har löpt ut)'
-                              : isSubmitted
-                                ? parsed.isInvite
-                                  ? 'Kallelsen är bekräftad – tryck för att ändra svar före svarstid'
-                                  : 'Enkäten är inskickad – tryck för att redigera svar före svarstid'
-                                : parsed.isInvite
-                                  ? 'Tryck för att öppna och svara på kallelsen'
-                                  : 'Tryck för att öppna och besvara enkäten'}
-                          </span>
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <span className="inline-block text-[11px] font-semibold text-[#3E5C3A] underline">
+                              {deadlineExpired
+                                ? 'Visa svar (svarstiden har löpt ut)'
+                                : isSubmitted
+                                  ? parsed.isInvite
+                                    ? 'Kallelsen är bekräftad – tryck för att ändra svar före svarstid'
+                                    : 'Enkäten är inskickad – tryck för att redigera svar före svarstid'
+                                  : parsed.isInvite
+                                    ? 'Tryck för att öppna och svara på kallelsen'
+                                    : 'Tryck för att öppna och besvara enkäten'}
+                            </span>
+                            {(() => {
+                              const linkMatch = String(rem.content || '').match(/Länk:\s*(\S+)/i);
+                              const directHref = linkMatch ? linkMatch[1].replace(/[|]+$/, '') : null;
+                              if (!directHref) return null;
+                              return (
+                                <a
+                                  href={directHref}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="inline-flex items-center rounded-lg bg-[#3E5C3A] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#2F472B]"
+                                >
+                                  {parsed.isInvite ? 'Öppna kallelse' : 'Öppna länk'}
+                                </a>
+                              );
+                            })()}
+                          </div>
                           {parsed.deadlineIso && (
                             <span className={`mt-1 block text-[11px] ${mutedText}`}>
                               Svarstid senast: {formatSvDateTime(parsed.deadlineIso)}

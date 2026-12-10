@@ -1,2798 +1,3620 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { supabase, getAuthHeaders } from "@/lib/supabase";
-import B2BSuiteTools from "@/components/B2BSuiteTools";
-import {
-  DEFAULT_CONSENT_TEXT,
-  listPublishedSurveys,
-  saveAndPublishSurvey,
-  type AnonymityMode,
-  type StoredQuestionKind,
-  type SurveyRecord,
-  type SurveyStatus,
-  type SurveyTrackId,
-} from "@/lib/surveyStore";
+import React, { useEffect, useMemo, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { publishDispatchReminder } from "@/lib/b2bReminderBridge";
 
-const BACKEND_URL =
-  process.env.NEXT_PUBLIC_BACKEND_URL ||
-  (typeof window !== "undefined" &&
-  (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
-    ? "http://127.0.0.1:5001"
-    : "https://falk-backend.onrender.com");
+type NavKey =
+  | "oversikt"
+  | "enkater"
+  | "skapa-enkat"
+  | "samtal"
+  | "resultat-analys"
+  | "atgarder-uppfoljning"
+  | "organisation"
+  | "installningar"
+  | "hjalp-support";
 
-interface OrgSummary {
+type SurveyCategory =
+  | "Trygghetsenkät"
+  | "Arbetsmiljöenkät"
+  | "Psykosocialenkät"
+  | "Ledarskap";
+
+type QuestionType =
+  | "flerval_ett"
+  | "flerval_flera"
+  | "skala"
+  | "matris"
+  | "ranking"
+  | "fritext"
+  | "datum_tid_kontakt";
+
+type ConversationType = "Medarbetarsamtal" | "Pulssamtal" | "Lönesamtal";
+type OrgRole =
+  | "Admin"
+  | "HR / Arbetsmiljö"
+  | "Chef / Teamledare"
+  | "Moderator"
+  | "Medarbetare";
+type SurveyStatus = "Aktiv" | "Utkast" | "Avslutad";
+
+interface SurveyQuestionItem {
+  id: string;
+  type: QuestionType;
+  prompt: string;
+  required: boolean;
+  options: string[];
+  matrixRows: string[];
+  scaleMinLabel: string;
+  scaleMaxLabel: string;
+  maxSelections?: number;
+  consentNote?: string;
+}
+
+interface B2BSurvey {
+  id: string;
+  title: string;
+  category: SurveyCategory;
+  department: string;
+  periodLabel: string;
+  responseRate: number;
+  responsesCount: number;
+  targetCount: number;
+  status: SurveyStatus;
+  accent: "olive" | "sage" | "terracotta";
+  iconKind: "shield" | "leaf" | "users";
+  questions: SurveyQuestionItem[];
+  lastDispatchedAt?: string;
+  shareToken?: string;
+}
+
+interface B2BConversation {
+  id: string;
+  type: ConversationType;
+  topic: string;
+  department: string;
+  participantRole: string;
+  facilitator: string;
+  dateLabel: string;
+  status: "Planerat" | "Pågår" | "Genomfört";
+  prepChecklist: string[];
+  summary: string;
+}
+
+interface B2BActionItem {
+  id: string;
+  title: string;
+  department: string;
+  sourceArea: string;
+  owner: string;
+  dueDate: string;
+  progress: number;
+  expectedLift: string;
+  status: "Pågående" | "Planerad" | "Klar";
+  checkInNote: string;
+}
+
+interface InviteCodeItem {
+  id: string;
+  code: string;
+  department: string;
+  role: OrgRole;
+  createdAt: string;
+  expiresLabel: string;
+  usesCount: number;
+  maxUses: number;
+  active: boolean;
+}
+
+interface OrgMemberRoleItem {
   id: string;
   name: string;
-  org_type?: string;
-  seat_limit?: number;
-  active_seats?: number;
-  available_seats?: number | null;
+  department: string;
+  role: OrgRole;
+  lastActive: string;
 }
 
-interface OrgMember {
+interface FalkAssistantMessage {
   id: string;
-  user_id: string;
-  email: string | null;
-  role: "org_admin" | "hr_viewer" | "member" | string;
-  department: string | null;
-  status: "active" | "revoked" | string;
-  joined_at: string | null;
-  revoked_at: string | null;
+  role: "falk" | "user";
+  text: string;
+  suggestedQuestion?: {
+    type: QuestionType;
+    prompt: string;
+    options?: string[];
+    matrixRows?: string[];
+  };
+  followUpQuestions?: string[];
 }
 
-interface OrgInvite {
+interface AuditLogEntry {
   id: string;
-  invite_code: string;
-  email: string | null;
-  role: string;
-  department: string | null;
-  max_uses: number;
-  used_count: number;
-  is_active: boolean;
-  expires_at: string | null;
-  created_at: string;
+  timestamp: string;
+  actor: string;
+  event: string;
+  privacyNote: string;
 }
 
-const LABELS_SV: Record<string, string> = {
-  personlig: "Personliga kompassen",
-  personal: "Personliga kompassen",
-  relation: "Relationskompassen",
-  relations: "Relationskompassen",
-  arbete: "Arbetskompassen",
-  work: "Arbetskompassen",
-  liv: "Livskompassen",
-  life: "Livskompassen",
-  halsa: "Hälsa & träning",
-  health: "Hälsa & träning",
-  karriar: "Jobb & karriär",
-  career: "Jobb & karriär",
-  familj: "Familj",
-  family: "Familj",
-  agodelar: "Ägodelar & miljö",
-  personlig_utveckling: "Personlig utveckling",
-  intim_relation: "Intim relation",
-  spiritualitet: "Spiritualitet & mening",
-  finans: "Finans & trygghet",
-  finance: "Finans & trygghet",
-  overall: "Övergripande kompassindex",
-  b2b_self_leadership: "Självledarskap & Rollklarhet",
-  b2b_team_trust: "Samarbete & Psykologisk Trygghet",
-  b2b_sustainable_energy: "Hållbar Energi & Belastningsbalans",
-  b2b_direction_culture: "Strategisk Riktning & Gemensam Kompass",
+interface PersistedB2BState {
+  periodKey: "12m" | "6m" | "3m";
+  surveys: B2BSurvey[];
+  conversations: B2BConversation[];
+  actions: B2BActionItem[];
+  inviteCodes: InviteCodeItem[];
+  members: OrgMemberRoleItem[];
+  auditLogs: AuditLogEntry[];
+  orgName: string;
+  anonymityThreshold: number;
+  autoReminders: boolean;
+  currentUserRole: OrgRole;
+}
+
+interface SupabaseAuthState {
+  userId: string | null;
+  email: string | null;
+  hasActiveSeat: boolean;
+  orgMemberFound: boolean;
+  syncStatus: "Initierar" | "Synkad (Supabase)" | "Lokal fallback";
+}
+
+const STORAGE_KEY = "falk_b2b_portal_production_v2";
+
+const B2B_API_CONTRACT = {
+  overview: "/api/b2b/v2/overview",
+  surveys: "/api/b2b/v2/surveys",
+  dispatchSurvey: "/api/b2b/v2/surveys/dispatch",
+  conversations: "/api/b2b/v2/conversations",
+  moderatorSession: "/moderator?context=b2b",
+  seatCheckRpc: "user_has_active_b2b_seat",
+  analytics: "/api/b2b/v2/analytics/aggregated",
+  actions: "/api/b2b/v2/actions",
+  organizationInvites: "/api/b2b/v2/organization/invites",
+  organizationRoles: "/api/b2b/v2/organization/roles",
+  exportReport: "/api/b2b/v2/reports/export",
+} as const;
+
+const DEPARTMENTS = [
+  "Produkt & Teknik",
+  "Kundframgång & Leverans",
+  "HR & Arbetsmiljö",
+  "Försäljning & Marknad",
+  "Ledningsgrupp",
+] as const;
+
+const QUESTION_TYPE_META: Record<
+  QuestionType,
+  {
+    label: string;
+    shortLabel: string;
+    bestFor: string;
+    tip: string;
+  }
+> = {
+  flerval_ett: {
+    label: "Flerval (ett svar)",
+    shortLabel: "Flerval (1 svar)",
+    bestFor:
+      "Demografi, tydliga kategorier eller val mellan ömsesidigt uteslutande alternativ.",
+    tip: 'Lägg ofta till "Annat (ange)" och undvik överlappande svarsalternativ.',
+  },
+  flerval_flera: {
+    label: "Flerval (flera svar)",
+    shortLabel: "Flerval (flera)",
+    bestFor:
+      "Funktioner användare gillar, kanaler de använder eller behov som kan gälla samtidigt.",
+    tip: "Ange tydligt om de kan välja flera (eller sätt ett maxantal).",
+  },
+  skala: {
+    label: "Skalor (Likert, NPS, betyg)",
+    shortLabel: "Skala / NPS",
+    bestFor:
+      "Attityder, nöjdhet, kundlojalitet (NPS) eller upplevd svårighetsgrad.",
+    tip: "Håll skalan konsekvent genom enkäten och definiera ytterpunkterna tydligt.",
+  },
+  matris: {
+    label: "Matris / Rutnät",
+    shortLabel: "Matris / Rutnät",
+    bestFor:
+      "Flera påståenden mot samma skala för att spara plats och tid.",
+    tip: "Begränsa antalet rader så att respondenter inte fastnar eller kryssar slentrianmässigt.",
+  },
+  ranking: {
+    label: "Ranking / Prioritering",
+    shortLabel: "Ranking",
+    bestFor:
+      "Att tvinga fram en ordning mellan alternativ (1:a, 2:a, 3:e plats).",
+    tip: "Funkar bäst med få alternativ (cirka 3–6), annars blir det tungt.",
+  },
+  fritext: {
+    label: "Öppen fritext (kort/lång)",
+    shortLabel: "Fritext",
+    bestFor:
+      "Fördjupning, förbättringsförslag eller oväntade insikter.",
+    tip: "Använd sparsamt och helst som uppföljning på en kvantitativ fråga.",
+  },
+  datum_tid_kontakt: {
+    label: "Datum, tid & kontaktfält",
+    shortLabel: "Datum / Kontakt",
+    bestFor:
+      "Bokningar, uppföljningar eller segmentering med e-post/ID.",
+    tip: "Ha tydlig datavalidering och informerande samtycke vid personuppgifter.",
+  },
 };
 
-function formatLabel(key: string): string {
-  const normalized = key.toLowerCase().trim();
-  if (LABELS_SV[normalized]) return LABELS_SV[normalized];
-  return key
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function formatRole(role: string): string {
-  if (role === "org_admin") return "Organisationsadmin";
-  if (role === "hr_viewer") return "HR-analytiker";
-  return "Medarbetare / Deltagare";
-}
-
-function formatOrgType(orgType?: string): string {
-  if (orgType === "insurance") return "Försäkring & Hälsa";
-  if (orgType === "enterprise") return "Företag & Organisation";
-  return orgType || "Organisation";
-}
-
-export default function B2BPortalPage() {
-  const [authChecking, setAuthChecking] = useState(true);
-  const [sessionEmail, setSessionEmail] = useState<string | null>(null);
-  const [sessionUserId, setSessionUserId] = useState<string | null>(null);
-  const [callerRole, setCallerRole] = useState<string | null>(null);
-
-  const [loginEmail, setLoginEmail] = useState("");
-  const [loginPassword, setLoginPassword] = useState("");
-  const [showLoginPassword, setShowLoginPassword] = useState(false);
-  const [loginLoading, setLoginLoading] = useState(false);
-  const [loginError, setLoginError] = useState("");
-
-  const [orgInfo, setOrgInfo] = useState<OrgSummary | null>(null);
-  const [analytics, setAnalytics] = useState<Record<string, any> | null>(null);
-  const [departmentFilter, setDepartmentFilter] = useState<string>("");
-  const [members, setMembers] = useState<OrgMember[]>([]);
-  const [invites, setInvites] = useState<OrgInvite[]>([]);
-
-  const [loadingData, setLoadingData] = useState(false);
-  const [accessDeniedMsg, setAccessDeniedMsg] = useState("");
-  const [errorMsg, setErrorMsg] = useState("");
-  const [successMsg, setSuccessMsg] = useState("");
-
-  const [redeemCode, setRedeemCode] = useState("");
-  const [redeemLoading, setRedeemLoading] = useState(false);
-
-  const [inviteRole, setInviteRole] = useState<"member" | "hr_viewer" | "org_admin">("member");
-  const [inviteDepartment, setInviteDepartment] = useState("");
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteMaxUses, setInviteMaxUses] = useState(10);
-  const [inviteExpiresDays, setInviteExpiresDays] = useState(30);
-  const [creatingInvite, setCreatingInvite] = useState(false);
-  const [copiedCode, setCopiedCode] = useState<string | null>(null);
-
-  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
-  const [editRole, setEditRole] = useState<string>("member");
-  const [editDepartment, setEditDepartment] = useState<string>("");
-  const [savingMember, setSavingMember] = useState(false);
-  const [revokingMemberId, setRevokingMemberId] = useState<string | null>(null);
-  const [pulseTitle, setPulseTitle] = useState("Veckans Team- & Riktningpuls");
-  const [pulseQuestions, setPulseQuestions] = useState<string[]>([
-    "Hur tydlig är prioriteringen och riktningen i ditt arbete just nu?",
-    "Hur upplever du balansen mellan tempo, fokus och återhämtning?",
-    "Vad behöver vi förtydliga eller justera tillsammans kommande vecka?",
-  ]);
-  const [newPulseQuestion, setNewPulseQuestion] = useState("");
-  const [pulseFrequency, setPulseFrequency] = useState<"once" | "weekly" | "daily">("once");
-  const [pulseRemindAt, setPulseRemindAt] = useState("");
-  const [pulseTargetAll, setPulseTargetAll] = useState(true);
-  const [selectedPulseMemberIds, setSelectedPulseMemberIds] = useState<string[]>([]);
-  const [dispatchingPulse, setDispatchingPulse] = useState(false);
-  const [jointPulseOpen, setJointPulseOpen] = useState(false);
-  const [jointPulseAnswers, setJointPulseAnswers] = useState<Record<number, string>>({});
-  const [jointPulseNotes, setJointPulseNotes] = useState("");
-  const [jointPulseSummary, setJointPulseSummary] = useState("");
-
-  // Gemensamt enkätverktyg: Trygghetsenkät & Arbetsmiljöenkät (redigerbara frågor + utskick till Påminnelser)
-  const defaultSafetyQuestions = [
-    "Hur tryggt känns det att ta upp misstag, tveksamheter eller avvikande åsikter i teamet?",
-    "Hur upplever du öppenhet, respekt och stöd när arbetsbelastningen eller tempot ökar?",
-    "Vad skulle göra det ännu enklare att be om hjälp eller lyfta risker tidigt?",
-  ];
-  const defaultWorkEnvQuestions = [
-    "Hur upplever du arbetsbelastning och återhämtning i din nuvarande roll?",
-    "Hur tydliga är rollförväntningar, mandat och arbetsflöden i vardagen?",
-    "Vilken konkret arbetsmiljöförbättring skulle ge störst effekt den närmaste månaden?",
-  ];
-  const [surveyTrack, setSurveyTrack] = useState<"safety" | "work_env" | "both">("both");
-  const [safetyTitle, setSafetyTitle] = useState("Trygghets- & arbetsmiljöenkät");
-  const [safetyQuestions, setSafetyQuestions] = useState<string[]>(defaultSafetyQuestions);
-  const [workEnvQuestions, setWorkEnvQuestions] = useState<string[]>(defaultWorkEnvQuestions);
-  const [surveyValidationRules, setSurveyValidationRules] = useState<
-    Record<number, { required: boolean; format: "none" | "email" | "number" | "range"; minVal?: string; maxVal?: string }>
-  >({});
-  const [surveyDraftAnswers, setSurveyDraftAnswers] = useState<Record<number, string>>({});
-  const [safetyFrequency, setSafetyFrequency] = useState<"once" | "weekly" | "monthly">("once");
-  const [safetyRemindAt, setSafetyRemindAt] = useState("");
-  const [safetyTargetAll, setSafetyTargetAll] = useState(true);
-  const [selectedSafetyMemberIds, setSelectedSafetyMemberIds] = useState<string[]>([]);
-  const [safetyDispatching, setSafetyDispatching] = useState(false);
-  const [safetyStatusMsg, setSafetyStatusMsg] = useState<string | null>(null);
-
-  // Medarbetarsamtal (redigerbara frågor + utskick till Påminnelser + gemensamt genomförande)
-  const defaultOneOnOneQuestions = [
-    "Vad har gett dig mest energi och tydligast riktning i rollen på sistone?",
-    "Vilka resultat eller situationer vill du lyfta fram från perioden som gått?",
-    "Vad behöver du mest av i stöd, mandat eller prioriteringar framåt?",
-  ];
-  const [oneOnOneTitle, setOneOnOneTitle] = useState("Medarbetarsamtal");
-  const [oneOnOneQuestions, setOneOnOneQuestions] = useState<string[]>(defaultOneOnOneQuestions);
-  const [oneOnOneFrequency, setOneOnOneFrequency] = useState<"once" | "weekly" | "monthly">("once");
-  const [oneOnOneRemindAt, setOneOnOneRemindAt] = useState("");
-  const [oneOnOneTargetAll, setOneOnOneTargetAll] = useState(true);
-  const [selectedOneOnOneMemberIds, setSelectedOneOnOneMemberIds] = useState<string[]>([]);
-  const [oneOnOneDispatching, setOneOnOneDispatching] = useState(false);
-  const [oneOnOneStatusMsg, setOneOnOneStatusMsg] = useState<string | null>(null);
-  const [jointOneOnOneOpen, setJointOneOnOneOpen] = useState(false);
-  const [jointOneOnOneAnswers, setJointOneOnOneAnswers] = useState<Record<number, string>>({});
-  const [jointOneOnOneNotes, setJointOneOnOneNotes] = useState("");
-  const [jointOneOnOneSummary, setJointOneOnOneSummary] = useState("");
-  const [copiedOneOnOneSummary, setCopiedOneOnOneSummary] = useState(false);
-
-  // 1. Uppföljning & Åtgärdsflöden (mallbibliotek + handlingspunkter)
-  const [b2bActionItems, setB2bActionItems] = useState<
-    Array<{ id: string; source: string; text: string; ownerLabel: string; done: boolean }>
-  >([
+const CATEGORY_STARTER_QUESTIONS: Record<SurveyCategory, SurveyQuestionItem[]> = {
+  Trygghetsenkät: [
     {
-      id: "act-1",
-      source: "Medarbetarsamtal",
-      text: "Följ upp prioriteringar och mandat vid nästa 1-på-1-avstämning",
-      ownerLabel: "Chef & medarbetare",
-      done: false,
+      id: "q-trygg-1",
+      type: "skala",
+      prompt:
+        "Hur trygg känner du dig med att säga ifrån eller lyfta svåra frågor i ditt team?",
+      required: true,
+      options: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"],
+      matrixRows: [],
+      scaleMinLabel: "1 = Inte alls trygg",
+      scaleMaxLabel: "10 = Helt trygg",
     },
     {
-      id: "act-2",
-      source: "Trygghetsenkät",
-      text: "Skapa tydlig rutin för att lyfta tidiga risker utan prestige",
-      ownerLabel: "Teamet",
-      done: false,
-    },
-  ]);
-  const [newActionText, setNewActionText] = useState("");
-  const [newActionSource, setNewActionSource] = useState("Medarbetarsamtal");
-  const [followupStatusMsg, setFollowupStatusMsg] = useState<string | null>(null);
-  const [followupDispatching, setFollowupDispatching] = useState(false);
-
-  // 2. Ledarskaps- & Chefstöd i Vardagen (situationsguider + 30-90 dagars onboarding)
-  const leaderGuides: Array<{
-    id: string;
-    title: string;
-    situation: string;
-    prompts: string[];
-  }> = [
-    {
-      id: "feedback",
-      title: "Konstruktiv feedback & riktning",
-      situation: "När du vill ge tydlig, stärkande eller korrigerande feedback",
-      prompts: [
-        "Beskriv konkret vad som hände i situationen utan värderande etiketter.",
-        "Förklara vilken effekt det fick på teamets arbete, kvalitet eller trygghet.",
-        "Fråga hur medarbetaren ser på läget och vad som behövs framåt.",
+      id: "q-trygg-2",
+      type: "matris",
+      prompt: "Bedöm följande påståenden om psykologisk trygghet i din vardag:",
+      required: true,
+      options: [
+        "Instämmer inte alls",
+        "Delvis",
+        "Instämmer till stor del",
+        "Instämmer helt",
       ],
-    },
-    {
-      id: "load",
-      title: "Belastning, tempo & återhämtning",
-      situation: "När arbetstempot är högt eller energin sviktar",
-      prompts: [
-        "Vad tar mest energi just nu och vad kan pausas, skjutas upp eller delegeras?",
-        "Hur ser återhämtningen ut mellan perioder med högt tryck?",
-        "Vilken konkret avlastning eller prioritering enas vi om denna vecka?",
+      matrixRows: [
+        "Misstag hanteras som lärande snarare än skuld",
+        "Jag vågar be om hjälp när arbetsbelastningen blir hög",
+        "Olika åsikter välkomnas i möten och beslut",
       ],
+      scaleMinLabel: "Lågt",
+      scaleMaxLabel: "Högt",
     },
     {
-      id: "expectations",
-      title: "Förväntningar & rolltydlighet",
-      situation: "Vid ny roll, otydliga gränser eller nya mål",
-      prompts: [
-        "Vad betyder framgång i rollen om 30, 60 och 90 dagar?",
-        "Vilka beslut har medarbetaren eget mandat att fatta?",
-        "Var behöver vi stämma av löpande så att inget hänger i luften?",
+      id: "q-trygg-3",
+      type: "flerval_ett",
+      prompt:
+        "Vilken kanal föredrar du i första hand när du vill ta upp en trygghets- eller samarbetsfråga?",
+      required: false,
+      options: [
+        "Direkt med närmaste chef",
+        "Via team- eller pulssamtal",
+        "Via anonym kanal / HR",
+        "Annat (ange)",
       ],
+      matrixRows: [],
+      scaleMinLabel: "",
+      scaleMaxLabel: "",
     },
-  ];
-  const [selectedGuideId, setSelectedGuideId] = useState<string>("feedback");
-  const [guideNotes, setGuideNotes] = useState<Record<string, string>>({});
-  const [onboardingStage, setOnboardingStage] = useState<"30d" | "60d" | "90d">("30d");
-
-  // 3. Organisation, Rollstruktur & Administration (team/avdelning + översikt)
-  const [selectedTeamFilter, setSelectedTeamFilter] = useState<string>("Alla team");
-  const [memberTeams, setMemberTeams] = useState<Record<string, string>>({});
-
-  // 4. Integritet, Förtroende & Rapportering (minst 5 personer + export)
-  const [reportFormatMsg, setReportFormatMsg] = useState<string | null>(null);
-  const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
-  const [b2bNavTab, setB2bNavTab] = useState<
-    "alla" | "oversikt" | "enkater" | "enkatverktyg" | "verktyg" | "matningar" | "samtal" | "organisation" | "arkiv"
-  >("oversikt");
-  const [b2bHelpOpen, setB2bHelpOpen] = useState(false);
-  const [archiveTab, setArchiveTab] = useState<"templates" | "surveys" | "sessions">("templates");
-  const [surveyTemplates, setSurveyTemplates] = useState<
-    Array<{ id: string; title: string; questions: string[]; savedAt: string }>
-  >(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const raw = window.localStorage.getItem("falk_b2b_survey_templates_v1");
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
-  });
-  const [archivedSurveys, setArchivedSurveys] = useState<
-    Array<{ id: string; title: string; questionsCount: number; deadline?: string; archivedAt: string }>
-  >(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const raw = window.localStorage.getItem("falk_b2b_archived_surveys_v1");
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
-  });
-  const [archivedSessions, setArchivedSessions] = useState<
-    Array<{ id: string; title: string; summary: string; savedAt: string }>
-  >(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const raw = window.localStorage.getItem("falk_b2b_archived_sessions_v1");
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
-  });
-  const [b2bHelpInput, setB2bHelpInput] = useState("");
-  const [b2bHelpMessages, setB2bHelpMessages] = useState<
-    Array<{ role: "falk" | "user"; text: string; suggestPersonalSession?: boolean }>
-  >([
     {
-      role: "falk",
-      text: "Hej! Jag är FALK:s B2B-guide. Fråga mig om hur delarna i B2B-portalen fungerar (enkäter, kallelser, svarsstatistik, moderator eller roller). Rör det en personlig/privat session utanför B2B hänvisar jag dig till en ny session på ditt eget konto.",
+      id: "q-trygg-4",
+      type: "fritext",
+      prompt:
+        "Vad skulle göra att du och ditt team känner ännu större trygghet kommande kvartal?",
+      required: false,
+      options: [],
+      matrixRows: [],
+      scaleMinLabel: "",
+      scaleMaxLabel: "",
     },
-  ]);
+  ],
+  Arbetsmiljöenkät: [
+    {
+      id: "q-arb-1",
+      type: "skala",
+      prompt:
+        "Hur väl fungerar din fysiska och digitala arbetsmiljö för att utföra ditt arbete?",
+      required: true,
+      options: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"],
+      matrixRows: [],
+      scaleMinLabel: "1 = Bristfällig",
+      scaleMaxLabel: "10 = Mycket god",
+    },
+    {
+      id: "q-arb-2",
+      type: "flerval_flera",
+      prompt:
+        "Vilka arbetsmiljöfaktorer påverkar ditt fokus mest just nu? (Välj upp till 3)",
+      required: true,
+      options: [
+        "Mötestäthet & avbrott",
+        "Ergonomi & arbetsplatsutrustning",
+        "Verktyg & systemflöden",
+        "Buller & lokalmiljö",
+        "Otydliga prioriteringar",
+      ],
+      matrixRows: [],
+      scaleMinLabel: "",
+      scaleMaxLabel: "",
+      maxSelections: 3,
+    },
+    {
+      id: "q-arb-3",
+      type: "ranking",
+      prompt:
+        "Prioritera de tre viktigaste förbättringarna för er arbetsmiljö (1:a viktigast):",
+      required: false,
+      options: [
+        "Fler fokustimmar utan möten",
+        "Bättre digitala verktyg & integrationer",
+        "Tydligare arbetsfördelning vid toppar",
+      ],
+      matrixRows: [],
+      scaleMinLabel: "",
+      scaleMaxLabel: "",
+    },
+    {
+      id: "q-arb-4",
+      type: "datum_tid_kontakt",
+      prompt:
+        "Önskat datum och tid för eventuell arbetsmiljögenomgång (frivilligt med samtycke):",
+      required: false,
+      options: [],
+      matrixRows: [],
+      scaleMinLabel: "",
+      scaleMaxLabel: "",
+      consentNote:
+        "Varning: Kontaktfält/e-post bryter anonymiteten i enkäten. Används endast vid aktivt samtycke för uppföljning.",
+    },
+  ],
+  Psykosocialenkät: [
+    {
+      id: "q-psyk-1",
+      type: "skala",
+      prompt:
+        "Hur god är din balans mellan arbetskrav och återhämtning under en vanlig arbetsvecka?",
+      required: true,
+      options: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"],
+      matrixRows: [],
+      scaleMinLabel: "1 = Mycket obalans / stress",
+      scaleMaxLabel: "10 = God balans & återhämtning",
+    },
+    {
+      id: "q-psyk-2",
+      type: "matris",
+      prompt:
+        "Hur ofta stämmer följande påståenden om den psykosociala arbetsmiljön?",
+      required: true,
+      options: ["Sällan", "Ibland", "Ofta", "Nästan alltid"],
+      matrixRows: [
+        "Jag hinner återhämta mig mellan intensiva perioder",
+        "Jag får det stöd jag behöver när kraven ökar",
+        "Arbetsbelastningen är rimlig över tid",
+      ],
+      scaleMinLabel: "Sällan",
+      scaleMaxLabel: "Nästan alltid",
+    },
+    {
+      id: "q-psyk-3",
+      type: "flerval_flera",
+      prompt: "Vad stärker din återhämtning och psykosociala hälsa på jobbet?",
+      required: false,
+      options: [
+        "Flexibel start/slut eller plats",
+        "Tydliga avgränsningar efter arbetstid",
+        "Stöttande kollegor & teamgemenskap",
+        "Möjlighet till pauser och rörelse",
+      ],
+      matrixRows: [],
+      scaleMinLabel: "",
+      scaleMaxLabel: "",
+      maxSelections: 4,
+    },
+    {
+      id: "q-psyk-4",
+      type: "fritext",
+      prompt:
+        "Finns det någon signal kring stress eller återhämtning som ledningen bör uppmärksamma?",
+      required: false,
+      options: [],
+      matrixRows: [],
+      scaleMinLabel: "",
+      scaleMaxLabel: "",
+    },
+  ],
+  Ledarskap: [
+    {
+      id: "q-led-1",
+      type: "skala",
+      prompt:
+        "Hur tydliga är mål, riktning och förväntningar i ditt närmaste ledarskap?",
+      required: true,
+      options: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"],
+      matrixRows: [],
+      scaleMinLabel: "1 = Otydligt",
+      scaleMaxLabel: "10 = Mycket tydligt",
+    },
+    {
+      id: "q-led-2",
+      type: "flerval_ett",
+      prompt: "Vad uppskattar du mest i ledarskapet just nu?",
+      required: true,
+      options: [
+        "Tydlig kommunikation & riktning",
+        "Coachande stöd & mandat i vardagen",
+        "Snabb återkoppling & beslutsförmåga",
+        "Annat (ange)",
+      ],
+      matrixRows: [],
+      scaleMinLabel: "",
+      scaleMaxLabel: "",
+    },
+    {
+      id: "q-led-3",
+      type: "ranking",
+      prompt:
+        "Rangordna vad som ger mest värde i ledarskapet framåt (1:a viktigast):",
+      required: false,
+      options: [
+        "Tydligare prioriteringar när resurser är begränsade",
+        "Mer regelbunden 1-on-1- och teamdialog",
+        "Större mandat att fatta egna beslut",
+      ],
+      matrixRows: [],
+      scaleMinLabel: "",
+      scaleMaxLabel: "",
+    },
+    {
+      id: "q-led-4",
+      type: "fritext",
+      prompt: "Ett konkret råd till ledarskapet inför nästa period:",
+      required: false,
+      options: [],
+      matrixRows: [],
+      scaleMinLabel: "",
+      scaleMaxLabel: "",
+    },
+  ],
+};
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const applyHashTab = () => {
-      const h = window.location.hash.replace("#", "").toLowerCase();
-      if (h === "enkater") setB2bNavTab("enkater");
-      else if (h === "enkatverktyg" || h === "skapa-enkat") setB2bNavTab("enkatverktyg");
-      else if (h === "verktyg") setB2bNavTab("verktyg");
-      else if (h === "matningar" || h === "resultat") setB2bNavTab("matningar");
-      else if (h === "samtal") setB2bNavTab("samtal");
-      else if (h === "organisation") setB2bNavTab("organisation");
-      else if (h === "arkiv") setB2bNavTab("arkiv");
-      else if (h === "alla") setB2bNavTab("alla");
-      else if (h === "oversikt") setB2bNavTab("oversikt");
-    };
-    applyHashTab();
-    window.addEventListener("hashchange", applyHashTab);
-    return () => window.removeEventListener("hashchange", applyHashTab);
-  }, []);
-
-  const handleSelectB2bTab = (
-    tab: "alla" | "oversikt" | "enkater" | "enkatverktyg" | "verktyg" | "matningar" | "samtal" | "organisation" | "arkiv"
-  ) => {
-    setB2bNavTab(tab);
-    if (typeof window !== "undefined") {
-      window.history.replaceState(null, "", `#${tab}`);
-    }
-  };
-  const [salaryRole, setSalaryRole] = useState<"employer" | "employee">("employer");
-  const [salaryQuestions, setSalaryQuestions] = useState<{
-    employer: string[];
-    employee: string[];
-  }>({
-    employer: [
-      "Hur tydligt har medarbetarens leverans, ansvar och bidrag till helheten varit under perioden?",
-      "Hur förhåller sig nuvarande lön och ersättningsstruktur till rollens ansvar, marknadsläge och intern balans?",
-      "Vilka konkreta förväntningar, mål eller utvecklingssteg behöver vara tydliga inför nästa period?",
+const PERIOD_SERIES: Record<
+  "12m" | "6m" | "3m",
+  {
+    label: string;
+    months: string[];
+    safety: number[];
+    workEnv: number[];
+  }
+> = {
+  "12m": {
+    label: "Senaste 12 månaderna",
+    months: [
+      "Jan",
+      "Feb",
+      "Mar",
+      "Apr",
+      "Maj",
+      "Jun",
+      "Jul",
+      "Aug",
+      "Sep",
+      "Okt",
+      "Nov",
     ],
-    employee: [
-      "Vilka konkreta resultat, ansvarstaganden och bidrag vill jag lyfta fram från perioden som gått?",
-      "Hur har min roll och mitt ansvar utvecklats i förhållande till min nuvarande lön och villkor?",
-      "Vilka förväntningar, mandat eller utvecklingsmål driver min riktning och motivation framåt?",
+    safety: [7.3, 7.8, 8.0, 8.0, 8.3, 8.6, 8.4, 8.8, 8.7, 9.0, 8.9],
+    workEnv: [6.7, 7.0, 7.1, 7.1, 7.3, 7.6, 7.5, 7.8, 8.0, 8.2, 8.2],
+  },
+  "6m": {
+    label: "Senaste 6 månaderna",
+    months: ["Jun", "Jul", "Aug", "Sep", "Okt", "Nov"],
+    safety: [8.6, 8.4, 8.8, 8.7, 9.0, 8.9],
+    workEnv: [7.6, 7.5, 7.8, 8.0, 8.2, 8.2],
+  },
+  "3m": {
+    label: "Senaste 3 månaderna",
+    months: ["Sep", "Okt", "Nov"],
+    safety: [8.7, 9.0, 8.9],
+    workEnv: [8.0, 8.2, 8.2],
+  },
+};
+
+const INITIAL_SURVEYS: B2BSurvey[] = [
+  {
+    id: "srv-1",
+    title: "Trygghetsenkät Q4",
+    category: "Trygghetsenkät",
+    department: "Produkt & Teknik",
+    periodLabel: "Pågår till 31 dec 2026",
+    responseRate: 92,
+    responsesCount: 184,
+    targetCount: 200,
+    status: "Aktiv",
+    accent: "olive",
+    iconKind: "shield",
+    questions: CATEGORY_STARTER_QUESTIONS.Trygghetsenkät,
+    shareToken: "FALK-TRYGG-Q4-2026",
+  },
+  {
+    id: "srv-2",
+    title: "Arbetsmiljöenkät Q4",
+    category: "Arbetsmiljöenkät",
+    department: "Kundframgång & Leverans",
+    periodLabel: "Pågår till 31 dec 2026",
+    responseRate: 86,
+    responsesCount: 172,
+    targetCount: 200,
+    status: "Aktiv",
+    accent: "sage",
+    iconKind: "leaf",
+    questions: CATEGORY_STARTER_QUESTIONS.Arbetsmiljöenkät,
+    shareToken: "FALK-ARBM-Q4-2026",
+  },
+  {
+    id: "srv-3",
+    title: "Psykosocialenkät",
+    category: "Psykosocialenkät",
+    department: "Försäljning & Marknad",
+    periodLabel: "Pågår till 15 dec 2026",
+    responseRate: 83,
+    responsesCount: 166,
+    targetCount: 200,
+    status: "Aktiv",
+    accent: "terracotta",
+    iconKind: "users",
+    questions: CATEGORY_STARTER_QUESTIONS.Psykosocialenkät,
+    shareToken: "FALK-PSYK-Q4-2026",
+  },
+];
+
+const INITIAL_CONVERSATIONS: B2BConversation[] = [
+  {
+    id: "conv-1",
+    type: "Medarbetarsamtal",
+    topic: "Utvecklingsplan, rolltydlighet och psykologisk trygghet",
+    department: "Produkt & Teknik",
+    participantRole: "Senior utvecklare & Teamledare",
+    facilitator: "Jessica Lind",
+    dateLabel: "14 dec 2026 · 10:00",
+    status: "Planerat",
+    prepChecklist: [
+      "Granska senaste trygghets- och arbetsmiljöindex på teamnivå (anonymiserat)",
+      "Lista 2–3 konkreta utvecklingsmål och kompetensbehov",
+      "Identifiera eventuella hinder i vardagens arbetsflöde",
     ],
+    summary:
+      "Strukturerad dialog kring utveckling, ansvar, förväntningar och återhämtning.",
+  },
+  {
+    id: "conv-2",
+    type: "Pulssamtal",
+    topic: "Pulskoll belastning, sprinttempo och återhämtning",
+    department: "Kundframgång & Leverans",
+    participantRole: "Teamledare & medarbetare (aggregerad puls)",
+    facilitator: "Henrik Berg",
+    dateLabel: "11 dec 2026 · 13:30",
+    status: "Pågår",
+    prepChecklist: [
+      "Följ upp veckans pulsmätning och köläge i kundsupport",
+      "Stäm av mötesfria tidsblock och återhämtning efter toppar",
+    ],
+    summary:
+      "Kort och konkret pulssamtal för tidig signalhantering och avlastning.",
+  },
+  {
+    id: "conv-3",
+    type: "Lönesamtal",
+    topic: "Löneöversyn, bidrag och kriterier för resultat",
+    department: "Ledningsgrupp",
+    participantRole: "Chef & medarbetare",
+    facilitator: "Jessica Lind",
+    dateLabel: "18 dec 2026 · 09:00",
+    status: "Genomfört",
+    prepChecklist: [
+      "Stäm av tydliga lönekriterier och rollnivå i organisationen",
+      "Dokumentera konkreta leveranser, ansvarstagande och nästa nivå",
+    ],
+    summary:
+      "Transparent och strukturerat lönesamtal kopplat till tydliga kriterier och ansvar.",
+  },
+];
+
+const INITIAL_ACTIONS: B2BActionItem[] = [
+  {
+    id: "act-1",
+    title: "Införa gemensam check-in för återhämtning och mötesfri förmiddag",
+    department: "Kundframgång & Leverans",
+    sourceArea: "Psykosocialenkät & Pulssamtal",
+    owner: "Henrik Berg",
+    dueDate: "20 dec 2026",
+    progress: 75,
+    expectedLift: "+0,5 på återhämtningsindex",
+    status: "Pågående",
+    checkInNote: "Tisdagar 08:30–11:30 är nu bokade som ostörd fokustid.",
+  },
+  {
+    id: "act-2",
+    title: "Tydliggöra eskalationsvägar, prioriteringar och rollmandat",
+    department: "Produkt & Teknik",
+    sourceArea: "Trygghetsenkät Q4",
+    owner: "Jessica Lind",
+    dueDate: "15 jan 2027",
+    progress: 45,
+    expectedLift: "+0,4 i trygghetsindex",
+    status: "Planerad",
+    checkInNote:
+      "Utkast till beslutsmatris granskas med teamledare denna vecka.",
+  },
+  {
+    id: "act-3",
+    title:
+      "Publicera sammanfattning av trygghetsmätningen till alla avdelningar",
+    department: "HR & Arbetsmiljö",
+    sourceArea: "Resultat & analys",
+    owner: "HR & Arbetsmiljö",
+    dueDate: "05 dec 2026",
+    progress: 100,
+    expectedLift: "100% transparens kring kollektivt utfall",
+    status: "Klar",
+    checkInNote:
+      "Sammanfattning publicerad med anonymitetströskel ≥ 5 svar.",
+  },
+];
+
+const INITIAL_INVITE_CODES: InviteCodeItem[] = [
+  {
+    id: "inv-1",
+    code: "FALK-PROD-2026",
+    department: "Produkt & Teknik",
+    role: "Medarbetare",
+    createdAt: "2026-11-15",
+    expiresLabel: "2027-03-31",
+    usesCount: 48,
+    maxUses: 80,
+    active: true,
+  },
+  {
+    id: "inv-2",
+    code: "FALK-CHEF-LEVERANS",
+    department: "Kundframgång & Leverans",
+    role: "Chef / Teamledare",
+    createdAt: "2026-11-20",
+    expiresLabel: "2027-02-28",
+    usesCount: 4,
+    maxUses: 6,
+    active: true,
+  },
+  {
+    id: "inv-3",
+    code: "FALK-MOD-Q3-OLD",
+    department: "Försäljning & Marknad",
+    role: "Moderator",
+    createdAt: "2026-08-01",
+    expiresLabel: "2026-10-31",
+    usesCount: 3,
+    maxUses: 5,
+    active: false,
+  },
+];
+
+const INITIAL_MEMBERS: OrgMemberRoleItem[] = [
+  {
+    id: "mem-1",
+    name: "Jessica Lind",
+    department: "HR & Arbetsmiljö",
+    role: "Admin",
+    lastActive: "Idag",
+  },
+  {
+    id: "mem-2",
+    name: "Henrik Berg",
+    department: "Kundframgång & Leverans",
+    role: "Chef / Teamledare",
+    lastActive: "Idag",
+  },
+  {
+    id: "mem-3",
+    name: "Astrid Nyström",
+    department: "Produkt & Teknik",
+    role: "Moderator",
+    lastActive: "Igår",
+  },
+  {
+    id: "mem-4",
+    name: "Marcus Holm",
+    department: "Försäljning & Marknad",
+    role: "HR / Arbetsmiljö",
+    lastActive: "2 dagar sedan",
+  },
+];
+
+const INITIAL_AUDIT_LOGS: AuditLogEntry[] = [
+  {
+    id: "log-1",
+    timestamp: "2026-12-10 18:10",
+    actor: "Jessica Lind (Admin)",
+    event: "Aggregerad analys visad för samtliga avdelningar",
+    privacyNote:
+      "Ingen individdata exponeras; tröskel ≥ 5 svar tillämpad.",
+  },
+  {
+    id: "log-2",
+    timestamp: "2026-12-09 14:25",
+    actor: "Henrik Berg (Chef / Teamledare)",
+    event: "Pulssamtal uppdaterat för Kundframgång & Leverans",
+    privacyNote:
+      "Anteckningar samlar endast teamövergripande fokusområden.",
+  },
+];
+
+const BASE_DEPT_METRICS = [
+  {
+    department: "Produkt & Teknik",
+    baseAccounts: 62,
+    baseWellbeing: 8.3,
+    baseSafety: 8.7,
+    baseWorkEnv: 8.1,
+    basePsych: 7.9,
+    baseLeadership: 8.5,
+    baseConvRate: 90,
+    collectiveNote:
+      "Hög teknisk trygghet och starkt ledarskap; enstaka önskemål om lugnare sprintavslut.",
+  },
+  {
+    department: "Kundframgång & Leverans",
+    baseAccounts: 79,
+    baseWellbeing: 7.5,
+    baseSafety: 8.0,
+    baseWorkEnv: 7.4,
+    basePsych: 7.1,
+    baseLeadership: 7.8,
+    baseConvRate: 84,
+    collectiveNote:
+      "Högt kundtryck under eftermiddagar; mötesfri förmiddag pågår som aktiv åtgärd.",
+  },
+  {
+    department: "Försäljning & Marknad",
+    baseAccounts: 44,
+    baseWellbeing: 7.2,
+    baseSafety: 7.8,
+    baseWorkEnv: 7.1,
+    basePsych: 6.8,
+    baseLeadership: 7.6,
+    baseConvRate: 77,
+    collectiveNote:
+      "Återhämtning efter kampanjperioder lyfts i kollektiva svar – planerat pulssamtal rekommenderas.",
+  },
+  {
+    department: "HR & Arbetsmiljö",
+    baseAccounts: 14,
+    baseWellbeing: 8.6,
+    baseSafety: 8.9,
+    baseWorkEnv: 8.5,
+    basePsych: 8.4,
+    baseLeadership: 8.6,
+    baseConvRate: 93,
+    collectiveNote:
+      "Stabil balans och god samtalstakt med tydlig uppföljning.",
+  },
+] as const;
+
+function isOrgAdminRole(role: OrgRole): boolean {
+  return role === "Admin";
+}
+
+function isDepartmentScopedRole(role: OrgRole): boolean {
+  return (
+    role === "HR / Arbetsmiljö" ||
+    role === "Chef / Teamledare" ||
+    role === "Moderator"
+  );
+}
+
+function canManageOrgAndRoles(role: OrgRole): boolean {
+  return isOrgAdminRole(role);
+}
+
+function canInviteRole(actorRole: OrgRole, targetRole: OrgRole): boolean {
+  if (actorRole === "Admin") return true;
+  if (
+    actorRole === "HR / Arbetsmiljö" ||
+    actorRole === "Chef / Teamledare" ||
+    actorRole === "Moderator"
+  ) {
+    return targetRole === "Medarbetare" || targetRole === "Moderator";
+  }
+  return false;
+}
+
+function canRunSurveysAndActions(role: OrgRole): boolean {
+  return (
+    role === "Admin" ||
+    role === "HR / Arbetsmiljö" ||
+    role === "Chef / Teamledare"
+  );
+}
+
+async function syncRowToSupabaseTable(
+  table: string,
+  row: Record<string, unknown>
+): Promise<boolean> {
+  try {
+    const { error } = await supabase.from(table).upsert(row);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+function FalkCompassLogo() {
+  return (
+    <div className="select-none">
+      <img
+        src="/falk-logo-light.png"
+        alt="FALK kompass och logotyp"
+        className="h-12 w-auto max-w-full object-contain"
+        style={{
+          filter:
+            "brightness(0) saturate(100%) invert(94%) sepia(9%) saturate(260%) hue-rotate(355deg) brightness(98%) contrast(94%)",
+        }}
+      />
+      <p className="mt-2.5 text-[12.5px] font-normal tracking-[0.02em] text-[#C8D0C2]">
+        En kompass med perspektiv
+      </p>
+    </div>
+  );
+}
+
+function SurveyRowIcon({ kind }: { kind: B2BSurvey["iconKind"] }) {
+  const cls = "h-4 w-4";
+  if (kind === "shield") {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.45"
+        className={cls}
+      >
+        <path d="M12 3l7 3v6c0 5-3.2 8-7 9-3.8-1-7-4-7-9V6l7-3Z" />
+      </svg>
+    );
+  }
+  if (kind === "leaf") {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.45"
+        className={cls}
+      >
+        <path d="M6 18C6 10 12 5 19 5c0 7-4 13-13 13Z" />
+        <path d="M6 18l6-6" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.45"
+      className={cls}
+    >
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="3.5" />
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+    </svg>
+  );
+}
+
+function MenuIcon({ name }: { name: NavKey }) {
+  const cls = "h-4 w-4 shrink-0";
+  switch (name) {
+    case "oversikt":
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          className={cls}
+        >
+          <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z" />
+        </svg>
+      );
+    case "enkater":
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          className={cls}
+        >
+          <rect x="5" y="3" width="14" height="18" rx="2" />
+          <path d="M9 8h6M9 12h6M9 16h4" />
+        </svg>
+      );
+    case "skapa-enkat":
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          className={cls}
+        >
+          <rect x="3" y="3" width="18" height="18" rx="3" />
+          <path d="M12 8v8M8 12h8" />
+        </svg>
+      );
+    case "samtal":
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          className={cls}
+        >
+          <path d="M21 12a8 8 0 0 1-8 8H7l-4 2 1.5-4.5A8 8 0 1 1 21 12Z" />
+          <path d="M8.5 11.5h7M8.5 15h4.5" />
+        </svg>
+      );
+    case "resultat-analys":
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          className={cls}
+        >
+          <path d="M6 20V11M12 20V5M18 20v-6" />
+        </svg>
+      );
+    case "atgarder-uppfoljning":
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          className={cls}
+        >
+          <circle cx="12" cy="12" r="8" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      );
+    case "organisation":
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          className={cls}
+        >
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="3.5" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a3.5 3.5 0 0 1 0 6.75" />
+        </svg>
+      );
+    case "installningar":
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          className={cls}
+        >
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+        </svg>
+      );
+    case "hjalp-support":
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          className={cls}
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="M9.5 9a2.5 2.5 0 0 1 4.6 1.3c0 1.7-2.1 2.2-2.1 3.7" />
+          <circle cx="12" cy="17.2" r="0.8" fill="currentColor" />
+        </svg>
+      );
+  }
+}
+
+export default function FalkB2BPortalPage() {
+  const [hydrated, setHydrated] = useState(false);
+  const [activeNav, setActiveNav] = useState<NavKey>("oversikt");
+  const [periodKey, setPeriodKey] = useState<"12m" | "6m" | "3m">("12m");
+  const [surveys, setSurveys] = useState<B2BSurvey[]>(INITIAL_SURVEYS);
+  const [conversations, setConversations] =
+    useState<B2BConversation[]>(INITIAL_CONVERSATIONS);
+  const [actions, setActions] = useState<B2BActionItem[]>(INITIAL_ACTIONS);
+  const [inviteCodes, setInviteCodes] =
+    useState<InviteCodeItem[]>(INITIAL_INVITE_CODES);
+  const [members, setMembers] = useState<OrgMemberRoleItem[]>(INITIAL_MEMBERS);
+  const [auditLogs, setAuditLogs] =
+    useState<AuditLogEntry[]>(INITIAL_AUDIT_LOGS);
+
+  const [currentUserRole, setCurrentUserRole] = useState<OrgRole>("Admin");
+  const [supabaseAuth, setSupabaseAuth] = useState<SupabaseAuthState>({
+    userId: null,
+    email: null,
+    hasActiveSeat: false,
+    orgMemberFound: false,
+    syncStatus: "Initierar",
   });
-  const [newSalaryQuestion, setNewSalaryQuestion] = useState("");
-  const [salaryAnswers, setSalaryAnswers] = useState<{
-    employer: Record<number, string>;
-    employee: Record<number, string>;
-  }>({
-    employer: {},
-    employee: {},
-  });
-  const [salarySummary, setSalarySummary] = useState("");
-  const [copiedSalarySummary, setCopiedSalarySummary] = useState(false);
 
-  const loadOrganizationData = useCallback(
-    async (dept: string = "") => {
-      setLoadingData(true);
-      setErrorMsg("");
-      setAccessDeniedMsg("");
+  const [openMenuSurveyId, setOpenMenuSurveyId] = useState<string | null>(null);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
-      try {
-        const headers = await getAuthHeaders();
-        const analyticsUrl = new URL(`${BACKEND_URL}/api/b2b/org/analytics`);
-        if (dept.trim()) {
-          analyticsUrl.searchParams.set("department", dept.trim());
-        }
+  // Skapa enkät + inline-redigering + FALK-assistent
+  const [builderCategory, setBuilderCategory] =
+    useState<SurveyCategory>("Trygghetsenkät");
+  const [builderDepartment, setBuilderDepartment] = useState<string>(
+    DEPARTMENTS[0]
+  );
+  const [builderTitle, setBuilderTitle] = useState("Trygghetsenkät – Q1");
+  const [builderDeadline, setBuilderDeadline] = useState("2027-02-28");
+  const [builderTarget, setBuilderTarget] = useState<number>(64);
+  const [builderQuestions, setBuilderQuestions] = useState<SurveyQuestionItem[]>(
+    CATEGORY_STARTER_QUESTIONS.Trygghetsenkät
+  );
+  const [builderTab, setBuilderTab] = useState<
+    "bygg" | "forhandsgranska" | "utskick"
+  >("bygg");
 
-        const [analyticsRes, membersRes] = await Promise.all([
-          fetch(analyticsUrl.toString(), { method: "GET", headers }),
-          fetch(`${BACKEND_URL}/api/b2b/org/members`, { method: "GET", headers }),
-        ]);
+  // Inline-redigering av befintlig fråga
+  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
+  const [editQPrompt, setEditQPrompt] = useState("");
+  const [editQRequired, setEditQRequired] = useState(true);
+  const [editQOptionsText, setEditQOptionsText] = useState("");
+  const [editQMatrixRowsText, setEditQMatrixRowsText] = useState("");
 
-        const analyticsJson = await analyticsRes.json().catch(() => ({}));
-        const membersJson = await membersRes.json().catch(() => ({}));
-
-        if (analyticsRes.status === 401 || membersRes.status === 401) {
-          setSessionEmail(null);
-          setSessionUserId(null);
-          setCallerRole(null);
-          return;
-        }
-
-        if (analyticsRes.status === 403 || membersRes.status === 403) {
-          setAccessDeniedMsg(
-            analyticsJson.message ||
-              membersJson.message ||
-              "Ditt konto saknar behörighet som HR- eller organisationsadministratör."
-          );
-          setOrgInfo(null);
-          setAnalytics(null);
-          setMembers([]);
-          setInvites([]);
-          setCallerRole(null);
-          return;
-        }
-
-        if (!analyticsRes.ok) {
-          throw new Error(analyticsJson.message || "Kunde inte hämta organisationsanalys.");
-        }
-        if (!membersRes.ok) {
-          throw new Error(membersJson.message || "Kunde inte hämta organisationsmedlemmar.");
-        }
-
-        setOrgInfo({
-          ...(analyticsJson.organization || {}),
-          ...(membersJson.organization || {}),
-        });
-        setAnalytics(analyticsJson.analytics || {});
-        setMembers(Array.isArray(membersJson.members) ? membersJson.members : []);
-        setInvites(Array.isArray(membersJson.invites) ? membersJson.invites : []);
-        const resolvedRole =
-          membersJson.caller_role ||
-          membersJson.current_user_role ||
-          analyticsJson.caller_role ||
-          analyticsJson.role ||
-          null;
-        if (resolvedRole) {
-          setCallerRole(resolvedRole);
-        }
-      } catch (err: any) {
-        const rawMsg = err?.message || "";
-        setErrorMsg(
-          rawMsg === "Failed to fetch"
-            ? `Kunde inte nå backend (${BACKEND_URL}). Kontrollera att API-servern är igång och nåbar.`
-            : rawMsg || "Ett oväntat fel uppstod vid hämtning av organisationsdata."
-        );
-      } finally {
-        setLoadingData(false);
-      }
-    },
-    []
+  // Ny fråga-formulär enligt frågetypsmatris
+  const [newQType, setNewQType] = useState<QuestionType>("skala");
+  const [newQPrompt, setNewQPrompt] = useState("");
+  const [newQRequired, setNewQRequired] = useState(true);
+  const [newQOptionsText, setNewQOptionsText] = useState(
+    "Alternativ 1\nAlternativ 2\nAlternativ 3\nAnnat (ange)"
+  );
+  const [newQMatrixRowsText, setNewQMatrixRowsText] = useState(
+    "Påstående 1 i matrisen\nPåstående 2 i matrisen"
+  );
+  const [newQScaleMin, setNewQScaleMin] = useState("1 = Lågt / Instämmer inte");
+  const [newQScaleMax, setNewQScaleMax] = useState("10 = Högt / Instämmer helt");
+  const [newQMaxSelections, setNewQMaxSelections] = useState<number>(3);
+  const [newQConsentNote, setNewQConsentNote] = useState(
+    "OBS: Kontaktfält bryter anonymitet. Används endast med aktivt samtycke enligt GDPR."
   );
 
-  useEffect(() => {
-    let mounted = true;
-    async function initAuth() {
-      if (!supabase) {
-        if (mounted) setAuthChecking(false);
-        return;
-      }
-      const { data } = await supabase.auth.getSession();
-      const user = data?.session?.user || null;
-      const email = user?.email || null;
-      const uid = user?.id || null;
-      if (email && mounted) {
-        setSessionUserId(uid);
-        await loadOrganizationData("");
-      }
-      if (mounted) {
-        setSessionUserId(uid);
-        setSessionEmail(email);
-        setAuthChecking(false);
-      }
-    }
-    initAuth();
-    return () => {
-      mounted = false;
+  // FALK assistent i Skapa enkät
+  const [falkInput, setFalkInput] = useState("");
+  const [falkMessages, setFalkMessages] = useState<FalkAssistantMessage[]>([
+    {
+      id: "falk-init-1",
+      role: "falk",
+      text: "Hej! Jag är FALK och hjälper dig bygga, bolla och optimera din enkät för vald avdelning. Du kan ge mig direkta kommandon (t.ex. 'lägg till matrisfråga om återhämtning', 'skärp ledarskapsfrågorna' eller 'optimera enkäten') eller svara på mina fördjupningsfrågor.",
+      followUpQuestions: [
+        "Vill du att enkäten fokuserar mest på en tidig signal (kort pulskoll) eller en djupare kvartalsanalys?",
+        "Finns det ett specifikt team- eller ledarskapsfokus vi bör förtydliga i frågorna?",
+      ],
+    },
+  ]);
+
+  // Samtal (Medarbetarsamtal, Pulssamtal, Lönesamtal) + Moderator
+  const [activeConvType, setActiveConvType] =
+    useState<ConversationType>("Medarbetarsamtal");
+  const [moderatorOpen, setModeratorOpen] = useState(false);
+  const [moderatorDept, setModeratorDept] = useState<string>(DEPARTMENTS[0]);
+  const [moderatorPromptInput, setModeratorPromptInput] = useState("");
+  const [moderatorNotes, setModeratorNotes] = useState<string[]>([
+    "Inled med anonymitetsram och trygga samtalsspelregler – inga enskilda svar eller citat som kan härledas.",
+    "Lyft först vad som fungerar väl i gruppen innan ni utforskar flaskhalsar och nästa steg.",
+  ]);
+  const [convTopic, setConvTopic] = useState("");
+  const [convDept, setConvDept] = useState<string>(DEPARTMENTS[0]);
+  const [convParticipantRole, setConvParticipantRole] = useState(
+    "Medarbetare & närmaste chef"
+  );
+  const [convFacilitator, setConvFacilitator] = useState("Jessica Lind");
+  const [convDateLabel, setConvDateLabel] = useState("19 dec 2026 · 10:00");
+  const [convSummary, setConvSummary] = useState("");
+
+  // Resultat & analys
+  const [selectedAnalysisDept, setSelectedAnalysisDept] = useState<string>("Alla");
+
+  // Åtgärder & uppföljning
+  const [newActionTitle, setNewActionTitle] = useState("");
+  const [newActionDept, setNewActionDept] = useState<string>(DEPARTMENTS[1]);
+  const [newActionOwner, setNewActionOwner] = useState("Henrik Berg");
+  const [newActionDueDate, setNewActionDueDate] = useState("2027-02-15");
+  const [newActionLift, setNewActionLift] = useState("+0,4 i berört index");
+
+  // Organisation (inbjudningskoder + roller + kodinlösen)
+  const [inviteDept, setInviteDept] = useState<string>(DEPARTMENTS[0]);
+  const [inviteRole, setInviteRole] = useState<OrgRole>("Medarbetare");
+  const [inviteMaxUses, setInviteMaxUses] = useState<number>(25);
+  const [inviteExpiresLabel, setInviteExpiresLabel] = useState("2027-06-30");
+  const [inviteFilter, setInviteFilter] = useState<
+    "alla" | "aktiva" | "inaktiva"
+  >("alla");
+  const [redeemCodeInput, setRedeemCodeInput] = useState("");
+
+  // Inställningar
+  const [orgName, setOrgName] = useState("Nordisk Perspektiv AB");
+  const [anonymityThreshold, setAnonymityThreshold] = useState(5);
+  const [autoReminders, setAutoReminders] = useState(true);
+
+  const triggerBanner = (msg: string) => {
+    setStatusBanner(msg);
+    window.setTimeout(() => {
+      setStatusBanner((prev) => (prev === msg ? null : prev));
+    }, 4500);
+  };
+
+  const appendAuditLog = (event: string, privacyNote: string) => {
+    const entry: AuditLogEntry = {
+      id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString().slice(0, 16).replace("T", " "),
+      actor: `Jessica Lind (${currentUserRole})`,
+      event,
+      privacyNote,
     };
-  }, [loadOrganizationData]);
-
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!supabase) return;
-    setLoginLoading(true);
-    setLoginError("");
-    try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: loginEmail.trim(),
-        password: loginPassword,
-      });
-      if (error) throw error;
-      const email = data?.user?.email || loginEmail.trim();
-      const uid = data?.user?.id || null;
-      setSessionUserId(uid);
-      setLoginPassword("");
-      await loadOrganizationData(departmentFilter);
-      setSessionEmail(email);
-    } catch (err: any) {
-      setLoginError(err?.message || "Inloggningen misslyckades. Kontrollera e-post och lösenord.");
-    } finally {
-      setLoginLoading(false);
-    }
+    setAuditLogs((prev) => [entry, ...prev.slice(0, 29)]);
   };
-
-  const handleLogout = async () => {
-    if (supabase) {
-      await supabase.auth.signOut();
-    }
-    setSessionEmail(null);
-    setSessionUserId(null);
-    setCallerRole(null);
-    setOrgInfo(null);
-    setAnalytics(null);
-    setMembers([]);
-    setInvites([]);
-    setAccessDeniedMsg("");
-    setSuccessMsg("");
-    setErrorMsg("");
-  };
-
-  const handleRedeemOrgCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!redeemCode.trim()) return;
-    setRedeemLoading(true);
-    setErrorMsg("");
-    setSuccessMsg("");
-    try {
-      const headers = await getAuthHeaders();
-      const res = await fetch(`${BACKEND_URL}/api/b2b/join`, {
-        method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({ invite_code: redeemCode.trim() }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.message || "Koden kunde inte aktiveras.");
-      }
-      setRedeemCode("");
-      setSuccessMsg(data.message || "Organisationskoden har aktiverats.");
-      await loadOrganizationData(departmentFilter);
-    } catch (err: any) {
-      setErrorMsg(err?.message || "Fel vid aktivering av organisationskod.");
-    } finally {
-      setRedeemLoading(false);
-    }
-  };
-
-  const handleDepartmentChange = async (newDept: string) => {
-    setDepartmentFilter(newDept);
-    await loadOrganizationData(newDept);
-  };
-
-  const handleCreateInvite = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setCreatingInvite(true);
-    setErrorMsg("");
-    setSuccessMsg("");
-    try {
-      const headers = await getAuthHeaders();
-      const res = await fetch(`${BACKEND_URL}/api/b2b/org/members`, {
-        method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "create_invite",
-          org_id: orgInfo?.id,
-          role: inviteRole,
-          department: inviteDepartment.trim() || null,
-          email: inviteEmail.trim() || null,
-          max_uses: Number(inviteMaxUses) || 1,
-          expires_in_days: Number(inviteExpiresDays) || 30,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.message || "Kunde inte skapa inbjudningskod.");
-      }
-      setInviteDepartment("");
-      setInviteEmail("");
-      setSuccessMsg(
-        data?.invite?.invite_code
-          ? `Ny inbjudningskod skapad: ${data.invite.invite_code}`
-          : "Ny inbjudningskod skapad."
-      );
-      await loadOrganizationData(departmentFilter);
-    } catch (err: any) {
-      setErrorMsg(err?.message || "Fel vid skapande av inbjudningskod.");
-    } finally {
-      setCreatingInvite(false);
-    }
-  };
-
-  const handleCopyCode = (code: string) => {
-    navigator.clipboard?.writeText(code);
-    setCopiedCode(code);
-    setTimeout(() => setCopiedCode(null), 2500);
-  };
-
-  const startEditMember = (m: OrgMember) => {
-    setEditingMemberId(m.id);
-    setEditRole(m.role);
-    setEditDepartment(m.department || "");
-  };
-
-  const handleSaveMember = async (memberId: string) => {
-    setSavingMember(true);
-    setErrorMsg("");
-    setSuccessMsg("");
-    try {
-      const headers = await getAuthHeaders();
-      const res = await fetch(`${BACKEND_URL}/api/b2b/org/members`, {
-        method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "update_member",
-          org_id: orgInfo?.id,
-          member_id: memberId,
-          role: editRole,
-          department: editDepartment.trim() || null,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.message || "Kunde inte uppdatera medlem.");
-      }
-      setEditingMemberId(null);
-      setSuccessMsg("Medlemmens roll och avdelning har uppdaterats.");
-      await loadOrganizationData(departmentFilter);
-    } catch (err: any) {
-      setErrorMsg(err?.message || "Fel vid uppdatering av medlem.");
-    } finally {
-      setSavingMember(false);
-    }
-  };
-
-  const handleAddPulseQuestion = () => {
-    const trimmed = newPulseQuestion.trim();
-    if (!trimmed) return;
-    setPulseQuestions((prev) => [...prev, trimmed]);
-    setNewPulseQuestion("");
-  };
-
-  const handleUpdatePulseQuestion = (idx: number, val: string) => {
-    setPulseQuestions((prev) => prev.map((q, i) => (i === idx ? val : q)));
-  };
-
-  const handleRemovePulseQuestion = (idx: number) => {
-    setPulseQuestions((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== idx)));
-  };
-
-  const handleDispatchPulseToReminders = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setDispatchingPulse(true);
-    setErrorMsg("");
-    setSuccessMsg("");
-    try {
-      const cleanQs = pulseQuestions.map((q) => q.trim()).filter(Boolean);
-      if (cleanQs.length === 0) {
-        throw new Error("Lägg till minst en pulsmätningsfråga.");
-      }
-      const headers = await getAuthHeaders();
-      const res = await fetch(`${BACKEND_URL}/api/b2b/org/pulse-dispatch`, {
-        method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          org_id: orgInfo?.id,
-          title: pulseTitle.trim() || "Team-pulsmätning",
-          questions: cleanQs,
-          frequency: pulseFrequency,
-          remind_at: pulseRemindAt ? new Date(pulseRemindAt).toISOString() : null,
-          member_ids: pulseTargetAll ? null : selectedPulseMemberIds,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.message || "Kunde inte skicka ut pulsmätningen till Påminnelser.");
-      }
-      setSuccessMsg(
-        `Pulsmätningen skickades till Påminnelser (${data.dispatched_count ?? 0} mottagare).`
-      );
-    } catch (err: any) {
-      setErrorMsg(err?.message || "Fel vid utskick av pulsmätning.");
-    } finally {
-      setDispatchingPulse(false);
-    }
-  };
-
-  const handleAddSalaryQuestion = () => {
-    const trimmed = newSalaryQuestion.trim();
-    if (!trimmed) return;
-    setSalaryQuestions((prev) => ({
-      ...prev,
-      [salaryRole]: [...prev[salaryRole], trimmed],
-    }));
-    setNewSalaryQuestion("");
-  };
-
-  const handleUpdateSalaryQuestion = (idx: number, val: string) => {
-    setSalaryQuestions((prev) => ({
-      ...prev,
-      [salaryRole]: prev[salaryRole].map((q, i) => (i === idx ? val : q)),
-    }));
-  };
-
-  const handleRemoveSalaryQuestion = (idx: number) => {
-    setSalaryQuestions((prev) => {
-      if (prev[salaryRole].length <= 1) return prev;
-      return {
-        ...prev,
-        [salaryRole]: prev[salaryRole].filter((_, i) => i !== idx),
-      };
-    });
-  };
-
-  const handleResetSalaryQuestions = () => {
-    setSalaryQuestions((prev) => ({
-      ...prev,
-      [salaryRole]:
-        salaryRole === "employer"
-          ? [
-              "Hur tydligt har medarbetarens leverans, ansvar och bidrag till helheten varit under perioden?",
-              "Hur förhåller sig nuvarande lön och ersättningsstruktur till rollens ansvar, marknadsläge och intern balans?",
-              "Vilka konkreta förväntningar, mål eller utvecklingssteg behöver vara tydliga inför nästa period?",
-            ]
-          : [
-              "Vilka konkreta resultat, ansvarstaganden och bidrag vill jag lyfta fram från perioden som gått?",
-              "Hur har min roll och mitt ansvar utvecklats i förhållande till min nuvarande lön och villkor?",
-              "Vilka förväntningar, mandat eller utvecklingsmål driver min riktning och motivation framåt?",
-            ],
-    }));
-  };
-
-  const handleGenerateSalarySummary = () => {
-    const roleLabel = salaryRole === "employer" ? "Arbetsgivare / Chef" : "Medarbetare";
-    const qs = salaryQuestions[salaryRole].map((q) => q.trim()).filter(Boolean);
-    const ansMap = salaryAnswers[salaryRole] || {};
-    const items = qs.map((q, idx) => {
-      const note = (ansMap[idx] || "").trim() || "Ingen anteckning ifylld ännu";
-      return `${idx + 1}. ${q}
-   Notering: ${note}`;
-    });
-    setSalarySummary(`Lönesamtalsunderlag (${roleLabel}):
-
-` + items.join("\n\n"));
-    setCopiedSalarySummary(false);
-  };
-
-  const handleCopySalarySummary = () => {
-    if (!salarySummary) return;
-    navigator.clipboard?.writeText(salarySummary);
-    setCopiedSalarySummary(true);
-    setTimeout(() => setCopiedSalarySummary(false), 2500);
-  };
-
-  const handleGenerateJointPulseSummary = () => {
-    const cleanQs = pulseQuestions.map((q) => q.trim()).filter(Boolean);
-    const lines = cleanQs.map((q, idx) => {
-      const ans = (jointPulseAnswers[idx] || "").trim() || "Ingen gemensam notering angiven";
-      return `- ${q}: ${ans}`;
-    });
-    if (jointPulseNotes.trim()) {
-      lines.push(`- Gemensamt nästa steg / överenskommelse: ${jointPulseNotes.trim()}`);
-    }
-    setJointPulseSummary(
-      `Gemensam pulssession (${pulseTitle.trim() || "Pulsmätning"}):
-` + lines.join("\n")
-    );
-  };
-
-  const handleDispatchSafetySurvey = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSafetyStatusMsg(null);
-    const activeQs =
-      surveyTrack === "safety"
-        ? safetyQuestions
-        : surveyTrack === "work_env"
-          ? workEnvQuestions
-          : [...safetyQuestions, ...workEnvQuestions];
-    const cleanQs = activeQs.map((q) => q.trim()).filter(Boolean);
-    if (cleanQs.length === 0) {
-      setSafetyStatusMsg("Lägg till minst en fråga till enkäten.");
-      return;
-    }
-    setSafetyDispatching(true);
-    try {
-      const headers = await getAuthHeaders();
-      const trackPrefix =
-        surveyTrack === "work_env"
-          ? "[Arbetsmiljöenkät]"
-          : surveyTrack === "both"
-            ? "[Trygghet & Arbetsmiljö]"
-            : "[Trygghetsenkät]";
-      const rawTitle = safetyTitle.trim() || "Trygghets- & arbetsmiljöenkät";
-      const dispatchTitle = rawTitle.startsWith("[") ? rawTitle : `${trackPrefix} ${rawTitle}`;
-      const res = await fetch(`${BACKEND_URL}/api/b2b/org/safety-survey-dispatch`, {
-        method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          org_id: orgInfo?.id,
-          title: dispatchTitle,
-          survey_track: surveyTrack,
-          questions: cleanQs,
-          frequency: safetyFrequency,
-          remind_at: safetyRemindAt ? new Date(safetyRemindAt).toISOString() : null,
-          member_ids: safetyTargetAll ? null : selectedSafetyMemberIds,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.message || "Kunde inte skicka ut trygghetsenkäten till Påminnelser.");
-      }
-      setSafetyStatusMsg(
-        `Trygghetsenkäten skickades till Påminnelser för ${data.dispatched_count ?? "valda"} medarbetare.`
-      );
-    } catch (err: any) {
-      setSafetyStatusMsg(err?.message || "Kunde inte skicka ut trygghetsenkäten.");
-    } finally {
-      setSafetyDispatching(false);
-    }
-  };
-
-  const handleDispatchOneOnOne = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setOneOnOneStatusMsg(null);
-    const cleanQs = oneOnOneQuestions.map((q) => q.trim()).filter(Boolean);
-    if (cleanQs.length === 0) {
-      setOneOnOneStatusMsg("Lägg till minst en fråga till medarbetarsamtalet.");
-      return;
-    }
-    setOneOnOneDispatching(true);
-    try {
-      const headers = await getAuthHeaders();
-      const res = await fetch(`${BACKEND_URL}/api/b2b/org/one-on-one-dispatch`, {
-        method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          org_id: orgInfo?.id,
-          title: oneOnOneTitle.trim() || "Medarbetarsamtal",
-          questions: cleanQs,
-          frequency: oneOnOneFrequency,
-          remind_at: oneOnOneRemindAt ? new Date(oneOnOneRemindAt).toISOString() : null,
-          member_ids: oneOnOneTargetAll ? null : selectedOneOnOneMemberIds,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.message || "Kunde inte skicka ut medarbetarsamtalet till Påminnelser.");
-      }
-      setOneOnOneStatusMsg(
-        `Underlag för medarbetarsamtal skickades till Påminnelser för ${data.dispatched_count ?? "valda"} medarbetare.`
-      );
-    } catch (err: any) {
-      setOneOnOneStatusMsg(err?.message || "Kunde inte skicka ut medarbetarsamtalet.");
-    } finally {
-      setOneOnOneDispatching(false);
-    }
-  };
-
-  const handleGenerateJointOneOnOneSummary = () => {
-    const cleanQs = oneOnOneQuestions.map((q) => q.trim()).filter(Boolean);
-    const lines = cleanQs.map((q, idx) => {
-      const ans = (jointOneOnOneAnswers[idx] || "").trim() || "Ingen notering angiven";
-      return `- ${q}: ${ans}`;
-    });
-    if (jointOneOnOneNotes.trim()) {
-      lines.push(`- Gemensam överenskommelse / nästa steg: ${jointOneOnOneNotes.trim()}`);
-    }
-    setJointOneOnOneSummary(
-      `Sammanfattning medarbetarsamtal (${oneOnOneTitle.trim() || "Medarbetarsamtal"}):\n` +
-        lines.join("\n")
-    );
-    setCopiedOneOnOneSummary(false);
-  };
-
-  const handleCopyOneOnOneSummary = async () => {
-    if (!jointOneOnOneSummary) return;
-    try {
-      await navigator.clipboard.writeText(jointOneOnOneSummary);
-      setCopiedOneOnOneSummary(true);
-      setTimeout(() => setCopiedOneOnOneSummary(false), 2500);
-    } catch {
-      setOneOnOneStatusMsg("Kunde inte kopiera sammanfattningen automatiskt.");
-    }
-  };
-
-  const handleApplyTemplateToPulse = (questions: string[], title: string) => {
-    setPulseTitle(title);
-    setPulseQuestions(questions);
-  };
-
-  const handleApplyTemplateToSafety = (questions: string[], title: string) => {
-    setSafetyTitle(title);
-    setSafetyQuestions(questions);
-  };
-
-  const handleApplyTemplateToOneOnOne = (questions: string[], title: string) => {
-    setOneOnOneTitle(title);
-    setOneOnOneQuestions(questions);
-  };
-
-  const handleAddActionItem = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = newActionText.trim();
-    if (!clean) return;
-    setB2bActionItems((prev) => [
-      ...prev,
-      {
-        id: `act-${Date.now()}`,
-        source: newActionSource,
-        text: clean,
-        ownerLabel: "Chef & medarbetare",
-        done: false,
-      },
-    ]);
-    setNewActionText("");
-  };
-
-  const handleDispatchFollowupReminders = async () => {
-    setFollowupStatusMsg(null);
-    const openItems = b2bActionItems.filter((a) => !a.done).map((a) => `${a.text} (${a.source})`);
-    const itemsToSend = openItems.length > 0 ? openItems : b2bActionItems.map((a) => a.text);
-    if (itemsToSend.length === 0) {
-      setFollowupStatusMsg("Lägg till minst en handlingspunkt innan du skickar uppföljning.");
-      return;
-    }
-    setFollowupDispatching(true);
-    try {
-      const headers = await getAuthHeaders();
-      const res = await fetch(`${BACKEND_URL}/api/b2b/org/followup-dispatch`, {
-        method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          org_id: orgInfo?.id,
-          title: "Uppföljning av samtal & handlingspunkter",
-          questions: itemsToSend.slice(0, 8),
-          frequency: "once",
-          member_ids: null,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.message || "Kunde inte skicka uppföljningspåminnelser.");
-      }
-      setFollowupStatusMsg(
-        `Uppföljningspåminnelser skickades till Påminnelser för ${data.dispatched_count ?? "aktiva"} medlemmar.`
-      );
-    } catch (err: any) {
-      setFollowupStatusMsg(err?.message || "Kunde inte skicka uppföljningspåminnelser.");
-    } finally {
-      setFollowupDispatching(false);
-    }
-  };
-
-  const activeMembersList = members.filter((m) => m.status === "active");
-  const activeMemberCount = activeMembersList.length;
-  const kAnonymityMet = activeMemberCount >= 5;
-
-  const buildExecutiveReportText = () => {
-    const openActs = b2bActionItems.filter((a) => !a.done);
-    return [
-      `FALK B2B – Samlat arbetsgivarunderlag (${orgInfo?.name || "Organisation"})`,
-      `Aktiva medlemmar: ${activeMemberCount} | Anonymitetströskel (minst 5 personer): ${kAnonymityMet ? "Uppfylld (minst 5)" : "Ej uppfylld – små teaminsikter döljs"}`,
-      `Aktivt teamfilter: ${selectedTeamFilter}`,
-      `Öppna handlingspunkter (${openActs.length}):`,
-      ...(openActs.length > 0 ? openActs.map((a) => `- [${a.source}] ${a.text}`) : ["- Inga öppna handlingspunkter"]),
-      jointOneOnOneSummary ? `\n${jointOneOnOneSummary}` : "",
-    ]
-      .filter(Boolean)
-      .join("\n");
-  };
-
-  const handleCopyReportText = async () => {
-    try {
-      await navigator.clipboard.writeText(buildExecutiveReportText());
-      setReportFormatMsg("Samlat B2B-underlag kopierat till urklipp.");
-      setTimeout(() => setReportFormatMsg(null), 2500);
-    } catch {
-      setReportFormatMsg("Kunde inte kopiera underlaget automatiskt.");
-    }
-  };
-
-  const handleDownloadReportJson = () => {
-    try {
-      const payload = {
-        organization: orgInfo?.name || "Organisation",
-        generated_at: new Date().toISOString(),
-        active_members: activeMemberCount,
-        k_anonymity_min_5_met: kAnonymityMet,
-        team_filter: selectedTeamFilter,
-        action_items: b2bActionItems,
-        one_on_one_summary: jointOneOnOneSummary || null,
-      };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "falk-b2b-underlag.json";
-      link.click();
-      URL.revokeObjectURL(url);
-      setReportFormatMsg("JSON-underlag (falk-b2b-underlag.json) nedladdat.");
-      setTimeout(() => setReportFormatMsg(null), 2500);
-    } catch {
-      setReportFormatMsg("Kunde inte ladda ner JSON-underlaget.");
-    }
-  };
-
-  const handleRevokeMember = async (member: OrgMember) => {
-    const label = member.email || member.user_id;
-    if (!window.confirm(`Vill du återkalla organisationssätet för ${label}?`)) {
-      return;
-    }
-    setRevokingMemberId(member.id);
-    setErrorMsg("");
-    setSuccessMsg("");
-    try {
-      const headers = await getAuthHeaders();
-      const url = new URL(`${BACKEND_URL}/api/b2b/org/members`);
-      url.searchParams.set("member_id", member.id);
-      if (orgInfo?.id) url.searchParams.set("org_id", orgInfo.id);
-
-      const res = await fetch(url.toString(), {
-        method: "DELETE",
-        headers,
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.message || "Kunde inte återkalla organisationssätet.");
-      }
-      setSuccessMsg(data.message || "Organisationssätet har återkallats.");
-      await loadOrganizationData(departmentFilter);
-    } catch (err: any) {
-      setErrorMsg(err?.message || "Fel vid återkallande av säte.");
-    } finally {
-      setRevokingMemberId(null);
-    }
-  };
-
-  const availableDepartments = useMemo(() => {
-    const set = new Set<string>();
-    members.forEach((m) => {
-      if (m.department && m.department.trim()) set.add(m.department.trim());
-    });
-    invites.forEach((i) => {
-      if (i.department && i.department.trim()) set.add(i.department.trim());
-    });
-    return Array.from(set).sort((a, b) => a.localeCompare(b, "sv"));
-  }, [members, invites]);
-
-  const effectiveRole = useMemo(() => {
-    if (callerRole) return callerRole;
-    const me = members.find(
-      (m) =>
-        m.status === "active" &&
-        ((sessionUserId && m.user_id === sessionUserId) ||
-          (sessionEmail && m.email && m.email.toLowerCase() === sessionEmail.toLowerCase()))
-    );
-    return me?.role || "member";
-  }, [callerRole, members, sessionUserId, sessionEmail]);
-
-  const [surveyFilterTab, setSurveyFilterTab] = useState<"alla" | "active" | "draft" | "archived">("alla");
-  const [portalSurveys, setPortalSurveys] = useState<SurveyRecord[]>([]);
-  const [b2bSurveyTitle, setB2bSurveyTitle] = useState<string>("Sammanslagen Trygghets- & Arbetsmiljöenkät");
-  const [b2bSurveyTrack, setB2bSurveyTrack] = useState<SurveyTrackId>("combined");
-  const [b2bSurveyStatus, setB2bSurveyStatus] = useState<SurveyStatus>("active");
-  const [b2bAnonymityMode, setB2bAnonymityMode] = useState<AnonymityMode>("anonymous_group");
-  const [b2bConsentText, setB2bConsentText] = useState<string>(DEFAULT_CONSENT_TEXT);
-  const [b2bSurveyQuestions, setB2bSurveyQuestions] = useState<LocalSurveyQuestion[]>(() => buildDefaultQuestionsForTrack("combined"));
-  const [b2bPublishedLink, setB2bPublishedLink] = useState<string>("");
-  const [b2bSurveyMsg, setB2bSurveyMsg] = useState<string>("");
-  const [b2bNewQuestionKind, setB2bNewQuestionKind] = useState<StoredQuestionKind>("scale");
 
   useEffect(() => {
-    if (!sessionEmail) return;
     let active = true;
-    listPublishedSurveys().then((list: SurveyRecord[]) => {
-      if (active) setPortalSurveys(list);
-    }).catch(() => {});
+    let restoredFromLocal = false;
+
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<PersistedB2BState>;
+        if (parsed.periodKey) setPeriodKey(parsed.periodKey);
+        if (Array.isArray(parsed.surveys) && parsed.surveys.length > 0) {
+          setSurveys(parsed.surveys);
+          restoredFromLocal = true;
+        }
+        if (Array.isArray(parsed.conversations) && parsed.conversations.length > 0)
+          setConversations(parsed.conversations);
+        if (Array.isArray(parsed.actions) && parsed.actions.length > 0)
+          setActions(parsed.actions);
+        if (Array.isArray(parsed.inviteCodes) && parsed.inviteCodes.length > 0)
+          setInviteCodes(parsed.inviteCodes);
+        if (Array.isArray(parsed.members) && parsed.members.length > 0)
+          setMembers(parsed.members);
+        if (Array.isArray(parsed.auditLogs) && parsed.auditLogs.length > 0)
+          setAuditLogs(parsed.auditLogs);
+        if (typeof parsed.orgName === "string" && parsed.orgName.trim())
+          setOrgName(parsed.orgName);
+        if (typeof parsed.anonymityThreshold === "number")
+          setAnonymityThreshold(parsed.anonymityThreshold);
+        if (typeof parsed.autoReminders === "boolean")
+          setAutoReminders(parsed.autoReminders);
+        if (parsed.currentUserRole) setCurrentUserRole(parsed.currentUserRole);
+      }
+    } catch {
+      // Ignorera korrupt lokal cache
+    }
+
+    async function hydrateFromSupabase() {
+      try {
+        const { data: userRes } = await supabase.auth.getUser();
+        let user = userRes?.user ?? null;
+        if (!user) {
+          const { data: sessRes } = await supabase.auth.getSession();
+          user = sessRes?.session?.user ?? null;
+        }
+
+        if (!active) return;
+
+        if (!user) {
+          setSupabaseAuth({
+            userId: null,
+            email: null,
+            hasActiveSeat: false,
+            orgMemberFound: false,
+            syncStatus: restoredFromLocal ? "Lokal fallback" : "Initierar",
+          });
+          setHydrated(true);
+          return;
+        }
+
+        let memberFound = false;
+        let detectedRole: OrgRole | null = null;
+
+        const { data: orgRows, error: orgErr } = await supabase
+          .from("org_members")
+          .select("id, status, role")
+          .eq("user_id", user.id)
+          .limit(5);
+
+        if (!orgErr && Array.isArray(orgRows) && orgRows.length > 0) {
+          const activeRow = orgRows.find((r: Record<string, unknown>) => {
+            const st = String(r?.status || "active").toLowerCase();
+            return st !== "revoked" && st !== "inactive";
+          });
+          if (activeRow) {
+            memberFound = true;
+            const rawRole = String(activeRow.role || "").toLowerCase();
+            if (rawRole.includes("admin")) detectedRole = "Admin";
+            else if (rawRole.includes("hr")) detectedRole = "HR / Arbetsmiljö";
+            else if (rawRole.includes("chef") || rawRole.includes("manager"))
+              detectedRole = "Chef / Teamledare";
+            else if (rawRole.includes("mod")) detectedRole = "Moderator";
+            else detectedRole = "Medarbetare";
+          }
+        }
+
+        if (!memberFound) {
+          const { data: altRows, error: altErr } = await supabase
+            .from("organization_members")
+            .select("id, status, role")
+            .eq("user_id", user.id)
+            .limit(5);
+          if (!altErr && Array.isArray(altRows) && altRows.length > 0) {
+            const activeAlt = altRows.find((r: Record<string, unknown>) => {
+              const st = String(r?.status || "active").toLowerCase();
+              return st !== "revoked" && st !== "inactive";
+            });
+            if (activeAlt) memberFound = true;
+          }
+        }
+
+        let seatActive = memberFound;
+        try {
+          const { data: seatRpc, error: seatErr } = await supabase.rpc(
+            "user_has_active_b2b_seat",
+            { p_user_id: user.id }
+          );
+          if (!seatErr && seatRpc === true) {
+            seatActive = true;
+          }
+        } catch {
+          // Behåll medlemsstatus om RPC inte är tillgänglig
+        }
+
+        // Försök läsa ev. sparade enkäter från b2b_surveys om tabellen finns
+        let remoteSynced = false;
+        try {
+          const { data: srvRows, error: srvErr } = await supabase
+            .from("b2b_surveys")
+            .select("*")
+            .limit(25);
+          if (!srvErr && Array.isArray(srvRows) && srvRows.length > 0) {
+            const mapped: B2BSurvey[] = srvRows.map(
+              (r: Record<string, unknown>, idx: number) => ({
+                id: String(r.id || `sb-srv-${idx}`),
+                title: String(r.title || "Enkät"),
+                category: (r.category as SurveyCategory) || "Trygghetsenkät",
+                department: String(r.department || DEPARTMENTS[0]),
+                periodLabel: String(r.period_label || "Aktiv enkät"),
+                responseRate: Number(r.response_rate ?? 80),
+                responsesCount: Number(r.responses_count ?? 16),
+                targetCount: Number(r.target_count ?? 20),
+                status: (r.status as SurveyStatus) || "Aktiv",
+                accent: idx === 1 ? "sage" : idx === 2 ? "terracotta" : "olive",
+                iconKind: idx === 1 ? "leaf" : idx === 2 ? "users" : "shield",
+                questions: Array.isArray(r.questions)
+                  ? (r.questions as SurveyQuestionItem[])
+                  : CATEGORY_STARTER_QUESTIONS.Trygghetsenkät,
+                lastDispatchedAt: r.last_dispatched_at
+                  ? String(r.last_dispatched_at)
+                  : undefined,
+                shareToken: r.share_token ? String(r.share_token) : undefined,
+              })
+            );
+            if (active && mapped.length > 0) {
+              setSurveys(mapped);
+              remoteSynced = true;
+            }
+          }
+        } catch {
+          // Tabell ej skapad ännu – använd lokal data
+        }
+
+        if (!active) return;
+
+        if (detectedRole) {
+          setCurrentUserRole(detectedRole);
+        }
+
+        setSupabaseAuth({
+          userId: user.id,
+          email: user.email ?? null,
+          hasActiveSeat: seatActive,
+          orgMemberFound: memberFound,
+          syncStatus: remoteSynced ? "Synkad (Supabase)" : "Lokal fallback",
+        });
+      } catch {
+        if (active) {
+          setSupabaseAuth({
+            userId: null,
+            email: null,
+            hasActiveSeat: false,
+            orgMemberFound: false,
+            syncStatus: "Lokal fallback",
+          });
+        }
+      } finally {
+        if (active) setHydrated(true);
+      }
+    }
+
+    hydrateFromSupabase();
+
     return () => {
       active = false;
     };
-  }, [sessionEmail]);
+  }, []);
 
-  const handlePublishB2bSurvey = async () => {
+  useEffect(() => {
+    if (!hydrated) return;
     try {
-      const saved = await saveAndPublishSurvey({
-        title: b2bSurveyTitle.trim() || "Enkät",
-        track: b2bSurveyTrack,
-        status: b2bSurveyStatus,
-        anonymityMode: b2bAnonymityMode,
-        minGroupSize: 5,
-        consentText: b2bConsentText,
-        questions: b2bSurveyQuestions,
-      });
-      const baseOrigin = typeof window !== "undefined" ? window.location.origin : "https://ai.wayjs.com";
-      setB2bPublishedLink(`${baseOrigin}/enkat/${saved.id}`);
-      setPortalSurveys((prev) => [saved, ...prev.filter((x) => x.id !== saved.id)]);
-      setB2bSurveyMsg(`Enkäten "${saved.title}" sparades (${saved.status}) med svarslänk.`);
+      const payload: PersistedB2BState = {
+        periodKey,
+        surveys,
+        conversations,
+        actions,
+        inviteCodes,
+        members,
+        auditLogs,
+        orgName,
+        anonymityThreshold,
+        autoReminders,
+        currentUserRole,
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
-      setB2bSurveyMsg("Kunde inte spara enkäten just nu.");
+      // Ignorera kvotfel
     }
+  }, [
+    hydrated,
+    periodKey,
+    surveys,
+    conversations,
+    actions,
+    inviteCodes,
+    members,
+    auditLogs,
+    orgName,
+    anonymityThreshold,
+    autoReminders,
+    currentUserRole,
+  ]);
+
+  // Dynamisk beräkning av avdelningsanalys kopplad till enkäter, samtal, åtgärder och inlösta koder
+  const dynamicDeptAnalysis = useMemo(() => {
+    return BASE_DEPT_METRICS.map((dept) => {
+      const deptSurveys = surveys.filter((s) => s.department === dept.department);
+      const deptConversations = conversations.filter(
+        (c) => c.department === dept.department
+      );
+      const deptActions = actions.filter((a) => a.department === dept.department);
+      const redeemedExtra = inviteCodes
+        .filter((inv) => inv.department === dept.department)
+        .reduce((acc, inv) => acc + Math.max(0, inv.usesCount - 4), 0);
+
+      const actionLift =
+        deptActions.reduce((acc, a) => acc + a.progress / 100, 0) * 0.12;
+      const surveyLift = Math.max(0, deptSurveys.length - 1) * 0.08;
+      const convLift = Math.max(0, deptConversations.length - 1) * 0.06;
+
+      const clampScore = (v: number) =>
+        Number(Math.min(9.9, Math.max(1.0, v)).toFixed(1));
+
+      const safetyIndex = clampScore(
+        dept.baseSafety + actionLift * 0.7 + surveyLift
+      );
+      const workEnvIndex = clampScore(
+        dept.baseWorkEnv + actionLift + surveyLift * 0.6
+      );
+      const psychScore = clampScore(
+        dept.basePsych + actionLift * 0.9 + convLift
+      );
+      const leadershipScore = clampScore(
+        dept.baseLeadership + convLift * 0.8 + actionLift * 0.4
+      );
+      const wellbeingScore = clampScore(
+        (safetyIndex + workEnvIndex + psychScore + leadershipScore) / 4
+      );
+
+      const linkedAccounts = Math.max(1, dept.baseAccounts + redeemedExtra);
+      const conversationRate = Math.min(
+        100,
+        dept.baseConvRate + Math.max(0, deptConversations.length - 1) * 3
+      );
+
+      const riskLevel: "Låg" | "Medel" =
+        wellbeingScore < 7.6 || psychScore < 7.2 ? "Medel" : "Låg";
+
+      return {
+        department: dept.department,
+        linkedAccounts,
+        wellbeingScore,
+        safetyIndex,
+        workEnvIndex,
+        psychScore,
+        leadershipScore,
+        conversationRate,
+        riskLevel,
+        collectiveNote: dept.collectiveNote,
+        surveysCount: deptSurveys.length,
+        actionsCount: deptActions.length,
+      };
+    });
+  }, [surveys, conversations, actions, inviteCodes]);
+
+  const activeSurveysCount = useMemo(
+    () => surveys.filter((s) => s.status === "Aktiv").length,
+    [surveys]
+  );
+
+  const overallResponseRate = useMemo(() => {
+    if (surveys.length === 0) return 0;
+    const totalResp = surveys.reduce((acc, s) => acc + s.responsesCount, 0);
+    const totalTarget = surveys.reduce(
+      (acc, s) => acc + Math.max(1, s.targetCount),
+      0
+    );
+    return Math.round((totalResp / totalTarget) * 100);
+  }, [surveys]);
+
+  const dynamicSafetyIndex = useMemo(() => {
+    const avg =
+      dynamicDeptAnalysis.reduce((acc, r) => acc + r.safetyIndex, 0) /
+      Math.max(1, dynamicDeptAnalysis.length);
+    return Number(avg.toFixed(1));
+  }, [dynamicDeptAnalysis]);
+
+  const dynamicWorkEnvScore = useMemo(() => {
+    const avg =
+      dynamicDeptAnalysis.reduce((acc, r) => acc + r.workEnvIndex, 0) /
+      Math.max(1, dynamicDeptAnalysis.length);
+    return Math.round(avg * 10);
+  }, [dynamicDeptAnalysis]);
+
+  const dynamicWorkEnvLabel = useMemo(() => {
+    if (dynamicWorkEnvScore >= 75) return "God";
+    if (dynamicWorkEnvScore >= 60) return "Stabil";
+    return "Behöver stöd";
+  }, [dynamicWorkEnvScore]);
+
+  const series = PERIOD_SERIES[periodKey];
+
+  const handleSelectCategoryTemplate = (cat: SurveyCategory) => {
+    setBuilderCategory(cat);
+    setBuilderTitle(`${cat} – ${builderDepartment}`);
+    setBuilderQuestions(CATEGORY_STARTER_QUESTIONS[cat].map((q) => ({ ...q })));
+    setEditingQuestionId(null);
+    triggerBanner(`Laddade frågemall för ${cat}.`);
   };
 
-type LocalSurveyQuestion = {
-  id: string;
-  kind: StoredQuestionKind;
-  prompt: string;
-  required: boolean;
-  scaleMin?: number;
-  scaleMax?: number;
-  options?: string[];
-  answerFormat?: string;
-};
-
-function buildDefaultQuestionsForTrack(track: SurveyTrackId): LocalSurveyQuestion[] {
-  if (track === "safety") {
-    return [
-      {
-        id: "q-safety-1",
-        kind: "scale",
-        prompt: "Hur trygg känner du dig att uttrycka åsikter och farhågor i gruppen?",
-        required: true,
-        scaleMin: 1,
-        scaleMax: 5,
-        options: [],
-        answerFormat: "any",
-      },
-    ];
-  }
-  if (track === "work_env") {
-    return [
-      {
-        id: "q-work-1",
-        kind: "scale",
-        prompt: "Hur upplever du arbetsbelastning, tydlighet och återhämtning i vardagen?",
-        required: true,
-        scaleMin: 1,
-        scaleMax: 5,
-        options: [],
-        answerFormat: "any",
-      },
-    ];
-  }
-  return [
-    {
-      id: "q-safety-1",
-      kind: "scale",
-      prompt: "Hur upplever du den psykologiska tryggheten i teamet?",
+  const buildQuestionFromInput = (
+    type: QuestionType,
+    prompt: string,
+    optionsList: string[],
+    matrixList: string[]
+  ): SurveyQuestionItem => {
+    return {
+      id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      type,
+      prompt: prompt.trim(),
       required: true,
-      scaleMin: 1,
-      scaleMax: 5,
-      options: [],
-      answerFormat: "any",
-    },
-    {
-      id: "q-work-1",
-      kind: "scale",
-      prompt: "Hur upplever du balans mellan arbetsbelastning och återhämtning?",
-      required: true,
-      scaleMin: 1,
-      scaleMax: 5,
-      options: [],
-      answerFormat: "any",
-    },
-  ];
-}
+      options:
+        type === "flerval_ett" ||
+        type === "flerval_flera" ||
+        type === "ranking"
+          ? optionsList.length > 0
+            ? optionsList
+            : ["Alternativ 1", "Alternativ 2", "Annat (ange)"]
+          : type === "matris"
+          ? optionsList.length > 0
+            ? optionsList
+            : ["Instämmer inte", "Delvis", "Instämmer helt"]
+          : type === "skala"
+          ? ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+          : [],
+      matrixRows:
+        type === "matris"
+          ? matrixList.length > 0
+            ? matrixList
+            : ["Påstående 1", "Påstående 2"]
+          : [],
+      scaleMinLabel: newQScaleMin || "1 = Lågt",
+      scaleMaxLabel: newQScaleMax || "10 = Högt",
+      maxSelections:
+        type === "flerval_flera" ? Math.max(1, newQMaxSelections) : undefined,
+      consentNote: type === "datum_tid_kontakt" ? newQConsentNote : undefined,
+    };
+  };
 
-const isOrgAdmin = effectiveRole === "org_admin";
+  const handleAddQuestion = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newQPrompt.trim()) return;
+    const opts = newQOptionsText
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const rows = newQMatrixRowsText
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const created = buildQuestionFromInput(newQType, newQPrompt, opts, rows);
+    setBuilderQuestions((prev) => [...prev, created]);
+    setNewQPrompt("");
+    triggerBanner(`Fråga tillagd (${QUESTION_TYPE_META[newQType].shortLabel}).`);
+  };
 
-  const activeAdminCount = useMemo(
-    () => members.filter((m) => m.status === "active" && m.role === "org_admin").length,
-    [members]
-  );
+  const startInlineEditQuestion = (q: SurveyQuestionItem) => {
+    setEditingQuestionId(q.id);
+    setEditQPrompt(q.prompt);
+    setEditQRequired(q.required);
+    setEditQOptionsText(q.options.join("\n"));
+    setEditQMatrixRowsText(q.matrixRows.join("\n"));
+  };
 
-  const isSelfMember = useCallback(
-    (m: OrgMember) =>
-      Boolean(
-        (sessionUserId && m.user_id === sessionUserId) ||
-          (sessionEmail && m.email && m.email.toLowerCase() === sessionEmail.toLowerCase())
-      ),
-    [sessionUserId, sessionEmail]
-  );
+  const saveInlineEditQuestion = (qId: string) => {
+    if (!editQPrompt.trim()) return;
+    const nextOpts = editQOptionsText
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const nextRows = editQMatrixRowsText
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
 
-  const parsedMetrics = useMemo(() => {
-    if (!analytics || typeof analytics !== "object") {
-      return {
-        kThresholdMet: false,
-        participantCount: 0,
-        minK: 5,
-        metrics: [] as Array<{ key: string; label: string; value: number }>,
+    setBuilderQuestions((prev) =>
+      prev.map((q) => {
+        if (q.id !== qId) return q;
+        return {
+          ...q,
+          prompt: editQPrompt.trim(),
+          required: editQRequired,
+          options: q.type === "skala" ? q.options : nextOpts,
+          matrixRows: q.type === "matris" ? nextRows : q.matrixRows,
+        };
+      })
+    );
+    setEditingQuestionId(null);
+    triggerBanner("Frågan uppdaterades i utkastet.");
+  };
+
+  const handleRemoveBuilderQuestion = (qId: string) => {
+    if (editingQuestionId === qId) setEditingQuestionId(null);
+    setBuilderQuestions((prev) => prev.filter((q) => q.id !== qId));
+  };
+
+  const handleMoveBuilderQuestion = (idx: number, dir: -1 | 1) => {
+    const targetIdx = idx + dir;
+    if (targetIdx < 0 || targetIdx >= builderQuestions.length) return;
+    setBuilderQuestions((prev) => {
+      const next = [...prev];
+      const temp = next[idx];
+      next[idx] = next[targetIdx];
+      next[targetIdx] = temp;
+      return next;
+    });
+  };
+
+  const handleApplyFalkSuggestedQuestion = (
+    sug: NonNullable<FalkAssistantMessage["suggestedQuestion"]>
+  ) => {
+    const item = buildQuestionFromInput(
+      sug.type,
+      sug.prompt,
+      sug.options ?? [
+        "Instämmer inte alls",
+        "Delvis",
+        "Instämmer till stor del",
+        "Instämmer helt",
+      ],
+      sug.matrixRows ?? [
+        "Vi har utrymme för återhämtning efter intensiva leveranser",
+        "Vi får tydlig feedback och stöd i vardagen",
+      ]
+    );
+    setBuilderQuestions((prev) => [...prev, item]);
+    triggerBanner(`FALK lade till frågan i ${builderCategory}.`);
+  };
+
+  const handleFalkSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = falkInput.trim();
+    if (!raw) return;
+
+    const lower = raw.toLowerCase();
+    const userMsg: FalkAssistantMessage = {
+      id: `u-${Date.now()}`,
+      role: "user",
+      text: raw,
+    };
+
+    let replyText = "";
+    let suggested: FalkAssistantMessage["suggestedQuestion"] | undefined;
+    let followUps: string[] = [];
+
+    if (
+      lower.includes("matris") ||
+      lower.includes("rutnät") ||
+      lower.includes("återhämtning")
+    ) {
+      replyText = `För ${builderDepartment} inom ${builderCategory} rekommenderar jag en kompakt matrisfråga (max 2–3 rader så respondenter inte kryssar slentrianmässigt). Jag har tagit fram ett förslag du kan lägga till direkt.`;
+      suggested = {
+        type: "matris",
+        prompt: `Hur väl stämmer följande påståenden för ${builderDepartment}?`,
+        options: ["Sällan", "Ibland", "Ofta", "Alltid"],
+        matrixRows: [
+          "Jag får tillräcklig återhämtning mellan arbetsinsatser",
+          "Vi har rimliga tidsramar för våra uppdrag",
+        ],
       };
+      followUps = [
+        "Ska vi även lägga till en kort fritextfråga sist som frågar vad som skulle avlasta mest?",
+        "Vill du rikta frågan mot en specifik period eller ett kommande projekt?",
+      ];
+    } else if (
+      lower.includes("ledarskap") ||
+      lower.includes("chef") ||
+      lower.includes("skärp")
+    ) {
+      replyText = `För att skärpa ledarskapsdimensionen i "${builderTitle}" föreslår jag en 1–10-skala med tydliga ytterpunkter och en prioritering (ranking) av vad medarbetarna behöver mest från ledarskapet.`;
+      suggested = {
+        type: "skala",
+        prompt: `Hur tydligt är stödet och förväntningarna från ledarskapet i ${builderDepartment} just nu?`,
+      };
+      followUps = [
+        "Ska vi koppla detta direkt till ett kommande medarbetarsamtal eller pulssamtal?",
+        "Vilket beteende i ledarskapet är viktigast att följa upp först?",
+      ];
+    } else if (
+      lower.includes("optimera") ||
+      lower.includes("granska") ||
+      lower.includes("förbättra")
+    ) {
+      const qCount = builderQuestions.length;
+      const hasOpen = builderQuestions.some((q) => q.type === "fritext");
+      replyText = `Jag har granskat ditt utkast (${qCount} frågor för ${builderDepartment}). ${
+        qCount > 7
+          ? "Enkäten börjar bli ganska lång – överväg att slå ihop liknande frågor för högre svarsfrekvens."
+          : "Längden är väl avvägd för god svarsfrekvens."
+      } ${
+        hasOpen
+          ? "Bra att fritext finns med som fördjupning."
+          : "Tips: lägg gärna till en kort fritextfråga sist för oväntade insikter."
+      }`;
+      suggested = {
+        type: "fritext",
+        prompt: `Vad är det viktigaste vi bör förbättra i ${builderDepartment} under kommande månad?`,
+      };
+      followUps = [
+        "Är alla svarsalternativ ömsesidigt uteslutande utan överlapp?",
+        "Behöver någon fråga ha ett datum/tid-fält för frivillig uppföljning?",
+      ];
+    } else {
+      replyText = `Jag bollar gärna vidare kring "${raw}" för ${builderDepartment} (${builderCategory}). Här är ett konkret frågeförslag som du kan skicka in i byggaren med ett klick:`;
+      suggested = {
+        type: "flerval_ett",
+        prompt: `Hur upplever du ${raw.slice(0, 70)} i ${builderDepartment}?`,
+        options: [
+          "Fungerar mycket bra",
+          "Fungerar okej men kan förbättras",
+          "Behöver åtgärdas",
+          "Annat (ange)",
+        ],
+      };
+      followUps = [
+        "Ska frågan vara obligatorisk eller frivillig för respondenterna?",
+        "Vill du skicka ut enkäten till hela avdelningen eller starta med ett pilotteam?",
+      ];
     }
 
-    const kThresholdMet = Boolean(
-      analytics.k_threshold_met ?? analytics.k_anonymity_met ?? analytics.has_enough_data ?? false
-    );
-    const participantCount = Number(
-      analytics.active_participants ??
-        analytics.participant_count ??
-        analytics.sample_size ??
-        analytics.calibrated_members ??
-        0
-    );
-    const minK = Number(analytics.k_threshold ?? analytics.min_participants ?? 5);
+    const falkMsg: FalkAssistantMessage = {
+      id: `f-${Date.now() + 1}`,
+      role: "falk",
+      text: replyText,
+      suggestedQuestion: suggested,
+      followUpQuestions: followUps,
+    };
 
-    const entries: Array<{ key: string; label: string; value: number }> = [];
-    const nestedSources = [
-      analytics.compass_averages,
-      analytics.dimension_averages,
-      analytics.averages,
-      analytics.scores,
-    ];
+    setFalkMessages((prev) => [...prev, userMsg, falkMsg]);
+    setFalkInput("");
+  };
 
-    for (const src of nestedSources) {
-      if (src && typeof src === "object" && !Array.isArray(src)) {
-        Object.entries(src).forEach(([k, v]) => {
-          if (typeof v === "number" && !Number.isNaN(v)) {
-            entries.push({ key: k, label: formatLabel(k), value: v });
-          }
-        });
-      } else if (Array.isArray(src)) {
-        src.forEach((item: any) => {
-          const k = String(item?.dimension || item?.area || item?.name || item?.key || "");
-          const val = Number(item?.average ?? item?.score ?? item?.value);
-          if (k && !Number.isNaN(val)) {
-            entries.push({ key: k, label: formatLabel(k), value: val });
-          }
-        });
-      }
+  const handleDispatchSurveyToDepartment = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!canRunSurveysAndActions(currentUserRole)) {
+      triggerBanner(
+        `Din roll (${currentUserRole}) saknar behörighet att skicka ut enkäter. Växla roll under Organisation eller Inställningar.`
+      );
+      return;
     }
 
-    if (entries.length === 0) {
-      const ignoredKeys = new Set([
-        "k_threshold",
-        "min_participants",
-        "participant_count",
-        "active_participants",
-        "active_members",
-        "total_members",
-        "sample_size",
-        "calibrated_members",
-      ]);
-      Object.entries(analytics).forEach(([k, v]) => {
-        if (!ignoredKeys.has(k) && typeof v === "number" && !Number.isNaN(v)) {
-          entries.push({ key: k, label: formatLabel(k), value: v });
-        }
+    const cleanTitle =
+      builderTitle.trim() || `${builderCategory} – ${builderDepartment}`;
+    const validQuestions =
+      builderQuestions.length > 0
+        ? builderQuestions
+        : CATEGORY_STARTER_QUESTIONS[builderCategory];
+
+    const accentMap: Record<SurveyCategory, B2BSurvey["accent"]> = {
+      Trygghetsenkät: "olive",
+      Arbetsmiljöenkät: "sage",
+      Psykosocialenkät: "terracotta",
+      Ledarskap: "olive",
+    };
+    const iconMap: Record<SurveyCategory, B2BSurvey["iconKind"]> = {
+      Trygghetsenkät: "shield",
+      Arbetsmiljöenkät: "leaf",
+      Psykosocialenkät: "users",
+      Ledarskap: "shield",
+    };
+
+    const targetNum = Math.max(anonymityThreshold, Number(builderTarget) || 25);
+    const initialResponses = Math.max(
+      anonymityThreshold,
+      Math.round(targetNum * 0.15)
+    );
+    const rate = Math.min(100, Math.round((initialResponses / targetNum) * 100));
+    const nowLabel = new Date().toISOString().slice(0, 16).replace("T", " ");
+    const token = `FALK-${builderCategory.slice(0, 4).toUpperCase()}-${Math.random()
+      .toString(36)
+      .slice(2, 7)
+      .toUpperCase()}`;
+
+    const created: B2BSurvey = {
+      id: `srv-${Date.now()}`,
+      title: cleanTitle,
+      category: builderCategory,
+      department: builderDepartment,
+      periodLabel: `Utskickad till ${builderDepartment} · Slutdatum ${builderDeadline}`,
+      responseRate: rate,
+      responsesCount: initialResponses,
+      targetCount: targetNum,
+      status: "Aktiv",
+      accent: accentMap[builderCategory],
+      iconKind: iconMap[builderCategory],
+      questions: validQuestions,
+      lastDispatchedAt: nowLabel,
+      shareToken: token,
+    };
+
+    const synced = await syncRowToSupabaseTable("b2b_surveys", {
+      id: created.id,
+      title: created.title,
+      category: created.category,
+      department: created.department,
+      period_label: created.periodLabel,
+      response_rate: created.responseRate,
+      responses_count: created.responsesCount,
+      target_count: created.targetCount,
+      status: created.status,
+      questions: created.questions,
+      last_dispatched_at: created.lastDispatchedAt,
+      share_token: created.shareToken,
+      created_by: supabaseAuth.userId,
+    });
+
+    if (synced) {
+      setSupabaseAuth((prev) => ({ ...prev, syncStatus: "Synkad (Supabase)" }));
+    }
+
+    await publishDispatchReminder({
+      id: `rem-srv-${created.id}`,
+      kind: "survey",
+      title: created.title,
+      summary: `${created.category} (${created.questions.length} frågor) · Svarstid till ${builderDeadline}`,
+      department: builderDepartment,
+      senderLabel: `${orgName} (${currentUserRole})`,
+      targetUrl: `/enkat/${token}`,
+      deadlineIso: builderDeadline ? `${builderDeadline}T23:59:59` : null,
+      createdAt: new Date().toISOString(),
+    });
+
+    setSurveys((prev) => [created, ...prev]);
+    appendAuditLog(
+      `Enkäten "${created.title}" skickades ut till avdelningen ${builderDepartment}${
+        synced ? " (synkad till Supabase)" : " (lokalt sparad)"
+      }`,
+      `Påminnelse skapad med länk /enkat/${token}; anonymitetströskel ≥ ${anonymityThreshold} svar aktiv.`
+    );
+    setActiveNav("enkater");
+    triggerBanner(
+      `Enkäten "${created.title}" skickades ut till ${builderDepartment} och lades i påminnelser!`
+    );
+  };
+
+  const handleCopyShareLink = (survey: B2BSurvey) => {
+    const code = survey.shareToken || `FALK-${survey.id.toUpperCase()}`;
+    const origin =
+      typeof window !== "undefined" && window.location?.origin
+        ? window.location.origin
+        : "";
+    const linkText = `${origin}/enkat/${code}`;
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(linkText).catch(() => {});
+    }
+    triggerBanner(`Svarslänk kopierad: ${linkText}`);
+  };
+
+  const handleToggleSurveyStatus = async (id: string) => {
+    let updatedSurvey: B2BSurvey | null = null;
+    setSurveys((prev) =>
+      prev.map((s) => {
+        if (s.id !== id) return s;
+        const nextStatus: SurveyStatus =
+          s.status === "Aktiv"
+            ? "Avslutad"
+            : s.status === "Avslutad"
+            ? "Utkast"
+            : "Aktiv";
+        updatedSurvey = { ...s, status: nextStatus };
+        return updatedSurvey;
+      })
+    );
+    setOpenMenuSurveyId(null);
+    if (updatedSurvey) {
+      const u = updatedSurvey as B2BSurvey;
+      await syncRowToSupabaseTable("b2b_surveys", {
+        id: u.id,
+        status: u.status,
       });
     }
+    triggerBanner("Enkätstatus uppdaterad.");
+  };
 
-    return { kThresholdMet, participantCount, minK, metrics: entries };
-  }, [analytics]);
+  const handleCreateConversation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!convTopic.trim()) return;
+    const defaultChecklistByType: Record<ConversationType, string[]> = {
+      Medarbetarsamtal: [
+        "Gå igenom rolltydlighet, ansvar och långsiktig utveckling",
+        "Stäm av arbetsbelastning och stöd i vardagen",
+      ],
+      Pulssamtal: [
+        "Följ upp aktuellt pulsläge och kortsiktiga hinder",
+        "Bestäm 1–2 konkreta justeringar till nästa vecka",
+      ],
+      Lönesamtal: [
+        "Utgå från tydliga lönekriterier, ansvar och bidrag",
+        "Dokumentera överenskomna förväntningar och uppföljningsdatum",
+      ],
+    };
 
-  if (authChecking) {
-    return (
-      <div className="min-h-screen bg-[#F4EFE6] text-[#1C211B] flex items-center justify-center p-6">
-        <p className="text-sm tracking-wide text-[#4E5C4B] font-medium">
-          Verifierar organisationsbehörighet...
-        </p>
-      </div>
+    const created: B2BConversation = {
+      id: `conv-${Date.now()}`,
+      type: activeConvType,
+      topic: convTopic.trim(),
+      department: convDept,
+      participantRole: convParticipantRole.trim() || "Medarbetare & chef",
+      facilitator: convFacilitator.trim() || "Jessica Lind",
+      dateLabel: convDateLabel.trim() || "Snart",
+      status: "Planerat",
+      prepChecklist: defaultChecklistByType[activeConvType],
+      summary:
+        convSummary.trim() ||
+        `${activeConvType} planerat för ${convDept} med fokus på struktur, tydlighet och uppföljning.`,
+    };
+
+    const synced = await syncRowToSupabaseTable("b2b_conversations", {
+      id: created.id,
+      type: created.type,
+      topic: created.topic,
+      department: created.department,
+      participant_role: created.participantRole,
+      facilitator: created.facilitator,
+      date_label: created.dateLabel,
+      status: created.status,
+      summary: created.summary,
+      created_by: supabaseAuth.userId,
+    });
+
+    await publishDispatchReminder({
+      id: `rem-conv-${created.id}`,
+      kind: "conversation_invite",
+      title: `${activeConvType}: ${created.topic}`,
+      summary: `${created.summary} · Tid: ${created.dateLabel} · Samtalsledare: ${created.facilitator}`,
+      department: convDept,
+      senderLabel: `${orgName} (${currentUserRole})`,
+      targetUrl: `/moderator?context=b2b&conversation=${encodeURIComponent(created.id)}`,
+      createdAt: new Date().toISOString(),
+    });
+
+    setConversations((prev) => [created, ...prev]);
+    setConvTopic("");
+    setConvSummary("");
+    appendAuditLog(
+      `${activeConvType} "${created.topic}" skapades för ${convDept}${
+        synced ? " (synkad till Supabase)" : ""
+      }`,
+      "Kallelse skickad till påminnelser med länk till samtals-/moderatorrum."
     );
-  }
+    triggerBanner(`${activeConvType} tillagt för ${convDept} och skickat till påminnelser.`);
+  };
 
-  if (!sessionEmail) {
-    return (
-      <div className="min-h-screen bg-[#F4EFE6] text-[#1C211B] flex flex-col items-center justify-center p-6">
-        <div className="w-full max-w-md bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-8 ">
-          <div className="mb-4">
-            <a
-              href="/"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4E5C4B] hover:text-[#1C211B] transition"
-            >
-              <span>&larr;</span>
-              <span>Tillbaka till FALK</span>
-            </a>
-          </div>
-          <div className="mb-6">
-            <p className="text-xs uppercase tracking-[0.2em] text-[#4E5C4B] font-semibold">
-              FALK ORGANISATION &amp; HR
-            </p>
-            <h1 className="text-2xl font-semibold text-[#1C211B] mt-1">
-              Organisationsportal
-            </h1>
-            <p className="text-sm text-[#4E5C4B] mt-2 leading-relaxed">
-              Logga in med ditt administratörskonto för att hantera teamplatser och se
-              anonymiserad kompassutveckling.
-            </p>
-          </div>
-
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-[#4E5C4B] mb-1">
-                E-postadress
-              </label>
-              <input
-                type="email"
-                required
-                value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
-                placeholder="namn@organisation.se"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#4E5C4B]/25 text-sm text-[#1C211B] focus:outline-none focus:border-[#4E5C4B]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-[#4E5C4B] mb-1">
-                Lösenord
-              </label>
-              <div className="relative flex items-center">
-                <input
-                  type={showLoginPassword ? "text" : "password"}
-                  required
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full px-3.5 py-2.5 pr-16 rounded-xl bg-white border border-[#4E5C4B]/25 text-sm text-[#1C211B] focus:outline-none focus:border-[#4E5C4B]"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowLoginPassword((prev) => !prev)}
-                  aria-label={showLoginPassword ? "Dölj lösenord" : "Visa lösenord"}
-                  className="absolute right-3 text-xs font-medium text-[#4E5C4B] hover:opacity-80"
-                >
-                  {showLoginPassword ? "Dölj" : "Visa"}
-                </button>
-              </div>
-            </div>
-
-            {loginError && (
-              <p className="text-xs text-[#A34224] bg-[#C57B57]/15 px-3 py-2 rounded-lg">
-                {loginError}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={loginLoading}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#3D4A3A] text-white text-sm font-medium hover:bg-[#2D382B] transition disabled:opacity-60"
-            >
-              {loginLoading ? "Loggar in..." : "Logga in i portalen"}
-            </button>
-          </form>
-        </div>
-      </div>
+  const handleAdvanceConversationStatus = async (id: string) => {
+    let nextItem: B2BConversation | null = null;
+    setConversations((prev) =>
+      prev.map((c) => {
+        if (c.id !== id) return c;
+        const next: B2BConversation["status"] =
+          c.status === "Planerat"
+            ? "Pågår"
+            : c.status === "Pågår"
+            ? "Genomfört"
+            : "Planerat";
+        nextItem = { ...c, status: next };
+        return nextItem;
+      })
     );
-  }
+    if (nextItem) {
+      const n = nextItem as B2BConversation;
+      await syncRowToSupabaseTable("b2b_conversations", {
+        id: n.id,
+        status: n.status,
+      });
+    }
+    triggerBanner("Samtalsstatus uppdaterad.");
+  };
+
+  const handleOpenModerator = (dept?: string) => {
+    if (dept) setModeratorDept(dept);
+    setModeratorOpen(true);
+    setActiveNav("samtal");
+  };
+
+  const handleAddModeratorPrompt = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!moderatorPromptInput.trim()) return;
+    setModeratorNotes((prev) => [moderatorPromptInput.trim(), ...prev]);
+    setModeratorPromptInput("");
+    triggerBanner("Moderatorsfråga tillagd i aktiv session.");
+  };
+
+  const handleAddActionItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newActionTitle.trim()) return;
+    const created: B2BActionItem = {
+      id: `act-${Date.now()}`,
+      title: newActionTitle.trim(),
+      department: newActionDept,
+      sourceArea: "B2B Resultat & uppföljning",
+      owner: newActionOwner.trim() || "Jessica Lind",
+      dueDate: newActionDueDate || "2027-02-15",
+      progress: 15,
+      expectedLift: newActionLift.trim() || "+0,3 i berört index",
+      status: "Pågående",
+      checkInNote: "Åtgärd skapad och kopplad till avdelningens uppföljning.",
+    };
+
+    await syncRowToSupabaseTable("b2b_actions", {
+      id: created.id,
+      title: created.title,
+      department: created.department,
+      source_area: created.sourceArea,
+      owner: created.owner,
+      due_date: created.dueDate,
+      progress: created.progress,
+      expected_lift: created.expectedLift,
+      status: created.status,
+      check_in_note: created.checkInNote,
+      created_by: supabaseAuth.userId,
+    });
+
+    setActions((prev) => [created, ...prev]);
+    setNewActionTitle("");
+    triggerBanner(`Ny åtgärd skapad för ${newActionDept}.`);
+  };
+
+  const handleCreateInviteCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canInviteRole(currentUserRole, inviteRole)) {
+      triggerBanner(
+        `Rollen ${currentUserRole} får inte bjuda in till ${inviteRole}. Endast organisationsadmin kan bjuda in till chef eller admin.`
+      );
+      return;
+    }
+    const effectiveInviteDept = isOrgAdminRole(currentUserRole)
+      ? inviteDept
+      : convDept || DEPARTMENTS[0];
+
+    const deptSlug = inviteDept
+      .replace(/[^A-Za-zÅÄÖåäö]/g, "")
+      .slice(0, 4)
+      .toUpperCase()
+      .replace("Å", "A")
+      .replace("Ä", "A")
+      .replace("Ö", "O");
+    const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+    const codeStr = `FALK-${deptSlug || "ORG"}-${rand}`;
+    const created: InviteCodeItem = {
+      id: `inv-${Date.now()}`,
+      code: codeStr,
+      department: effectiveInviteDept,
+      role: inviteRole,
+      createdAt: new Date().toISOString().slice(0, 10),
+      expiresLabel: inviteExpiresLabel || "2027-06-30",
+      usesCount: 0,
+      maxUses: Math.max(1, Number(inviteMaxUses) || 10),
+      active: true,
+    };
+
+    await syncRowToSupabaseTable("b2b_invite_codes", {
+      id: created.id,
+      code: created.code,
+      department: created.department,
+      role: created.role,
+      expires_label: created.expiresLabel,
+      uses_count: created.usesCount,
+      max_uses: created.maxUses,
+      active: created.active,
+      created_by: supabaseAuth.userId,
+    });
+
+    setInviteCodes((prev) => [created, ...prev]);
+    appendAuditLog(
+      `Skapade inbjudningskod ${codeStr} (${inviteRole}, ${inviteDept})`,
+      "Koden kopplar nya användare till organisationen utan att exponera känslig data."
+    );
+    triggerBanner(`Inbjudningskod ${codeStr} skapad och aktiv.`);
+  };
+
+  const handleToggleInviteCodeActive = async (id: string) => {
+    if (!canManageOrgAndRoles(currentUserRole)) {
+      triggerBanner(
+        `Endast Admin eller HR / Arbetsmiljö kan ändra kodstatus (nuvarande roll: ${currentUserRole}).`
+      );
+      return;
+    }
+    let updatedInv: InviteCodeItem | null = null;
+    setInviteCodes((prev) =>
+      prev.map((inv) => {
+        if (inv.id !== id) return inv;
+        if (!inv.active && inv.usesCount >= inv.maxUses) {
+          triggerBanner(
+            `Koden ${inv.code} har nått max antal platser (${inv.maxUses}).`
+          );
+          return inv;
+        }
+        updatedInv = { ...inv, active: !inv.active };
+        return updatedInv;
+      })
+    );
+    if (updatedInv) {
+      const u = updatedInv as InviteCodeItem;
+      await syncRowToSupabaseTable("b2b_invite_codes", {
+        id: u.id,
+        active: u.active,
+      });
+    }
+    triggerBanner("Status för inbjudningskod uppdaterad.");
+  };
+
+  const handleRedeemInviteCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const needle = redeemCodeInput.trim().toUpperCase();
+    if (!needle) return;
+
+    const target = inviteCodes.find((c) => c.code.toUpperCase() === needle);
+    if (!target) {
+      triggerBanner(`Ingen inbjudningskod hittades för "${needle}".`);
+      return;
+    }
+    if (!target.active) {
+      triggerBanner(`Inbjudningskoden ${target.code} är inaktiv.`);
+      return;
+    }
+    if (target.usesCount >= target.maxUses) {
+      setInviteCodes((prev) =>
+        prev.map((c) => (c.id === target.id ? { ...c, active: false } : c))
+      );
+      await syncRowToSupabaseTable("b2b_invite_codes", {
+        id: target.id,
+        active: false,
+      });
+      triggerBanner(`Koden ${target.code} är fullbelagd och har inaktiverats.`);
+      return;
+    }
+
+    const nextUses = target.usesCount + 1;
+    const stillActive = nextUses < target.maxUses;
+
+    setInviteCodes((prev) =>
+      prev.map((c) =>
+        c.id === target.id ? { ...c, usesCount: nextUses, active: stillActive } : c
+      )
+    );
+    await syncRowToSupabaseTable("b2b_invite_codes", {
+      id: target.id,
+      uses_count: nextUses,
+      active: stillActive,
+    });
+    setRedeemCodeInput("");
+    appendAuditLog(
+      `Inbjudningskod ${target.code} användes (${nextUses}/${target.maxUses}) för ${target.department}`,
+      stillActive
+        ? "Koden är fortsatt aktiv."
+        : "Koden nådde maxtak och inaktiverades automatiskt."
+    );
+    triggerBanner(
+      `Kod ${target.code} registrerad (${nextUses}/${target.maxUses} platser)${
+        stillActive ? "." : " – koden är nu fullbelagd och inaktiverad."
+      }`
+    );
+  };
+
+  const handleChangeMemberRole = async (memberId: string, nextRole: OrgRole) => {
+    if (!canManageOrgAndRoles(currentUserRole)) {
+      triggerBanner(
+        `Endast Admin eller HR / Arbetsmiljö kan ändra medlemsroller (nuvarande roll: ${currentUserRole}).`
+      );
+      return;
+    }
+    setMembers((prev) =>
+      prev.map((m) => (m.id === memberId ? { ...m, role: nextRole } : m))
+    );
+    await syncRowToSupabaseTable("org_members", {
+      id: memberId,
+      role: nextRole,
+    });
+    const target = members.find((m) => m.id === memberId);
+    if (target) {
+      appendAuditLog(
+        `Uppdaterade roll för ${target.name} till ${nextRole}`,
+        "Rolländring loggad i organisationshistoriken."
+      );
+    }
+    triggerBanner("Roll uppdaterad i organisationen.");
+  };
+
+  const handleExportReport = () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      portal: "FALK B2B – En kompass med perspektiv",
+      organization: orgName,
+      actorRole: currentUserRole,
+      supabaseSession: {
+        userId: supabaseAuth.userId,
+        hasActiveSeat: supabaseAuth.hasActiveSeat,
+        syncStatus: supabaseAuth.syncStatus,
+      },
+      privacyGuarantee: `Aggregerad data; anonymitetströskel ≥ ${anonymityThreshold} svar`,
+      period: series.label,
+      kpis: {
+        activeSurveys: activeSurveysCount,
+        responseRatePercent: overallResponseRate,
+        safetyIndex: dynamicSafetyIndex,
+        workEnvStatus: `${dynamicWorkEnvLabel} (${dynamicWorkEnvScore} / 100)`,
+      },
+      surveys,
+      conversations,
+      actions,
+      aggregatedWellbeing: dynamicDeptAnalysis,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `falk-b2b-rapport-${periodKey}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    triggerBanner(`Rapport exporterad (${series.label}).`);
+  };
+
+  // Linjediagram-beräkningar
+  const chartW = 540;
+  const chartH = 175;
+  const padL = 34;
+  const padR = 36;
+  const padT = 14;
+  const padB = 26;
+  const plotW = chartW - padL - padR;
+  const plotH = chartH - padT - padB;
+  const baseLineY = padT + plotH;
+
+  const mapY = (val: number) => {
+    const clamped = Math.max(6, Math.min(10, val));
+    return padT + ((10 - clamped) / 4) * plotH;
+  };
+
+  const mapX = (idx: number, total: number) => {
+    if (total <= 1) return padL + plotW / 2;
+    return padL + (idx / (total - 1)) * plotW;
+  };
+
+  const lastSafety = series.safety[series.safety.length - 1] ?? 8.9;
+  const extSafetyVal = Math.min(9.6, Number((lastSafety + 0.2).toFixed(1)));
+  const safetyCoords = [
+    ...series.safety.map((v, i) => ({
+      x: mapX(i, series.safety.length),
+      y: mapY(v),
+    })),
+    { x: chartW - 6, y: mapY(extSafetyVal) },
+  ];
+  const safetyPoints = safetyCoords.map((p) => `${p.x},${p.y}`).join(" ");
+  const safetyAreaPath =
+    safetyCoords.length > 0
+      ? `M ${safetyCoords[0].x},${baseLineY} ` +
+        safetyCoords.map((p) => `L ${p.x},${p.y}`).join(" ") +
+        ` L ${safetyCoords[safetyCoords.length - 1].x},${baseLineY} Z`
+      : "";
+
+  const lastWorkEnv = series.workEnv[series.workEnv.length - 1] ?? 8.2;
+  const extWorkEnvVal = Math.min(9.2, Number((lastWorkEnv + 0.15).toFixed(2)));
+  const workEnvCoords = [
+    ...series.workEnv.map((v, i) => ({
+      x: mapX(i, series.workEnv.length),
+      y: mapY(v),
+    })),
+    { x: chartW - 6, y: mapY(extWorkEnvVal) },
+  ];
+  const workEnvPoints = workEnvCoords.map((p) => `${p.x},${p.y}`).join(" ");
+  const workEnvAreaPath =
+    workEnvCoords.length > 0
+      ? `M ${workEnvCoords[0].x},${baseLineY} ` +
+        workEnvCoords.map((p) => `L ${p.x},${p.y}`).join(" ") +
+        ` L ${workEnvCoords[workEnvCoords.length - 1].x},${baseLineY} Z`
+      : "";
+
+  const primaryMenuItems: { key: NavKey; label: string }[] = [
+    { key: "oversikt", label: "Översikt" },
+    { key: "enkater", label: "Enkäter" },
+    { key: "skapa-enkat", label: "Skapa enkät" },
+    { key: "samtal", label: "Samtal" },
+    { key: "resultat-analys", label: "Resultat & analys" },
+    { key: "atgarder-uppfoljning", label: "Åtgärder & uppföljning" },
+    { key: "organisation", label: "Organisation" },
+    { key: "installningar", label: "Inställningar" },
+  ];
+
+  const circumference = 2 * Math.PI * 36;
+  const activeArcLength = (overallResponseRate / 100) * circumference;
+
+  const filteredInvites = useMemo(() => {
+    if (inviteFilter === "aktiva") return inviteCodes.filter((i) => i.active);
+    if (inviteFilter === "inaktiva")
+      return inviteCodes.filter((i) => !i.active);
+    return inviteCodes;
+  }, [inviteCodes, inviteFilter]);
+
+  const filteredAnalysisRows = useMemo(() => {
+    if (selectedAnalysisDept === "Alla") return dynamicDeptAnalysis;
+    return dynamicDeptAnalysis.filter(
+      (r) => r.department === selectedAnalysisDept
+    );
+  }, [dynamicDeptAnalysis, selectedAnalysisDept]);
+
+  const collectiveWellbeingAvg = useMemo(() => {
+    const sum = dynamicDeptAnalysis.reduce((a, b) => a + b.wellbeingScore, 0);
+    return (sum / Math.max(1, dynamicDeptAnalysis.length))
+      .toFixed(1)
+      .replace(".", ",");
+  }, [dynamicDeptAnalysis]);
 
   return (
-    <div className="min-h-screen bg-[#F4EFE6] text-[#1C211B]">
-      {/* Toppmeny med hamburgarmeny, FALK-kompasslogotyp & B2B-session */}
-      <header className="border-b border-[#3D4A3A]/15 bg-[#F4EFE6]/95 fixed top-0 left-0 right-0 z-30 backdrop-blur-sm">
-        <div className="w-full px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              aria-label="Växla vänstermeny"
-              aria-expanded={sidebarOpen}
-              onClick={() => setSidebarOpen((prev) => !prev)}
-              className="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-[#3D4A3A]/25 bg-[#FAF6EE] text-[#2F3B2C] hover:bg-[#E7DEC8] transition"
-            >
-              <span className="flex flex-col gap-1 w-4" aria-hidden="true">
-                <span className="block h-0.5 w-full bg-current rounded" />
-                <span className="block h-0.5 w-full bg-current rounded" />
-                <span className="block h-0.5 w-full bg-current rounded" />
-              </span>
-            </button>
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#F2ECE1] text-[#1D241C]">
+      {/* Vänster sidopanel i mörk olivgrön ton */}
+      <aside className="w-full lg:w-[238px] shrink-0 bg-gradient-to-b from-[#42523D] via-[#3B4A37] to-[#2F3C2C] text-[#E6E2D8] flex flex-col justify-between relative overflow-hidden shadow-[4px_0_24px_-12px_rgba(24,32,22,0.35)]">
+        <div className="p-5 relative z-10">
+          <button
+            type="button"
+            onClick={() => setActiveNav("oversikt")}
+            className="text-left focus:outline-none group"
+          >
+            <FalkCompassLogo />
+          </button>
 
-            <a href="/" className="flex items-center gap-2.5 group">
-              <svg
-                viewBox="0 0 48 48"
-                className="w-9 h-9 text-[#1C211B] shrink-0"
-                fill="none"
-                aria-hidden="true"
-              >
-                <circle cx="24" cy="24" r="20" stroke="currentColor" strokeWidth="1.6" />
-                <circle cx="24" cy="24" r="16.5" stroke="currentColor" strokeWidth="1.1" />
-                <polygon points="24,5 27,21 24,24 21,21" fill="#3D4A3A" stroke="currentColor" strokeWidth="1.1" />
-                <polygon points="24,43 27,27 24,24 21,27" fill="#FAF6EE" stroke="currentColor" strokeWidth="1.1" />
-                <polygon points="43,24 27,27 24,24 27,21" fill="#B86B43" stroke="currentColor" strokeWidth="1.1" />
-                <polygon points="5,24 21,27 24,24 21,21" fill="#FAF6EE" stroke="currentColor" strokeWidth="1.1" />
-                <circle cx="24" cy="24" r="2.2" fill="currentColor" />
-              </svg>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-serif text-xl tracking-[0.14em] text-[#1C211B] font-normal">
-                    FALK
-                  </span>
-                  <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#3D4A3A] text-[#FAF6EE] font-medium">
-                    {orgInfo ? formatOrgType(orgInfo.org_type) : "Organisationsvy"}
-                  </span>
-                </div>
-                <p className="text-[11px] italic text-[#4E5C4B] leading-tight">
-                  En kompass med perspektiv
-                </p>
-              </div>
-            </a>
+          <nav aria-label="Huvudmeny B2B" className="mt-7 space-y-1">
+            {primaryMenuItems.map((item) => {
+              const isActive = activeNav === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setActiveNav(item.key)}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] transition text-left ${
+                    isActive
+                      ? "bg-gradient-to-r from-[#65765E] to-[#586852] text-white font-medium shadow-[0_2px_8px_rgba(18,24,16,0.28)] ring-1 ring-inset ring-white/15"
+                      : "text-[#DCE2D6] hover:bg-[#495944]/85 hover:text-white"
+                  }`}
+                >
+                  <MenuIcon name={item.key} />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
 
-            <a
-              href="/"
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#3D4A3A]/25 bg-[#FAF6EE] text-xs font-medium text-[#1C211B] hover:bg-[#E7DEC8] transition ml-2"
-            >
-              <span>&larr;</span>
-              <span>Startsida</span>
+        <div className="p-5 pt-2 relative z-10 border-t border-white/10">
+          <button
+            type="button"
+            onClick={() => setActiveNav("hjalp-support")}
+            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] transition text-left ${
+              activeNav === "hjalp-support"
+                ? "bg-[#5E6D58] text-white font-medium"
+                : "text-[#DCE2D6] hover:bg-[#495944] hover:text-white"
+            }`}
+          >
+            <MenuIcon name="hjalp-support" />
+            <span>Hjälp &amp; support</span>
+          </button>
+        </div>
+
+        <svg
+          viewBox="0 0 240 150"
+          className="pointer-events-none select-none absolute bottom-0 left-0 w-full h-32 opacity-20"
+          aria-hidden="true"
+        >
+          <path
+            d="M-10 155 C25 105, 60 72, 105 38 C75 80, 55 112, 42 155 Z"
+            fill="#1E281C"
+          />
+          <path
+            d="M15 155 C45 118, 95 90, 150 74 C105 102, 75 124, 55 155 Z"
+            fill="#1E281C"
+          />
+        </svg>
+      </aside>
+
+      {/* Huvudyta */}
+      <main className="flex-1 min-w-0 bg-[radial-gradient(circle_at_top_right,#FBF8F1_0%,#F3EDE0_48%,#E9DFCC_100%)] px-5 sm:px-8 py-6">
+        {!supabaseAuth.userId && (
+          <div className="mb-3 rounded-xl bg-[#FBEAE3] border border-[#E5B8A5] px-4 py-2.5 text-xs text-[#7E3416] flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <strong>Inloggning krävs:</strong> Logga in med ditt FALK-konto kopplat till organisationen i Supabase för att hantera B2B.
+            </span>
+            <a href="/" className="underline font-semibold">
+              Gå till inloggning
             </a>
           </div>
-
-          <div className="flex items-center gap-3">
-            {accessDeniedMsg && (
-              <span className="text-xs font-medium text-[#8F3519] bg-[#B86B43]/15 px-2.5 py-1 rounded-full">
-                {accessDeniedMsg}
-              </span>
+        )}
+        {supabaseAuth.userId && isDepartmentScopedRole(currentUserRole) && (
+          <div className="mb-3 rounded-xl bg-[#EFE6D5] border border-[#D8CCB4] px-4 py-2.5 text-xs text-[#3A4437]">
+            <strong>Avdelningsläge ({currentUserRole}):</strong> Du arbetar avgränsat mot din avdelning och kan inte bjuda in till chef eller organisationsadmin.
+          </div>
+        )}
+        <header className="flex items-center justify-between gap-4 pb-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {statusBanner && (
+              <div className="inline-flex items-center gap-2 rounded-full bg-[#3B4A37] text-[#F5F1E8] px-3.5 py-1 text-xs font-medium shadow-sm">
+                <span>{statusBanner}</span>
+              </div>
             )}
-            <span className="text-xs text-[#4E5C4B] hidden sm:inline">
-              {orgInfo?.name ? `${orgInfo.name} · ` : ""}
-              {sessionEmail}
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F5EFE3] border border-[#D8CEBA] px-3 py-1 text-[11px] text-[#3F4A3C]">
+              <span>{supabaseAuth.syncStatus}</span>
+              {supabaseAuth.hasActiveSeat && (
+                <span className="font-semibold text-[#2E432A]">
+                  · B2B-säte aktivt
+                </span>
+              )}
             </span>
+          </div>
+
+          <div className="flex items-center gap-3 relative">
             <button
               type="button"
-              onClick={handleLogout}
-              className="px-3.5 py-1.5 rounded-lg border border-[#3D4A3A]/30 bg-[#FAF6EE] text-xs font-medium text-[#1C211B] hover:bg-[#E7DEC8] transition"
+              onClick={() => {
+                setNotificationsOpen((o) => !o);
+                setProfileMenuOpen(false);
+              }}
+              aria-label="Notiser"
+              className="relative h-9 w-9 rounded-full bg-[#F5EFE3] hover:bg-[#EAE1CE] border border-[#D8CEBA] shadow-[0_2px_6px_rgba(35,42,32,0.06)] flex items-center justify-center text-[#283126] transition"
             >
-              Logga ut
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                className="h-4 w-4"
+              >
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+              <span className="absolute top-1.5 right-2 h-2 w-2 rounded-full bg-[#C46B43]" />
+            </button>
+
+            <span className="h-5 w-px bg-[#D7CCB7]" />
+
+            <button
+              type="button"
+              onClick={() => {
+                setProfileMenuOpen((o) => !o);
+                setNotificationsOpen(false);
+              }}
+              className="inline-flex items-center gap-2.5 rounded-full py-1 pl-1 pr-2.5 hover:bg-[#EAE1D0]/80 transition"
+            >
+              <span className="h-8 w-8 rounded-full bg-gradient-to-b from-[#495A45] to-[#344231] text-[#F5F1E8] text-xs font-semibold flex items-center justify-center shadow-xs">
+                JL
+              </span>
+              <span className="text-sm font-medium text-[#1D241C]">
+                Jessica Lind
+              </span>
+              <svg
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                className="h-4 w-4 text-[#4B5648]"
+              >
+                <path d="M5 7.5l5 5 5-5" />
+              </svg>
+            </button>
+
+            {notificationsOpen && (
+              <div className="absolute right-28 top-11 z-30 w-72 rounded-2xl bg-[#FAF7F0] border border-[#DFD5C3] shadow-xl p-4 space-y-2.5 text-xs">
+                <div className="font-semibold text-[#1D241C]">Senaste notiser</div>
+                <p className="text-[#4E594B]">
+                  {surveys[0]?.title ?? "Trygghetsenkät Q4"} har{" "}
+                  {surveys[0]?.responseRate ?? 92}% svarsfrekvens.
+                </p>
+                <p className="text-[#4E594B]">
+                  Aktiv roll: <strong>{currentUserRole}</strong> ·{" "}
+                  {supabaseAuth.syncStatus}
+                </p>
+              </div>
+            )}
+
+            {profileMenuOpen && (
+              <div className="absolute right-0 top-11 z-30 w-64 rounded-2xl bg-[#FAF7F0] border border-[#DFD5C3] shadow-xl p-2 text-xs space-y-1">
+                <div className="px-3 py-1.5 text-[#5D685A] border-b border-[#EAE2D3]">
+                  {orgName} · Roll: <strong>{currentUserRole}</strong>
+                  {supabaseAuth.email ? ` (${supabaseAuth.email})` : ""}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveNav("organisation");
+                    setProfileMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#EFE8DA] text-[#1D241C]"
+                >
+                  Organisation &amp; roller
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveNav("installningar");
+                    setProfileMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#EFE8DA] text-[#1D241C]"
+                >
+                  Portalinställningar &amp; logg
+                </button>
+              </div>
+            )}
+          </div>
+        </header>
+
+        <div className="mt-2 flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div>
+            <p className="text-sm text-[#4A5547]">Välkommen tillbaka, Jessica</p>
+            <h1 className="mt-1 font-serif text-2xl sm:text-[32px] leading-[1.18] font-normal text-[#1B221A] max-w-2xl">
+              Insikter som skapar tryggare människor och starkare arbetsmiljöer.
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={handleExportReport}
+              className="inline-flex items-center gap-2 rounded-xl border border-[#C9BEA8] bg-gradient-to-b from-[#FFFDF9] to-[#F5EFE2] hover:from-[#F9F3E7] hover:to-[#EFE6D5] px-4 py-2.5 text-sm font-medium text-[#222B21] shadow-[0_2px_8px_rgba(35,42,32,0.06)] transition"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                className="h-4 w-4"
+              >
+                <path d="M12 3v12m0 0l-4-4m4 4l4-4" />
+                <path d="M5 20h14" />
+              </svg>
+              <span>Exportera rapport</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveNav("skapa-enkat")}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-[#465742] to-[#354332] hover:from-[#3D4C39] hover:to-[#2C382A] text-white px-4 py-2.5 text-sm font-medium shadow-[0_4px_12px_rgba(35,46,32,0.22)] ring-1 ring-inset ring-white/15 transition"
+            >
+              <span className="text-base leading-none">+</span>
+              <span>Skapa ny enkät</span>
             </button>
           </div>
         </div>
-      </header>
 
-      <main className={`min-h-screen pt-[68px] bg-[#F4EFE6] transition-all duration-200 ${sidebarOpen ? "lg:pl-60" : "lg:pl-0"}`}>
-        {sidebarOpen && (
-          <aside
-            aria-label="B2B-filtermeny"
-            className="mb-6 lg:mb-0 lg:fixed lg:left-0 lg:top-[68px] lg:bottom-0 lg:w-60 lg:overflow-y-auto bg-[#2F3B2C] text-[#F4EFE6] border-b lg:border-b-0 lg:border-r border-[#1F281D] p-4 space-y-4 z-20"
-          >
-            <div className="flex items-center justify-between">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#C7D1C2]">
-                Filtermeny
-              </div>
+        {/* VY 1: ÖVERSIKT */}
+        {activeNav === "oversikt" && (
+          <div className="mt-6 space-y-5">
+            <section
+              aria-label="Nyckeltal"
+              className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+            >
               <button
                 type="button"
-                onClick={() => setSidebarOpen(false)}
-                className="text-[11px] text-[#C7D1C2] hover:text-white transition"
+                onClick={() => setActiveNav("enkater")}
+                className="text-left rounded-2xl bg-gradient-to-br from-[#F5EDE0] via-[#F0E6D3] to-[#E6D9C2] hover:brightness-[0.99] border border-[#DECFA8] ring-1 ring-inset ring-white/65 shadow-[0_6px_18px_-6px_rgba(68,56,38,0.14),0_2px_5px_-2px_rgba(68,56,38,0.08)] px-5 py-4 transition flex items-center justify-between gap-3"
               >
-                Dölj
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="h-11 w-11 rounded-full bg-gradient-to-b from-[#EFE4CF] to-[#E1D2B7] text-[#9E8868] shadow-[inset_0_1px_1px_rgba(255,255,255,0.75),0_2px_4px_rgba(68,56,38,0.08)] flex items-center justify-center shrink-0">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.35"
+                      className="h-5 w-5"
+                    >
+                      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                      <circle cx="9" cy="7" r="3.5" />
+                      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                    </svg>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[12.5px] font-medium text-[#5B5446] truncate">
+                      Aktiva enkäter
+                    </div>
+                    <div className="mt-1.5 text-[32px] font-semibold leading-none tracking-[-0.02em] text-[#1E241C]">
+                      {activeSurveysCount}
+                    </div>
+                  </div>
+                </div>
+                <span className="h-6 w-6 rounded-full bg-white/45 border border-[#B9AA8F] text-[#5B5446] flex items-center justify-center text-xs shrink-0 shadow-2xs">
+                  ›
+                </span>
               </button>
-            </div>
-            <nav aria-label="B2B-sektioner" className="flex flex-col gap-1.5">
-              <a
-                href="/enkatverktyg"
-                className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-[#B86B43] text-white border-[#B86B43] hover:bg-[#A45C37]"
-              >
-                Enk&auml;tverktyg
-              </a>
-              {(
-                [
-                  { id: "alla", label: "Alla delar", href: "#alla" },
-                  { id: "oversikt", label: "Översikt & Uppföljning", href: "#oversikt" },
-                  { id: "matningar", label: "Mätningar & Enkäter", href: "#matningar" },
-                  { id: "samtal", label: "Samtal & Ledarskap", href: "#samtal" },
-                  { id: "organisation", label: "Organisation & Integritet", href: "#organisation" },
-                  { id: "arkiv", label: "Arkiv", href: "#arkiv" },
-                ] as const
-              ).map((item) => {
-                const active = b2bNavTab === item.id;
-                return (
-                  <a
-                    key={item.id}
-                    href={item.href}
-                    onClick={() => handleSelectB2bTab(item.id)}
-                    className={`px-3 py-2 rounded-xl text-xs font-medium transition border ${
-                      active
-                        ? "bg-[#5B6E54] text-white border-[#778C6F]"
-                        : "bg-[#3A4837] text-[#E6ECE2] border-white/10 hover:bg-[#465742]"
-                    }`}
-                  >
-                    {item.label}
-                  </a>
-                );
-              })}
-            </nav>
-            <div className="text-[11px] text-[#C7D1C2] pt-3 border-t border-white/15 space-y-1.5">
-              <div>
-                Aktiv vy: <strong className="text-white">/b2b#{b2bNavTab}</strong>
-              </div>
+
               <button
                 type="button"
-                onClick={() => {
-                  if (typeof window !== "undefined") {
-                    navigator.clipboard?.writeText(window.location.href).catch(() => {});
-                  }
-                }}
-                className="text-left underline hover:text-white transition"
+                onClick={() => setActiveNav("resultat-analys")}
+                className="text-left rounded-2xl bg-gradient-to-br from-[#D1DBC8] via-[#C6D1BC] to-[#B7C4AC] hover:brightness-[0.99] border border-[#AFC0A2] ring-1 ring-inset ring-white/55 shadow-[0_6px_18px_-6px_rgba(45,62,40,0.16),0_2px_5px_-2px_rgba(45,62,40,0.08)] px-5 py-4 transition flex items-center justify-between gap-3"
               >
-                Kopiera l&auml;nk till denna vy
-              </button>
-            </div>
-          </aside>
-        )}
-        <div className="w-full max-w-none px-4 sm:px-7 py-6 space-y-6">
-          {/* Tematisk översiktsbanner i stil med referensbilderna */}
-          <section className="rounded-2xl bg-[#FAF6EE] border border-[#3D4A3A]/15 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-            <div>
-              <p className="text-xs text-[#4E5C4B] font-medium">
-                V&auml;lkommen till FALK B2B{orgInfo?.name ? ` · ${orgInfo.name}` : ""}
-              </p>
-              <h1 className="font-serif text-2xl sm:text-3xl text-[#1C211B] mt-0.5">
-                Insikter som skapar tryggare m&auml;nniskor och starkare arbetsmilj&ouml;er.
-              </h1>
-            </div>
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => handleSelectB2bTab("matningar")}
-                className="px-4 py-2 rounded-xl border border-[#3D4A3A]/25 bg-[#F4EFE6] text-xs font-medium text-[#1C211B] hover:bg-[#E7DEC8] transition"
-              >
-                M&auml;tningar &amp; analys
-              </button>
-              <a
-                href="/enkatverktyg"
-                className="px-4 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2E382C] transition"
-              >
-                + Skapa ny enk&auml;t
-              </a>
-            </div>
-          </section>
-
-          <div className="min-w-0 space-y-8">
-
-        {!accessDeniedMsg && (
-          <section
-            aria-label="Snabbstart och nästa steg"
-            className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-5 space-y-4 min-w-0"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#4E5C4B]">
-                  Snabbstart · Nästa steg
-                </p>
-                <h2 className="text-base font-semibold text-[#1C211B]">
-                  Välj arbetsflöde för {orgInfo?.name || "organisationen"}
-                </h2>
-              </div>
-              <span className="text-[11px] px-2.5 py-1 rounded-full bg-[#F4EFE6] text-[#1C211B] font-medium shrink-0">
-                k-anonymitet ≥ 5
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 min-w-0">
-              <div className="rounded-xl border border-[#3D4A3A]/12 bg-white/85 p-4 flex flex-col justify-between gap-3 min-w-0">
-                <div className="space-y-1 min-w-0">
-                  <div className="text-xs font-semibold text-[#1C211B]">
-                    1. Skicka puls eller trygghetsenkät
-                  </div>
-                  <p className="text-xs text-[#4E5C4B] leading-relaxed">
-                    Bygg frågor, sätt svarsfrist och skicka utskick till teamet.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleSelectB2bTab("matningar")}
-                  className="self-start px-3 py-1.5 rounded-lg bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition shrink-0"
-                >
-                  Öppna mätningar &amp; enkäter
-                </button>
-              </div>
-
-              <div className="rounded-xl border border-[#3D4A3A]/12 bg-white/85 p-4 flex flex-col justify-between gap-3 min-w-0">
-                <div className="space-y-1 min-w-0">
-                  <div className="text-xs font-semibold text-[#1C211B]">
-                    2. Följ upp teamåtgärder
-                  </div>
-                  <p className="text-xs text-[#4E5C4B] leading-relaxed">
-                    Granska handlingsplaner, ansvariga roller och uppföljningsdatum.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleSelectB2bTab("oversikt")}
-                  className="self-start px-3 py-1.5 rounded-lg bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition shrink-0"
-                >
-                  Öppna översikt &amp; uppföljning
-                </button>
-              </div>
-
-              <div className="rounded-xl border border-[#3D4A3A]/12 bg-white/85 p-4 flex flex-col justify-between gap-3 min-w-0">
-                <div className="space-y-1 min-w-0">
-                  <div className="text-xs font-semibold text-[#1C211B]">
-                    3. Logga OSA / SAM-risk
-                  </div>
-                  <p className="text-xs text-[#4E5C4B] leading-relaxed">
-                    Dokumentera arbetsbelastning, förebyggande åtgärder och uppföljning.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleSelectB2bTab("organisation")}
-                  className="self-start px-3 py-1.5 rounded-lg bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition shrink-0"
-                >
-                  Öppna organisation &amp; OSA/SAM
-                </button>
-              </div>
-            </div>
-          </section>
-        )}
-
-                  {(b2bNavTab === "enkater" || b2bNavTab === "alla") && (
-            <section id="enkater" className="rounded-2xl bg-[#FAF6EE] border border-[#3D4A3A]/15 p-5 sm:p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3D4A3A]/10 pb-3">
-                <div>
-                  <p className="text-xs uppercase tracking-[0.15em] text-[#4E5C4B] font-semibold">
-                    ENKÄTER · ÖVERSIKT
-                  </p>
-                  <h2 className="text-base font-semibold text-[#1C211B]">
-                    Enkäter (Aktiva, Utkast &amp; Arkiverade)
-                  </h2>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {(
-                    [
-                      { id: "alla", label: "Alla" },
-                      { id: "active", label: "Aktiva" },
-                      { id: "draft", label: "Utkast" },
-                      { id: "archived", label: "Arkiverade" },
-                    ] as const
-                  ).map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => setSurveyFilterTab(f.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
-                        surveyFilterTab === f.id
-                          ? "bg-[#3D4A3A] text-white border-[#3D4A3A]"
-                          : "bg-[#F4EFE6] text-[#1C211B] border-[#3D4A3A]/20 hover:bg-[#E7DEC8]"
-                      }`}
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="h-11 w-11 rounded-full bg-gradient-to-b from-[#C6D2BC] to-[#B2C1A4] text-[#4B6047] shadow-[inset_0_1px_1px_rgba(255,255,255,0.65),0_2px_4px_rgba(45,62,40,0.1)] flex items-center justify-center shrink-0">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.35"
+                      className="h-5 w-5"
                     >
-                      {f.label}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => handleSelectB2bTab("enkatverktyg")}
-                    className="px-3.5 py-1.5 rounded-xl bg-[#B86B43] text-white text-xs font-medium hover:bg-[#A15B37] transition"
-                  >
-                    + Skapa enkät
-                  </button>
-                </div>
-              </div>
-
-              {(() => {
-                const combinedItems = [
-                  ...portalSurveys.map((s) => ({
-                    id: s.id,
-                    title: s.title,
-                    status: s.status,
-                    questionCount: s.questions.length,
-                    link: `/enkat/${s.id}`,
-                  })),
-                  ...(surveyTemplates || []).map((t, idx) => ({
-                    id: t.id || `tpl-${idx}`,
-                    title: t.title,
-                    status: (idx === 0 ? "active" : idx === 1 ? "draft" : "archived") as SurveyStatus,
-                    questionCount: t.questions.length,
-                    link: "#enkatverktyg",
-                  })),
-                ].filter((item) => surveyFilterTab === "alla" || item.status === surveyFilterTab);
-
-                return combinedItems.length === 0 ? (
-                  <p className="text-xs text-[#4E5C4B] py-3">
-                    Inga enkäter i vald kategori ännu. Skapa en ny enkät under <strong>Skapa enkät</strong>.
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                    {combinedItems.map((item) => (
-                      <div
-                        key={item.id}
-                        className="rounded-xl bg-[#F4EFE6] border border-[#3D4A3A]/15 p-4 flex flex-col justify-between gap-3"
-                      >
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
-                                item.status === "active"
-                                  ? "bg-[#9FAE96]/35 text-[#273324]"
-                                  : item.status === "draft"
-                                    ? "bg-[#B86B43]/20 text-[#8F3519]"
-                                    : "bg-[#3D4A3A]/15 text-[#3D4A3A]"
-                              }`}
-                            >
-                              {item.status === "active"
-                                ? "Aktiv"
-                                : item.status === "draft"
-                                  ? "Utkast"
-                                  : "Arkiverad"}
-                            </span>
-                            <span className="text-[11px] text-[#4E5C4B]">
-                              {item.questionCount} frågor
-                            </span>
-                          </div>
-                          <h3 className="text-sm font-semibold text-[#1C211B]">{item.title}</h3>
-                        </div>
-                        <div className="flex items-center justify-between gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setB2bSurveyTitle(item.title);
-                              handleSelectB2bTab("enkatverktyg");
-                            }}
-                            className="text-xs font-medium text-[#3D4A3A] underline hover:text-[#1C211B]"
-                          >
-                            Öppna i enkätverktyg
-                          </button>
-                          {item.link.startsWith("/enkat/") && (
-                            <a
-                              href={item.link}
-                              className="text-xs font-medium text-[#8F3519] underline hover:text-[#1C211B]"
-                            >
-                              Svarslänk →
-                            </a>
-                          )}
-                        </div>
-                      </div>
-                    ))}
+                      <path d="M21 12a8 8 0 0 1-8 8H7l-4 2 1.5-4.5A8 8 0 1 1 21 12Z" />
+                    </svg>
                   </div>
-                );
-              })()}
-            </section>
-          )}
-
-          {(b2bNavTab === "enkatverktyg" || b2bNavTab === "alla") && (
-            <section id="enkatverktyg" className="rounded-2xl bg-[#FAF6EE] border border-[#3D4A3A]/15 p-5 sm:p-6 space-y-5">
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#3D4A3A]/10 pb-4">
-                <div>
-                  <p className="text-xs uppercase tracking-[0.15em] text-[#4E5C4B] font-semibold">
-                    FALK ENKÄTVERKTYG · /B2B#ENKATVERKTYG
-                  </p>
-                  <h2 className="text-lg font-semibold text-[#1C211B] mt-0.5">
-                    Skapa och anpassa enkät
-                  </h2>
-                  <p className="text-xs text-[#4E5C4B] mt-0.5">
-                    Bygg trygghets-, arbetsmiljö- eller sammanslagna enkäter med k-anonymitet (k ≥ 5), samtycke och direkt svarslänk.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <select
-                    aria-label="Status på enkät"
-                    value={b2bSurveyStatus}
-                    onChange={(e) => setB2bSurveyStatus(e.target.value as SurveyStatus)}
-                    className="rounded-xl border border-[#3D4A3A]/20 bg-white px-3 py-2 text-xs text-[#1C211B]"
-                  >
-                    <option value="active">Aktiv (öppen för svar)</option>
-                    <option value="draft">Utkast</option>
-                    <option value="archived">Arkiverad</option>
-                  </select>
-                  <button
-                    type="button"
-                    onClick={handlePublishB2bSurvey}
-                    className="px-4 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2E392C] transition"
-                  >
-                    Publicera &amp; skapa länk
-                  </button>
-                </div>
-              </div>
-
-              {b2bSurveyMsg && (
-                <div className="rounded-xl bg-[#9FAE96]/25 border border-[#3D4A3A]/20 px-4 py-2.5 text-xs text-[#1C211B] flex flex-wrap items-center justify-between gap-2">
-                  <span>{b2bSurveyMsg}</span>
-                  {b2bPublishedLink && (
-                    <a href={b2bPublishedLink} className="font-semibold underline text-[#2F3B2C]">
-                      Öppna svarslänk →
-                    </a>
-                  )}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#4E5C4B] mb-1">Enkättitel</label>
-                  <input
-                    type="text"
-                    value={b2bSurveyTitle}
-                    onChange={(e) => setB2bSurveyTitle(e.target.value)}
-                    className="w-full rounded-xl border border-[#3D4A3A]/20 bg-white px-3.5 py-2 text-xs text-[#1C211B]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#4E5C4B] mb-1">Enkätspår</label>
-                  <select
-                    value={b2bSurveyTrack}
-                    onChange={(e) => {
-                      const nextTrack = e.target.value as SurveyTrackId;
-                      setB2bSurveyTrack(nextTrack);
-                      setB2bSurveyQuestions(buildDefaultQuestionsForTrack(nextTrack));
-                    }}
-                    className="w-full rounded-xl border border-[#3D4A3A]/20 bg-white px-3.5 py-2 text-xs text-[#1C211B]"
-                  >
-                    <option value="combined">Sammanslagen (Trygghet + Arbetsmiljö)</option>
-                    <option value="safety">Trygghetsenkät</option>
-                    <option value="work_env">Arbetsmiljöenkät</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#4E5C4B] mb-1">Anonymitetsläge</label>
-                  <select
-                    value={b2bAnonymityMode}
-                    onChange={(e) => setB2bAnonymityMode(e.target.value as AnonymityMode)}
-                    className="w-full rounded-xl border border-[#3D4A3A]/20 bg-white px-3.5 py-2 text-xs text-[#1C211B]"
-                  >
-                    <option value="anonymous_group">Grupp-anonym (tröskel k ≥ 5)</option>
-                    <option value="anonymous_strict">Helt anonym</option>
-                    <option value="identified_with_consent">Namngiven med samtycke</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#4E5C4B] mb-1">Samtyckes- &amp; integritetstext</label>
-                <input
-                  type="text"
-                  value={b2bConsentText}
-                  onChange={(e) => setB2bConsentText(e.target.value)}
-                  className="w-full rounded-xl border border-[#3D4A3A]/20 bg-white px-3.5 py-2 text-xs text-[#1C211B]"
-                />
-              </div>
-
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-[#1C211B]">
-                    Frågor ({b2bSurveyQuestions.length})
-                  </h3>
-                  <div className="flex items-center gap-2">
-                    <select
-                      aria-label="Ny frågetyp"
-                      value={b2bNewQuestionKind}
-                      onChange={(e) => setB2bNewQuestionKind(e.target.value as StoredQuestionKind)}
-                      className="rounded-xl border border-[#3D4A3A]/20 bg-white px-3 py-1.5 text-xs text-[#1C211B]"
-                    >
-                      <option value="scale">Skalfråga (1–5 / 0–10)</option>
-                      <option value="single_choice">Flerval (ett svar)</option>
-                      <option value="multi_choice">Flerval (flera svar)</option>
-                      <option value="matrix">Matris / Rutnät</option>
-                      <option value="ranking">Ranking / Prioritering</option>
-                      <option value="open_text">Öppen fritext</option>
-                      <option value="date_time_contact">Datum, tid &amp; kontaktfält</option>
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setB2bSurveyQuestions((prev) => [
-                          ...prev,
-                          {
-                            id: `q-${Date.now()}-${prev.length + 1}`,
-                            kind: b2bNewQuestionKind,
-                            prompt: "Ny enkätfråga – anpassa formuleringen vid behov",
-                            required: true,
-                            scaleMin: 1,
-                            scaleMax: 5,
-                            options: ["Alternativ 1", "Alternativ 2", "Alternativ 3"],
-                            answerFormat: "any",
-                          },
-                        ])
-                      }
-                      className="px-3.5 py-1.5 rounded-xl bg-[#B86B43] text-white text-xs font-medium hover:bg-[#A15B37] transition"
-                    >
-                      + Lägg till fråga
-                    </button>
-                  </div>
-                </div>
-
-                {b2bSurveyQuestions.map((q, idx) => (
-                  <div key={q.id} className="rounded-xl bg-[#F4EFE6] border border-[#3D4A3A]/15 p-3.5 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#3D4A3A]">
-                        Fråga {idx + 1} · {q.kind}
+                  <div className="min-w-0">
+                    <div className="text-[12.5px] font-medium text-[#354432] truncate">
+                      Svarsfrekvens
+                    </div>
+                    <div className="mt-1.5 flex items-baseline gap-2 leading-none">
+                      <span className="text-[32px] font-semibold tracking-[-0.02em] text-[#1A2418]">
+                        {overallResponseRate}%
                       </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setB2bSurveyQuestions((prev) => prev.filter((item) => item.id !== q.id))
-                        }
-                        className="text-xs text-[#8F3519] hover:underline"
-                      >
-                        Ta bort
-                      </button>
+                      <span className="text-[11px] font-medium text-[#4D6149] translate-y-1">
+                        +4 %-enheter
+                      </span>
                     </div>
-                    <input
-                      type="text"
-                      value={q.prompt}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setB2bSurveyQuestions((prev) =>
-                          prev.map((item) => (item.id === q.id ? { ...item, prompt: val } : item))
-                        );
-                      }}
-                      className="w-full rounded-xl border border-[#3D4A3A]/20 bg-white px-3 py-2 text-xs text-[#1C211B]"
-                    />
                   </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {(b2bNavTab === "verktyg" || b2bNavTab === "alla") && (
-            <section id="verktyg" className="rounded-2xl bg-[#FAF6EE] border border-[#3D4A3A]/15 p-5 sm:p-6 space-y-3">
-              <p className="text-xs uppercase tracking-[0.15em] text-[#4E5C4B] font-semibold">
-                VERKTYG · PULSMÄTNING, MEDARBETARSAMTAL, LÖNESAMTAL &amp; LEDARSKAP
-              </p>
-              <h2 className="text-lg font-semibold text-[#1C211B]">
-                Verktyg för team, samtal, lönesamtal och ledarskap
-              </h2>
-              <p className="text-xs text-[#4E5C4B]">
-                Redigerbar pulsmätning för team &amp; medarbetare, Medarbetarsamtal, Lönesamtalsmodul för arbetsgivare &amp; medarbetare samt Ledarskaps- &amp; chefstöd i vardagen.
-              </p>
-            </section>
-          )}
-
-{(b2bNavTab === "oversikt" || b2bNavTab === "alla") && (
-          <div id="oversikt" className="space-y-8">
-
-        {/* Statusmeddelanden */}
-        {errorMsg && (
-          <div className="p-4 rounded-xl bg-[#C57B57]/20 border border-[#C57B57] text-sm text-[#6E2712]">
-            {errorMsg}
-          </div>
-        )}
-        {successMsg && (
-          <div className="p-4 rounded-xl bg-[#A8BFA1]/35 border border-[#4E5C4B]/40 text-sm text-[#1C211B]">
-            {successMsg}
-          </div>
-        )}
-
-        {/* Om kontot saknar HR/Admin-roll ännu */}
-        {accessDeniedMsg ? (
-          <div className="max-w-xl mx-auto bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-8 space-y-5">
-            <h2 className="text-lg font-semibold text-[#1C211B]">
-              Behörighet krävs för organisationsvyn
-            </h2>
-            <p className="text-sm text-[#4E5C4B] leading-relaxed">{accessDeniedMsg}</p>
-            <p className="text-sm text-[#4E5C4B] leading-relaxed">
-              Har du fått en administratörskod för din organisation? Aktivera den nedan för att
-              koppla ditt konto.
-            </p>
-
-            <form onSubmit={handleRedeemOrgCode} className="flex flex-col sm:flex-row gap-2.5">
-              <input
-                type="text"
-                value={redeemCode}
-                onChange={(e) => setRedeemCode(e.target.value.toUpperCase())}
-                placeholder="t.ex. FALK-XXXXXXXX"
-                className="flex-1 px-3.5 py-2.5 rounded-xl bg-white border border-[#4E5C4B]/25 text-sm text-[#1C211B] focus:outline-none focus:border-[#4E5C4B]"
-              />
-              <button
-                type="submit"
-                disabled={redeemLoading || !redeemCode.trim()}
-                className="px-5 py-2.5 rounded-xl bg-[#3D4A3A] text-white text-sm font-medium hover:bg-[#2D382B] transition disabled:opacity-50"
-              >
-                {redeemLoading ? "Aktiverar..." : "Aktivera kod"}
+                </div>
+                <span className="h-6 w-6 rounded-full bg-white/40 border border-[#7D8E75] text-[#2F3D2C] flex items-center justify-center text-xs shrink-0 shadow-2xs">
+                  ›
+                </span>
               </button>
-            </form>
 
-            <div className="pt-4 border-t border-[#3D4A3A]/12 space-y-2.5">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#4E5C4B]">
-                Dina individuella B2B-verktyg
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <a
-                  href="/?segment=b2b&view=calibration"
-                  className="px-3.5 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
-                >
-                  Kalibrera B2B-kompasser
-                </a>
-                <a
-                  href="/?segment=b2b&view=library"
-                  className="px-3.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
-                >
-                  B2B-biblioteket
-                </a>
-                <a
-                  href="/?segment=b2b&b2b_level=individual"
-                  className="px-3.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
-                >
-                  Samtala med FALK
-                </a>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <>
-            {/* Integritetsgaranti */}
-            <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <p className="text-xs uppercase tracking-[0.15em] text-[#4E5C4B] font-semibold">
-                  Integritet &amp; Sekretessgaranti (k-anonymitet &ge; 5)
-                </p>
-                <p className="text-sm text-[#1C211B]/90 leading-relaxed">
-                  Enskilda medarbetares samtal, reflektioner och journalanteckningar är strikt
-                  isolerade och kan aldrig läsas av arbetsgivare, HR eller försäkringsgivare.
-                  Aggregerad kompassdata visas endast när minst 5 aktiva deltagare ingår i urvalet.
-                </p>
-              </div>
-              {orgInfo && (
-                <div className="shrink-0 bg-[#F4EFE6]/70 border border-[#3D4A3A]/12 rounded-xl px-4 py-3 text-right">
-                  <p className="text-xs text-[#4E5C4B]">Aktiva säten</p>
-                  <p className="text-xl font-semibold text-[#1C211B]">
-                    {orgInfo.active_seats ?? 0}
-                    {typeof orgInfo.seat_limit === "number" && orgInfo.seat_limit > 0
-                      ? ` / ${orgInfo.seat_limit}`
-                      : ""}
-                  </p>
-                </div>
-              )}
-            </section>
-
-            {/* B2B-kompasser, Bibliotek & FALK på individ-, lednings- och företagsnivå */}
-            <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-5">
-              <div className="border-b border-[#4E5C4B]/10 pb-4">
-                <p className="text-xs uppercase tracking-[0.15em] text-[#4E5C4B] font-semibold">
-                  Wayjs Workplace Navigation
-                </p>
-                <h2 className="text-lg font-semibold text-[#1C211B] mt-1">
-                  B2B-kompasser, Bibliotek &amp; Samtal med FALK
-                </h2>
-                <p className="text-xs text-[#4E5C4B] mt-0.5">
-                  Riktning före tempo – arbeta med självledarskap, kommunikation, stresshantering och effektivisering på tre nivåer.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {/* 1. Individnivå */}
-                <div className="bg-[#F4EFE6]/55 border border-[#3D4A3A]/12 rounded-xl p-5 flex flex-col justify-between space-y-4">
-                  <div className="space-y-1.5">
-                    <span className="inline-block text-[11px] font-semibold uppercase tracking-[0.12em] text-[#4E5C4B]">
-                      Nivå 1 &middot; Individ
-                    </span>
-                    <h3 className="text-base font-semibold text-[#1C211B]">
-                      Medarbetare &amp; Ledare
-                    </h3>
-                    <p className="text-xs text-[#1C211B]/85 leading-relaxed">
-                      Kalibrera dina fyra B2B-kompasser, gör guidade övningar eller för ett konfidentiellt reflektionssamtal med FALK.
-                    </p>
+              <button
+                type="button"
+                onClick={() => setActiveNav("resultat-analys")}
+                className="text-left rounded-2xl bg-gradient-to-br from-[#CF855E] via-[#C37750] to-[#B0643F] hover:brightness-[1.02] border border-[#A85B36] ring-1 ring-inset ring-white/25 text-white shadow-[0_8px_20px_-6px_rgba(146,68,32,0.34),0_2px_6px_-2px_rgba(146,68,32,0.16)] px-5 py-4 transition flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="h-11 w-11 rounded-full bg-gradient-to-b from-[#DC9875] to-[#C87D57] text-white/95 shadow-[inset_0_1px_1px_rgba(255,255,255,0.35),0_2px_6px_rgba(92,38,14,0.22)] flex items-center justify-center shrink-0">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.35"
+                      className="h-5 w-5"
+                    >
+                      <path d="M12 3l7 3v6c0 5-3.2 8-7 9-3.8-1-7-4-7-9V6l7-3Z" />
+                      <path d="M9.5 12l1.8 1.8 3.4-3.6" />
+                    </svg>
                   </div>
-                  <div className="flex flex-col gap-2 pt-1">
-                    <a
-                      href="/?segment=b2b&view=calibration"
-                      className="w-full text-center px-3.5 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
-                    >
-                      Kalibrera B2B-kompasser
-                    </a>
-                    <a
-                      href="/?segment=b2b&view=library"
-                      className="w-full text-center px-3.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#FAF6EE] transition"
-                    >
-                      Öppna B2B-biblioteket (8 övningar)
-                    </a>
-                    <a
-                      href="/?segment=b2b&b2b_level=individual"
-                      className="w-full text-center px-3.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#FAF6EE] transition"
-                    >
-                      Samtala med FALK (Individ)
-                    </a>
-                  </div>
-                </div>
-
-                {/* 2. Ledningsnivå */}
-                <div className="bg-[#F4EFE6]/55 border border-[#3D4A3A]/12 rounded-xl p-5 flex flex-col justify-between space-y-4">
-                  <div className="space-y-1.5">
-                    <span className="inline-block text-[11px] font-semibold uppercase tracking-[0.12em] text-[#4E5C4B]">
-                      Nivå 2 &middot; Ledning
-                    </span>
-                    <h3 className="text-base font-semibold text-[#1C211B]">
-                      Chef &amp; Ledningsgrupp
-                    </h3>
-                    <p className="text-xs text-[#1C211B]/85 leading-relaxed">
-                      Fågelperspektiv över teamdynamik, mandat och psykologisk trygghet – med full individsekretess.
-                    </p>
-                  </div>
-                  <div className="flex flex-col gap-2 pt-1">
-                    <a
-                      href="/?segment=b2b&b2b_level=leadership"
-                      className="w-full text-center px-3.5 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
-                    >
-                      Bjud in FALK till ledningssamtal
-                    </a>
-                    <a
-                      href="/?segment=b2b&view=library"
-                      className="w-full text-center px-3.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#FAF6EE] transition"
-                    >
-                      Övningar för ledarskap &amp; kommunikation
-                    </a>
-                    <div className="w-full space-y-1.5">
-                      <a
-                        href="/moderator?context=b2b&scope=relation"
-                        className="block w-full text-center px-3.5 py-2 rounded-xl bg-[#C57B57] text-white text-xs font-medium hover:bg-[#B26B49] transition"
-                      >
-                        Moderator (relation / privat – alla medlemmar)
-                      </a>
-                      <a
-                        href="/moderator?context=b2b&scope=team_b2b"
-                        className="block w-full text-center px-3.5 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
-                      >
-                        Organisation – Team B2B (alla medlemmar)
-                      </a>
-                      <p className="text-[11px] text-[#4E5C4B] leading-snug pt-0.5">
-                        Moderatorrum kräver aktivt Premium-medlemskap eller giltig rumskod (?room=).
-                      </p>
+                  <div className="min-w-0">
+                    <div className="text-[12.5px] font-medium text-white/90 truncate">
+                      Trygghetsindex
+                    </div>
+                    <div className="mt-1.5 flex items-baseline gap-1.5 leading-none">
+                      <span className="text-[32px] font-semibold tracking-[-0.02em]">
+                        {dynamicSafetyIndex.toFixed(1).replace(".", ",")}
+                      </span>
+                      <span className="text-xs font-normal text-white/75">
+                        /10
+                      </span>
+                      <span className="text-[11px] font-normal text-white/85 translate-y-1 ml-1">
+                        +0,6
+                      </span>
                     </div>
                   </div>
                 </div>
+                <span className="h-6 w-6 rounded-full bg-white/12 border border-white/55 text-white flex items-center justify-center text-xs shrink-0">
+                  ›
+                </span>
+              </button>
 
-                {/* 3. Företagsnivå */}
-                <div className="bg-[#F4EFE6]/55 border border-[#3D4A3A]/12 rounded-xl p-5 flex flex-col justify-between space-y-4">
-                  <div className="space-y-1.5">
-                    <span className="inline-block text-[11px] font-semibold uppercase tracking-[0.12em] text-[#4E5C4B]">
-                      Nivå 3 &middot; Företag
-                    </span>
-                    <h3 className="text-base font-semibold text-[#1C211B]">
-                      Organisation &amp; Kultur
-                    </h3>
-                    <p className="text-xs text-[#1C211B]/85 leading-relaxed">
-                      Systemperspektiv på kultur, hållbar energi och gemensam kompass utifrån anonymiserat gruppunderlag.
-                    </p>
+              <button
+                type="button"
+                onClick={() => setActiveNav("atgarder-uppfoljning")}
+                className="text-left rounded-2xl bg-gradient-to-br from-[#475843] via-[#3C4B38] to-[#2E3B2B] hover:brightness-[1.03] border border-[#293527] ring-1 ring-inset ring-white/15 text-white shadow-[0_8px_20px_-6px_rgba(25,35,23,0.38),0_2px_6px_-2px_rgba(25,35,23,0.18)] px-5 py-4 transition flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="h-11 w-11 rounded-full bg-gradient-to-b from-[#596B54] to-[#465642] text-[#DCE6D6] shadow-[inset_0_1px_1px_rgba(255,255,255,0.22),0_2px_6px_rgba(15,22,14,0.28)] flex items-center justify-center shrink-0">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.35"
+                      className="h-5 w-5"
+                    >
+                      <path d="M6 18C6 10 12 5 19 5c0 7-4 13-13 13Z" />
+                      <path d="M6 18l6-6" />
+                    </svg>
                   </div>
-                  <div className="flex flex-col gap-2 pt-1">
-                    <a
-                      href="/?segment=b2b&b2b_level=company"
-                      className="w-full text-center px-3.5 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
-                    >
-                      Bjud in FALK till organisationssamtal
-                    </a>
-                    <a
-                      href="/?segment=b2b&view=library"
-                      className="w-full text-center px-3.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#FAF6EE] transition"
-                    >
-                      Övningar för stresshantering &amp; flöde
-                    </a>
+                  <div className="min-w-0">
+                    <div className="text-[12.5px] font-medium text-[#DCE3D8] truncate">
+                      Arbetsmiljöstatus
+                    </div>
+                    <div className="mt-1.5 flex items-baseline gap-2 leading-none">
+                      <span className="text-[32px] font-semibold tracking-[-0.02em]">
+                        {dynamicWorkEnvLabel}
+                      </span>
+                      <span className="text-[11px] text-[#C7D1C2] translate-y-0.5">
+                        ({dynamicWorkEnvScore} / 100)
+                      </span>
+                    </div>
                   </div>
                 </div>
-              </div>
+                <span className="h-6 w-6 rounded-full bg-white/12 border border-white/40 text-white flex items-center justify-center text-xs shrink-0">
+                  ›
+                </span>
+              </button>
             </section>
 
-            {/* Aggregerad kompassanalys */}
-            <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#4E5C4B]/10 pb-4">
-                <div>
-                  <h2 className="text-lg font-semibold text-[#1C211B]">
-                    Aggregerad kompassöversikt
-                  </h2>
-                  <p className="text-xs text-[#4E5C4B] mt-0.5">
-                    Fågelperspektiv över riktning, balans och välmående på gruppnivå
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <label htmlFor="dept-filter" className="text-xs font-medium text-[#4E5C4B]">
-                    Avdelning / Enhet:
-                  </label>
+            {/* Mellanrad: Linjediagram + Svarsfrekvens per enkät */}
+            <section className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+              <div className="xl:col-span-7 rounded-2xl bg-gradient-to-b from-[#FCF9F2] to-[#F7F2E7] border border-[#E2D7C3] ring-1 ring-inset ring-white/70 shadow-[0_8px_22px_-10px_rgba(52,58,48,0.14)] p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-serif text-lg font-medium text-[#1D241C]">
+                      Utveckling över tid
+                    </h2>
+                    <p className="text-xs text-[#6B7467]">
+                      Trygghet och arbetsmiljö (index 0–10)
+                    </p>
+                  </div>
                   <select
-                    id="dept-filter"
-                    value={departmentFilter}
-                    onChange={(e) => handleDepartmentChange(e.target.value)}
-                    className="px-3 py-1.5 rounded-lg bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B] focus:outline-none focus:border-[#4E5C4B]"
+                    aria-label="Välj tidsperiod"
+                    value={periodKey}
+                    onChange={(e) =>
+                      setPeriodKey(e.target.value as "12m" | "6m" | "3m")
+                    }
+                    className="rounded-lg border border-[#D8CEBA] bg-gradient-to-b from-white to-[#FAF6EE] px-3 py-1.5 text-xs font-medium text-[#222B21] shadow-2xs focus:outline-none"
                   >
-                    <option value="">Hela organisationen</option>
-                    {availableDepartments.map((dept) => (
-                      <option key={dept} value={dept}>
-                        {dept}
-                      </option>
-                    ))}
+                    <option value="12m">Senaste 12 månaderna</option>
+                    <option value="6m">Senaste 6 månaderna</option>
+                    <option value="3m">Senaste 3 månaderna</option>
                   </select>
                 </div>
+
+                <div className="mt-3 overflow-x-auto">
+                  <svg
+                    viewBox={`0 0 ${chartW} ${chartH}`}
+                    className="w-full h-44 min-w-[420px]"
+                    role="img"
+                    aria-label="Utveckling över tid för trygghetsindex och arbetsmiljöindex"
+                  >
+                    <defs>
+                      <linearGradient
+                        id="falkSafetyGrad"
+                        x1="0"
+                        y1="0"
+                        x2="0"
+                        y2="1"
+                      >
+                        <stop
+                          offset="0%"
+                          stopColor="#465742"
+                          stopOpacity="0.06"
+                        />
+                        <stop
+                          offset="100%"
+                          stopColor="#465742"
+                          stopOpacity="0.0"
+                        />
+                      </linearGradient>
+                      <linearGradient
+                        id="falkWorkGrad"
+                        x1="0"
+                        y1="0"
+                        x2="0"
+                        y2="1"
+                      >
+                        <stop
+                          offset="0%"
+                          stopColor="#C27852"
+                          stopOpacity="0.05"
+                        />
+                        <stop
+                          offset="100%"
+                          stopColor="#C27852"
+                          stopOpacity="0.0"
+                        />
+                      </linearGradient>
+                    </defs>
+
+                    {[10, 9, 8, 7, 6].map((tick) => {
+                      const y = mapY(tick);
+                      return (
+                        <g key={tick}>
+                          <line
+                            x1={padL}
+                            y1={y}
+                            x2={chartW - 6}
+                            y2={y}
+                            stroke="#ECE4D5"
+                            strokeWidth="1"
+                          />
+                          <text
+                            x={padL - 8}
+                            y={y + 4}
+                            textAnchor="end"
+                            fontSize="10"
+                            fill="#8E968A"
+                          >
+                            {tick},0
+                          </text>
+                        </g>
+                      );
+                    })}
+
+                    {safetyAreaPath && (
+                      <path d={safetyAreaPath} fill="url(#falkSafetyGrad)" />
+                    )}
+                    {workEnvAreaPath && (
+                      <path d={workEnvAreaPath} fill="url(#falkWorkGrad)" />
+                    )}
+
+                    <polyline
+                      fill="none"
+                      stroke="#3F4E3B"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      points={safetyPoints}
+                    />
+
+                    <polyline
+                      fill="none"
+                      stroke="#C27852"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      points={workEnvPoints}
+                    />
+
+                    {series.months.map((m, idx) => (
+                      <text
+                        key={m}
+                        x={mapX(idx, series.months.length)}
+                        y={chartH - 6}
+                        textAnchor="middle"
+                        fontSize="10"
+                        fill="#5A6356"
+                      >
+                        {m}
+                      </text>
+                    ))}
+                  </svg>
+                </div>
+
+                <div className="mt-2 flex items-center justify-center gap-6 text-xs text-[#434D40]">
+                  <span className="inline-flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-full bg-[#3F4E3B]" />
+                    Trygghetsindex
+                  </span>
+                  <span className="inline-flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-full bg-[#C27852]" />
+                    Arbetsmiljöindex
+                  </span>
+                </div>
               </div>
 
-              {loadingData ? (
-                <p className="text-sm text-[#4E5C4B] py-6">Hämtar anonymiserad kompassdata...</p>
-              ) : !parsedMetrics.kThresholdMet ? (
-                <div className="bg-[#F4EFE6]/60 border border-[#3D4A3A]/15 rounded-xl p-6 text-center space-y-2">
-                  <p className="text-sm font-semibold text-[#1C211B]">
-                    Anonymitetsspärr aktiv (färre än {parsedMetrics.minK} aktiva deltagare)
-                  </p>
-                  <p className="text-xs text-[#4E5C4B] max-w-lg mx-auto leading-relaxed">
-                    Det valda urvalet har för närvarande {parsedMetrics.participantCount} aktiva
-                    deltagare. Minst {parsedMetrics.minK} deltagare krävs innan genomsnittsvärden
-                    beräknas och visas.
-                  </p>
-                </div>
-              ) : parsedMetrics.metrics.length === 0 ? (
-                <div className="bg-[#F4EFE6]/60 border border-[#3D4A3A]/15 rounded-xl p-6 text-center">
-                  <p className="text-sm text-[#4E5C4B]">
-                    Anonymitetskravet är uppfyllt ({parsedMetrics.participantCount} aktiva
-                    deltagare), men inga kompasskalibreringar har registrerats ännu.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <p className="text-xs text-[#4E5C4B]">
-                    Underlag: <strong className="text-[#1C211B]">{parsedMetrics.participantCount}</strong>{" "}
-                    aktiva deltagare {departmentFilter ? `inom ${departmentFilter}` : "i organisationen"}
-                  </p>
+              <div className="xl:col-span-5 rounded-2xl bg-gradient-to-b from-[#FCF9F2] to-[#F7F2E7] border border-[#E2D7C3] ring-1 ring-inset ring-white/70 shadow-[0_8px_22px_-10px_rgba(52,58,48,0.14)] p-5 flex flex-col justify-between">
+                <h2 className="font-serif text-lg font-medium text-[#1D241C]">
+                  Svarsfrekvens per enkät
+                </h2>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {parsedMetrics.metrics.map((item) => {
-                      const pct = Math.max(0, Math.min(100, Math.round(item.value * 10)));
+                <div className="mt-4 flex flex-col sm:flex-row items-center gap-6">
+                  <div className="relative h-36 w-36 shrink-0 flex items-center justify-center">
+                    <svg
+                      viewBox="0 0 100 100"
+                      className="h-full w-full drop-shadow-[0_3px_8px_rgba(45,58,42,0.12)]"
+                    >
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r="36"
+                        fill="none"
+                        stroke="#EFE6D4"
+                        strokeWidth="18"
+                      />
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r="36"
+                        fill="none"
+                        stroke="#3E4E3A"
+                        strokeWidth="18"
+                        strokeDasharray={`${activeArcLength} ${circumference}`}
+                        transform="rotate(-118 50 50)"
+                      />
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                      <span className="text-xl font-semibold text-[#1D241C]">
+                        {overallResponseRate}%
+                      </span>
+                      <span className="text-[11px] text-[#7A8276]">Totalt</span>
+                    </div>
+                  </div>
+
+                  <div className="flex-1 w-full divide-y divide-[#ECE3D3] text-xs">
+                    {surveys.slice(0, 3).map((item, idx) => {
+                      const dotColor =
+                        idx === 0
+                          ? "bg-[#3E4E3A]"
+                          : idx === 1
+                          ? "bg-[#9BAE8E]"
+                          : "bg-[#C27852]";
                       return (
                         <div
-                          key={item.key}
-                          className="bg-white/80 border border-[#3D4A3A]/12 rounded-xl p-4 space-y-2"
+                          key={item.id}
+                          className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2"
                         >
-                          <div className="flex items-center justify-between text-sm">
-                            <span className="font-medium text-[#1C211B]">{item.label}</span>
-                            <span className="font-semibold text-[#4E5C4B]">
-                              {item.value.toFixed(1)} / 10
-                            </span>
-                          </div>
-                          <div className="w-full h-2.5 bg-[#F4EFE6] rounded-full overflow-hidden">
-                            <div
-                              className="h-full bg-[#4E5C4B] rounded-full transition-all duration-500"
-                              style={{ width: `${pct}%` }}
+                          <span className="inline-flex items-center gap-2 text-[#273025] truncate">
+                            <span
+                              className={`h-2.5 w-2.5 rounded-full shrink-0 ${dotColor}`}
                             />
-                          </div>
+                            <span className="truncate">{item.title}</span>
+                          </span>
+                          <span className="font-semibold text-[#1D241C] shrink-0">
+                            {item.responseRate} %
+                          </span>
                         </div>
                       );
                     })}
                   </div>
                 </div>
-              )}
+              </div>
             </section>
-          </>
-        )}
-          </div>
-        )}
 
-        {(b2bNavTab === "matningar" || b2bNavTab === "alla") && (
-          <div id="matningar" className="space-y-8">
-            {/* Redigerbar pulsmätarmodul: utskick till Påminnelser eller gemensam session */}
-        <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#4E5C4B]/10 pb-4">
-            <div>
-              <p className="text-xs uppercase tracking-[0.15em] text-[#4E5C4B] font-semibold">
-                PULSMÄTNING &amp; PÅMINNELSER
-              </p>
-              <h2 className="text-lg font-semibold text-[#1C211B] mt-1">
-                Redigerbar pulsmätning för team &amp; medarbetare
-              </h2>
-              <p className="text-xs text-[#4E5C4B] mt-0.5">
-                Anpassa frågorna, skicka ut till mottagarnas Påminnelser i högra menyn eller kör en gemensam pulssession direkt.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setJointPulseOpen((prev) => !prev)}
-              className="px-4 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
-            >
-              {jointPulseOpen ? "Dölj gemensam session" : "Starta gemensam session"}
-            </button>
-          </div>
-
-          <form onSubmit={handleDispatchPulseToReminders} className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-7 space-y-3.5">
-              <div>
-                <label className="block text-xs font-medium text-[#4E5C4B] mb-1">
-                  Rubrik på pulsmätning
-                </label>
-                <input
-                  type="text"
-                  value={pulseTitle}
-                  onChange={(e) => setPulseTitle(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <label className="block text-xs font-medium text-[#4E5C4B]">
-                  Frågor i pulsmätningen (redigerbara)
-                </label>
-                {pulseQuestions.map((q, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <span className="text-[11px] font-semibold text-[#4E5C4B] w-5">{idx + 1}.</span>
-                    <input
-                      type="text"
-                      value={q}
-                      onChange={(e) => handleUpdatePulseQuestion(idx, e.target.value)}
-                      className="flex-1 px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
-                    />
-                    {pulseQuestions.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemovePulseQuestion(idx)}
-                        className="px-2.5 py-2 rounded-xl border border-[#C57B57]/40 text-xs text-[#8F3519] hover:bg-[#C57B57]/10"
-                      >
-                        Ta bort
-                      </button>
-                    )}
-                  </div>
-                ))}
-                <div className="flex items-center gap-2 pt-1">
-                  <input
-                    type="text"
-                    value={newPulseQuestion}
-                    onChange={(e) => setNewPulseQuestion(e.target.value)}
-                    placeholder="Lägg till ny fråga..."
-                    className="flex-1 px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
-                  />
+            {/* Nedersta rad: Aktiva enkäter + Huvudinsikter */}
+            <section className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+              <div className="xl:col-span-6 rounded-2xl bg-gradient-to-b from-[#FCF9F2] to-[#F7F2E7] border border-[#E2D7C3] ring-1 ring-inset ring-white/70 shadow-[0_8px_22px_-10px_rgba(52,58,48,0.14)] p-5">
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="font-serif text-lg font-medium text-[#1D241C]">
+                    Aktiva enkäter
+                  </h2>
                   <button
                     type="button"
-                    onClick={handleAddPulseQuestion}
-                    className="px-3.5 py-2 rounded-xl bg-[#F4EFE6] border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/80"
+                    onClick={() => setActiveNav("enkater")}
+                    className="text-xs font-medium text-[#3D4C39] hover:underline inline-flex items-center gap-1"
                   >
-                    + Lägg till fråga
+                    <span>Visa alla</span>
+                    <span aria-hidden="true">→</span>
                   </button>
                 </div>
-              </div>
-            </div>
 
-            <div className="lg:col-span-5 bg-[#F4EFE6]/55 border border-[#3D4A3A]/12 rounded-xl p-4 space-y-3.5">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#4E5C4B]">
-                Utskick till Påminnelser (höger meny)
-              </p>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-[#4E5C4B] mb-1">Frekvens</label>
-                  <select
-                    value={pulseFrequency}
-                    onChange={(e) => setPulseFrequency(e.target.value as any)}
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
-                  >
-                    <option value="once">Engångsutskick</option>
-                    <option value="weekly">Veckovis</option>
-                    <option value="daily">Dagligen</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#4E5C4B] mb-1">Påminnelsetid (valfri)</label>
-                  <input
-                    type="datetime-local"
-                    value={pulseRemindAt}
-                    onChange={(e) => setPulseRemindAt(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="inline-flex items-center gap-2 text-xs font-medium text-[#1C211B]">
-                  <input
-                    type="checkbox"
-                    checked={pulseTargetAll}
-                    onChange={(e) => setPulseTargetAll(e.target.checked)}
-                    className="accent-[#4E5C4B]"
-                  />
-                  Skicka till alla aktiva medlemmar i organisationen
-                </label>
-
-                {!pulseTargetAll && (
-                  <div className="max-h-28 overflow-y-auto rounded-xl bg-white/80 border border-[#3D4A3A]/15 p-2 space-y-1">
-                    {members
-                      .filter((m) => m.status === "active")
-                      .map((m) => {
-                        const uid = m.user_id;
-                        const checked = selectedPulseMemberIds.includes(uid);
-                        return (
-                          <label key={m.id} className="flex items-center gap-2 text-xs text-[#1C211B]">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={(e) => {
-                                setSelectedPulseMemberIds((prev) =>
-                                  e.target.checked ? [...prev, uid] : prev.filter((x) => x !== uid)
-                                );
-                              }}
-                              className="accent-[#4E5C4B]"
-                            />
-                            <span className="truncate">{m.email || uid.slice(0, 8)}</span>
-                          </label>
-                        );
-                      })}
-                  </div>
-                )}
-              </div>
-
-              <button
-                type="submit"
-                disabled={dispatchingPulse || !isOrgAdmin}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#C57B57] text-white text-xs font-semibold hover:bg-[#B26B48] transition disabled:opacity-50"
-              >
-                {!isOrgAdmin
-                  ? "Endast Organisationsadmin kan skicka ut"
-                  : dispatchingPulse
-                  ? "Skickar till Påminnelser..."
-                  : "Skicka ut till Påminnelser"}
-              </button>
-            </div>
-          </form>
-
-          {jointPulseOpen && (
-            <div className="mt-4 rounded-xl border border-[#4E5C4B]/25 bg-white/85 p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-[#1C211B]">
-                  Gemensam pulsmätningssession: {pulseTitle || "Pulsmätning"}
-                </h3>
-                <span className="text-[11px] text-[#4E5C4B]">Tillsammans i session</span>
-              </div>
-              <div className="space-y-2.5">
-                {pulseQuestions.map((q, idx) => (
-                  <div key={idx} className="space-y-1">
-                    <label className="block text-xs font-medium text-[#1C211B]">
-                      {idx + 1}. {q}
-                    </label>
-                    <input
-                      type="text"
-                      value={jointPulseAnswers[idx] || ""}
-                      onChange={(e) =>
-                        setJointPulseAnswers((prev) => ({ ...prev, [idx]: e.target.value }))
-                      }
-                      placeholder="Skriv gemensam reflektion eller svar..."
-                      className="w-full px-3 py-2 rounded-lg bg-[#FAF7F0] border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
-                    />
-                  </div>
-                ))}
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#4E5C4B] mb-1">
-                  Gemensamma anteckningar / nästa steg
-                </label>
-                <textarea
-                  rows={2}
-                  value={jointPulseNotes}
-                  onChange={(e) => setJointPulseNotes(e.target.value)}
-                  placeholder="Vad kommer ni överens om efter denna gemensamma pulsmätning?"
-                  className="w-full px-3 py-2 rounded-lg bg-[#FAF7F0] border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
-                />
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleGenerateJointPulseSummary}
-                  className="px-4 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
-                >
-                  Sammanställ gemensam session
-                </button>
-              </div>
-              {jointPulseSummary && (
-                <pre className="whitespace-pre-wrap rounded-xl bg-[#F2ECE0] border border-[#3D4A3A]/15 p-3 text-xs text-[#1C211B] font-sans">
-                  {jointPulseSummary}
-                </pre>
-              )}
-            </div>
-          )}
-        </section>
-
-        {/* Gemensamt enkätverktyg: Trygghetsenkät & Arbetsmiljöenkät */}
-        <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-5 space-y-4">
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 border-b border-[#4E5C4B]/10 pb-3">
-            <div>
-              <h2 className="text-base font-semibold text-[#1C211B]">
-                Enkätverktyg · Trygghet &amp; Arbetsmiljö
-              </h2>
-              <p className="text-xs text-[#4E5C4B] mt-0.5">
-                Samlat verktyg för trygghets- och arbetsmiljöenkät med validering, förlopp och spara/fortsätt-utkast.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  { id: "both", label: "Trygghet & Arbetsmiljö" },
-                  { id: "safety", label: "Trygghetsenkät" },
-                  { id: "work_env", label: "Arbetsmiljöenkät" },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setSurveyTrack(tab.id)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
-                    surveyTrack === tab.id
-                      ? "bg-[#3D4A3A] text-white border-[#4E5C4B]"
-                      : "bg-white text-[#1C211B] border-[#4E5C4B]/25 hover:bg-[#F4EFE6]/60"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => {
-                  setSafetyQuestions([...defaultSafetyQuestions]);
-                  setWorkEnvQuestions([...defaultWorkEnvQuestions]);
-                  setSurveyValidationRules({});
-                  setSurveyDraftAnswers({});
-                  setSafetyStatusMsg(null);
-                }}
-                className="px-2.5 py-1 rounded-lg border border-[#4E5C4B]/25 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
-              >
-                Återställ standard
-              </button>
-            </div>
-          </div>
-
-          {(() => {
-            const activeList =
-              surveyTrack === "safety"
-                ? safetyQuestions
-                : surveyTrack === "work_env"
-                  ? workEnvQuestions
-                  : [...safetyQuestions, ...workEnvQuestions];
-            const setActiveList = (
-              updater: string[] | ((prev: string[]) => string[])
-            ) => {
-              const resolveNext = (prev: string[]) =>
-                typeof updater === "function" ? updater(prev) : updater;
-              if (surveyTrack === "work_env") {
-                setWorkEnvQuestions((prev) => resolveNext(prev));
-              } else {
-                setSafetyQuestions((prev) => resolveNext(prev));
-              }
-            };
-            const filledCount = activeList.filter((q) => q.trim().length > 0).length;
-            const progressPct =
-              activeList.length > 0 ? Math.round((filledCount / activeList.length) * 100) : 0;
-
-            const validateSample = (idx: number, val: string): string | null => {
-              const rule = surveyValidationRules[idx] || { required: false, format: "none" as const };
-              const trimmed = val.trim();
-              if (rule.required && !trimmed) {
-                return "Obligatoriskt fält saknar värde.";
-              }
-              if (!trimmed) return null;
-              if (rule.format === "email") {
-                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-                  return "Ange en giltig e-postadress.";
-                }
-              } else if (rule.format === "number" || rule.format === "range") {
-                const num = Number(trimmed.replace(",", "."));
-                if (Number.isNaN(num)) {
-                  return "Ange ett giltigt nummer.";
-                }
-                const minN = rule.minVal !== undefined && rule.minVal !== "" ? Number(rule.minVal) : null;
-                const maxN = rule.maxVal !== undefined && rule.maxVal !== "" ? Number(rule.maxVal) : null;
-                if (minN !== null && !Number.isNaN(minN) && num < minN) {
-                  return `Värdet måste vara minst ${minN}.`;
-                }
-                if (maxN !== null && !Number.isNaN(maxN) && num > maxN) {
-                  return `Värdet får vara högst ${maxN}.`;
-                }
-              }
-              return null;
-            };
-
-            return (
-              <form
-                onSubmit={(e) => {
-                  for (let i = 0; i < activeList.length; i += 1) {
-                    const err = validateSample(i, surveyDraftAnswers[i] || "");
-                    if (err) {
-                      e.preventDefault();
-                      setSafetyStatusMsg(`Fråga ${i + 1}: ${err}`);
-                      return;
-                    }
-                  }
-                  void handleDispatchSafetySurvey(e);
-                }}
-                className="space-y-3.5"
-              >
-                <div className="rounded-xl border border-[#3D4A3A]/12 bg-white/85 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                  <div className="space-y-1 flex-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-[#1C211B]">
-                        Förlopp: {filledCount}/{activeList.length} frågor klara ({progressPct}%)
-                      </span>
-                      <span className="text-[11px] text-[#4E5C4B]">
-                        Spår: {surveyTrack === "both" ? "Trygghet + Arbetsmiljö" : surveyTrack === "work_env" ? "Arbetsmiljö" : "Trygghet"}
-                      </span>
-                    </div>
-                    <div className="w-full h-1.5 rounded-full bg-[#F4EFE6] overflow-hidden">
+                <div className="space-y-3.5">
+                  {surveys.slice(0, 3).map((s) => {
+                    const barColor =
+                      s.accent === "olive"
+                        ? "bg-gradient-to-r from-[#4A5C46] to-[#364433]"
+                        : s.accent === "sage"
+                        ? "bg-gradient-to-r from-[#A8BA9B] to-[#8FA381]"
+                        : "bg-gradient-to-r from-[#CF855E] to-[#B86C46]";
+                    return (
                       <div
-                        className="h-full bg-[#4E5C4B] transition-all"
-                        style={{ width: `${progressPct}%` }}
-                      />
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      try {
-                        window.localStorage.setItem(
-                          "falk_b2b_survey_draft_v1",
-                          JSON.stringify({
-                            surveyTrack,
-                            title: safetyTitle,
-                            safetyQuestions,
-                            workEnvQuestions,
-                            rules: surveyValidationRules,
-                            draftAnswers: surveyDraftAnswers,
-                            frequency: safetyFrequency,
-                            remindAt: safetyRemindAt,
-                            savedAt: new Date().toISOString().slice(0, 16).replace("T", " "),
-                          })
-                        );
-                        setSafetyStatusMsg("Utkast sparat (Spara och fortsätt). Du kan återvända när som helst.");
-                      } catch {
-                        setSafetyStatusMsg("Kunde inte spara utkast lokalt.");
-                      }
-                    }}
-                    className="shrink-0 px-3 py-1.5 rounded-lg border border-[#4E5C4B]/30 bg-[#FAF6EE] text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
-                  >
-                    Spara och fortsätt
-                  </button>
-                </div>
+                        key={s.id}
+                        className="rounded-xl bg-[#FDFBF6] border border-[#EAE0CE] shadow-[0_2px_8px_-4px_rgba(52,58,48,0.08)] px-4 py-3 flex items-center justify-between gap-3 relative"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="h-9 w-9 rounded-full bg-gradient-to-b from-[#F6ECDB] to-[#EBDDC5] text-[#8B7656] flex items-center justify-center shrink-0">
+                            <SurveyRowIcon kind={s.iconKind} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium text-[#1D241C] truncate">
+                              {s.title}
+                            </div>
+                            <div className="text-[11px] text-[#6D7669] truncate">
+                              {s.department} · {s.periodLabel}
+                            </div>
+                          </div>
+                        </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-[#1C211B] mb-1">
-                      Rubrik på enkät
-                    </label>
-                    <input
-                      type="text"
-                      value={safetyTitle}
-                      onChange={(e) => setSafetyTitle(e.target.value)}
-                      className="w-full rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-1.5 text-xs text-[#1C211B]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-[#1C211B] mb-1">
-                      Frekvens
-                    </label>
-                    <select
-                      value={safetyFrequency}
-                      onChange={(e) =>
-                        setSafetyFrequency(e.target.value as "once" | "weekly" | "monthly")
-                      }
-                      className="w-full rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-1.5 text-xs text-[#1C211B]"
-                    >
-                      <option value="once">Engångsutskick</option>
-                      <option value="weekly">Varje vecka</option>
-                      <option value="monthly">Varje månad</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-[#1C211B] mb-1">
-                      Påminnelsetid (valfritt)
-                    </label>
-                    <input
-                      type="datetime-local"
-                      value={safetyRemindAt}
-                      onChange={(e) => setSafetyRemindAt(e.target.value)}
-                      className="w-full rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-1.5 text-xs text-[#1C211B]"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-[#1C211B]">
-                      Frågor ({activeList.length})
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setActiveList((prev) => [...prev, ""])}
-                      className="px-2.5 py-1 rounded-lg border border-[#4E5C4B]/25 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
-                    >
-                      + Lägg till fråga
-                    </button>
-                  </div>
-
-                  <div className="space-y-2">
-                    {activeList.map((q, idx) => {
-                      const rule = surveyValidationRules[idx] || { required: false, format: "none" as const };
-                      const sampleVal = surveyDraftAnswers[idx] || "";
-                      const sampleErr = validateSample(idx, sampleVal);
-                      return (
-                        <div
-                          key={idx}
-                          className="rounded-xl border border-[#3D4A3A]/12 bg-white/80 p-2.5 space-y-2"
-                        >
-                          <div className="flex flex-wrap xl:flex-nowrap items-center gap-2 min-w-0">
-                            <span className="text-[11px] font-semibold text-[#4E5C4B] w-5 shrink-0">
-                              {idx + 1}.
-                            </span>
-                            <input
-                              type="text"
-                              value={q}
-                              onChange={(e) => {
-                                const next = [...activeList];
-                                next[idx] = e.target.value;
-                                setActiveList(next);
+                        <div className="flex items-center gap-3 shrink-0">
+                          <div className="w-24 sm:w-32 h-1.5 rounded-full bg-[#EAE2D3] overflow-hidden shadow-inner">
+                            <div
+                              className={`h-full rounded-full ${barColor}`}
+                              style={{
+                                width: `${Math.min(100, s.responseRate)}%`,
                               }}
-                              placeholder="Skriv enkätfråga..."
-                              className="min-w-0 flex-1 rounded-lg border border-[#4E5C4B]/25 bg-white px-2.5 py-1.5 text-xs text-[#1C211B]"
                             />
-                            <select
-                              aria-label={`Valideringsformat ${idx + 1}`}
-                              value={rule.format}
-                              onChange={(e) => {
-                                const fmt = e.target.value as "none" | "email" | "number" | "range";
-                                setSurveyValidationRules((prev) => ({
-                                  ...prev,
-                                  [idx]: { ...rule, format: fmt },
-                                }));
-                              }}
-                              className="shrink-0 rounded-lg border border-[#4E5C4B]/25 bg-white px-2 py-1.5 text-xs text-[#1C211B]"
+                          </div>
+                          <span className="text-xs font-semibold text-[#1D241C] w-10 text-right">
+                            {s.responseRate} %
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`Alternativ för ${s.title}`}
+                            onClick={() =>
+                              setOpenMenuSurveyId((prev) =>
+                                prev === s.id ? null : s.id
+                              )
+                            }
+                            className="h-7 w-7 rounded-lg hover:bg-[#EFE8DA] flex items-center justify-center text-[#5A6457]"
+                          >
+                            ⋮
+                          </button>
+                        </div>
+
+                        {openMenuSurveyId === s.id && (
+                          <div className="absolute right-3 top-12 z-20 w-44 rounded-xl bg-white border border-[#DFD5C3] shadow-lg p-1.5 text-xs">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleSurveyStatus(s.id)}
+                              className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#F3ECE0] text-[#1D241C]"
                             >
-                              <option value="none">Format: Valfritt</option>
-                              <option value="email">E-post</option>
-                              <option value="number">Nummer</option>
-                              <option value="range">Intervall (min–max)</option>
-                            </select>
-                            {rule.format === "range" && (
-                              <div className="flex items-center gap-1 shrink-0">
-                                <input
-                                  type="text"
-                                  value={rule.minVal || ""}
-                                  onChange={(e) =>
-                                    setSurveyValidationRules((prev) => ({
-                                      ...prev,
-                                      [idx]: { ...rule, minVal: e.target.value },
-                                    }))
-                                  }
-                                  placeholder="Min"
-                                  aria-label={`Minvärde fråga ${idx + 1}`}
-                                  className="w-14 rounded-lg border border-[#4E5C4B]/25 bg-white px-2 py-1 text-xs text-[#1C211B]"
-                                />
-                                <input
-                                  type="text"
-                                  value={rule.maxVal || ""}
-                                  onChange={(e) =>
-                                    setSurveyValidationRules((prev) => ({
-                                      ...prev,
-                                      [idx]: { ...rule, maxVal: e.target.value },
-                                    }))
-                                  }
-                                  placeholder="Max"
-                                  aria-label={`Maxvärde fråga ${idx + 1}`}
-                                  className="w-14 rounded-lg border border-[#4E5C4B]/25 bg-white px-2 py-1 text-xs text-[#1C211B]"
-                                />
-                              </div>
-                            )}
+                              Växla status ({s.status})
+                            </button>
                             <button
                               type="button"
                               onClick={() => {
-                                const nextReq = !rule.required;
-                                setSurveyValidationRules((prev) => ({
-                                  ...prev,
-                                  [idx]: { ...rule, required: nextReq },
-                                }));
-                                setActiveList((prev) =>
-                                  prev.map((item, i) => {
-                                    if (i !== idx) return item;
-                                    const trimmed = item.trim();
-                                    if (nextReq && !trimmed.startsWith("*")) return `* ${trimmed}`;
-                                    if (!nextReq && trimmed.startsWith("*")) return trimmed.replace(/^\*\s*/, "");
-                                    return item;
-                                  })
-                                );
+                                setOpenMenuSurveyId(null);
+                                setActiveNav("resultat-analys");
                               }}
-                              className={`shrink-0 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${
-                                rule.required || q.trim().startsWith("*")
-                                  ? "border-[#4E5C4B] bg-[#3D4A3A] text-white"
-                                  : "border-[#4E5C4B]/25 bg-white text-[#1C211B] hover:bg-[#F4EFE6]/60"
+                              className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#F3ECE0] text-[#1D241C]"
+                            >
+                              Öppna resultat
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="xl:col-span-6 rounded-2xl bg-gradient-to-b from-[#FCF9F2] to-[#F7F2E7] border border-[#E2D7C3] ring-1 ring-inset ring-white/70 shadow-[0_8px_22px_-10px_rgba(52,58,48,0.14)] p-5">
+                <h2 className="font-serif text-lg font-medium text-[#1D241C] mb-4">
+                  Huvudinsikter
+                </h2>
+
+                <div className="divide-y divide-[#ECE3D3]">
+                  <div className="py-3 first:pt-0 flex items-start gap-3.5">
+                    <div className="h-9 w-9 rounded-full bg-gradient-to-b from-[#F7EEDD] to-[#ECDDC4] text-[#B36A44] flex items-center justify-center shrink-0 text-sm font-semibold shadow-2xs">
+                      ↗
+                    </div>
+                    <div>
+                      <div className="text-sm font-semibold text-[#1D241C]">
+                        Ökad trygghet
+                      </div>
+                      <p className="text-xs text-[#596356] mt-0.5">
+                        Trygghetsindex ligger på{" "}
+                        {dynamicSafetyIndex.toFixed(1).replace(".", ",")} / 10
+                        med positiv utveckling över perioden.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="py-3 flex items-start gap-3.5">
+                    <div className="h-9 w-9 rounded-full bg-gradient-to-b from-[#EDF3E7] to-[#DDE7D3] text-[#4C6344] flex items-center justify-center shrink-0 text-sm font-semibold shadow-2xs">
+                      ✦
+                    </div>
+                    <div>
+                      <div className="text-sm font-semibold text-[#1D241C]">
+                        Stabil arbetsmiljö
+                      </div>
+                      <p className="text-xs text-[#596356] mt-0.5">
+                        Arbetsmiljöstatus är {dynamicWorkEnvLabel.toLowerCase()}{" "}
+                        ({dynamicWorkEnvScore} / 100) med{" "}
+                        {actions.filter((a) => a.status === "Klar").length}{" "}
+                        slutförda uppföljningsåtgärder.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="py-3 last:pb-0 flex items-start gap-3.5">
+                    <div className="h-9 w-9 rounded-full bg-gradient-to-b from-[#FAF0E8] to-[#F0DFD1] text-[#C27852] flex items-center justify-center shrink-0 text-sm font-semibold shadow-2xs">
+                      ◎
+                    </div>
+                    <div>
+                      <div className="text-sm font-semibold text-[#1D241C]">
+                        Fokusområde
+                      </div>
+                      <p className="text-xs text-[#596356] mt-0.5">
+                        Kommunikation och återhämtning lyfts som viktiga
+                        utvecklingsområden i team och samtal.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* VY 2: ENKÄTER */}
+        {activeNav === "enkater" && (
+          <div className="mt-6 rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-serif text-xl font-medium text-[#1D241C]">
+                  Alla enkäter &amp; utskick
+                </h2>
+                <p className="text-xs text-[#5C6658]">
+                  Utskickade och aktiva enkäter per avdelning, status och
+                  svarslänk.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveNav("skapa-enkat")}
+                className="rounded-xl bg-[#3D4C39] text-white px-4 py-2 text-xs font-medium hover:bg-[#313E2E]"
+              >
+                + Skapa ny enkät
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {surveys.map((s) => (
+                <div
+                  key={s.id}
+                  className="rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-[#1D241C]">
+                        {s.title}
+                      </span>
+                      <span className="rounded-full px-2.5 py-0.5 text-[11px] font-medium bg-[#E8EFE1] text-[#33432F]">
+                        {s.status}
+                      </span>
+                      <span className="rounded-full px-2.5 py-0.5 text-[11px] font-medium bg-[#EFE6D5] text-[#4C5548]">
+                        {s.category}
+                      </span>
+                      <span className="rounded-full px-2.5 py-0.5 text-[11px] font-medium bg-[#E7ECE4] text-[#2C3A29]">
+                        Avdelning: {s.department}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#646E60]">
+                      {s.periodLabel} · {s.questions.length} frågor ·{" "}
+                      {s.responsesCount}/{s.targetCount} svar
+                      {s.lastDispatchedAt
+                        ? ` · Utskickad ${s.lastDispatchedAt}`
+                        : ""}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <span className="text-sm font-semibold text-[#1D241C] mr-1">
+                      {s.responseRate} %
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyShareLink(s)}
+                      className="rounded-lg border border-[#D4C9B3] bg-white hover:bg-[#F3ECE0] px-3 py-1.5 text-xs font-medium text-[#1D241C]"
+                    >
+                      Kopiera länk
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSurveyStatus(s.id)}
+                      className="rounded-lg border border-[#D4C9B3] bg-white hover:bg-[#F3ECE0] px-3 py-1.5 text-xs font-medium text-[#1D241C]"
+                    >
+                      Ändra status
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* VY 3: SKAPA ENKÄT */}
+        {activeNav === "skapa-enkat" && (
+          <div className="mt-6 space-y-5">
+            <div className="rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-serif text-xl font-medium text-[#1D241C]">
+                    Enkätbyggare &amp; utskick
+                  </h2>
+                  <p className="text-xs text-[#5C6658]">
+                    Bygg Trygghetsenkät, Arbetsmiljöenkät, Psykosocialenkät
+                    eller Ledarskap med alla 7 frågetyper och skicka till vald
+                    avdelning.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {(
+                    [
+                      ["bygg", "Bygg & redigera"],
+                      ["forhandsgranska", "Förhandsgranska"],
+                      ["utskick", "Skicka till avdelning"],
+                    ] as const
+                  ).map(([tabKey, tabLabel]) => (
+                    <button
+                      key={tabKey}
+                      type="button"
+                      onClick={() => setBuilderTab(tabKey)}
+                      className={`rounded-xl px-3.5 py-2 text-xs font-medium transition ${
+                        builderTab === tabKey
+                          ? "bg-[#3D4C39] text-white"
+                          : "bg-white border border-[#D6CCB8] text-[#263024] hover:bg-[#F2ECE0]"
+                      }`}
+                    >
+                      {tabLabel}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {(
+                  [
+                    "Trygghetsenkät",
+                    "Arbetsmiljöenkät",
+                    "Psykosocialenkät",
+                    "Ledarskap",
+                  ] as SurveyCategory[]
+                ).map((cat) => {
+                  const selected = builderCategory === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => handleSelectCategoryTemplate(cat)}
+                      className={`text-left rounded-xl p-3.5 border transition ${
+                        selected
+                          ? "bg-[#3D4C39] text-white border-[#2E3B2B] shadow-sm"
+                          : "bg-[#FDFBF6] text-[#1D241C] border-[#E4DAC7] hover:bg-[#F4EEE2]"
+                      }`}
+                    >
+                      <div className="text-sm font-semibold">{cat}</div>
+                      <div
+                        className={`text-[11px] mt-0.5 ${
+                          selected ? "text-[#DCE4D8]" : "text-[#636D5F]"
+                        }`}
+                      >
+                        {CATEGORY_STARTER_QUESTIONS[cat].length} startfrågor
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 pt-1">
+                <div>
+                  <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                    Enkättitel
+                  </label>
+                  <input
+                    type="text"
+                    value={builderTitle}
+                    onChange={(e) => setBuilderTitle(e.target.value)}
+                    className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                    Mottagande avdelning
+                  </label>
+                  <select
+                    value={builderDepartment}
+                    onChange={(e) => {
+                      const dept = e.target.value;
+                      setBuilderDepartment(dept);
+                      setBuilderTitle(`${builderCategory} – ${dept}`);
+                    }}
+                    className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
+                  >
+                    {DEPARTMENTS.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                    Slutdatum
+                  </label>
+                  <input
+                    type="date"
+                    value={builderDeadline}
+                    onChange={(e) => setBuilderDeadline(e.target.value)}
+                    className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                    Antal mottagare i avdelning
+                  </label>
+                  <input
+                    type="number"
+                    min={anonymityThreshold}
+                    max={5000}
+                    value={builderTarget}
+                    onChange={(e) => setBuilderTarget(Number(e.target.value))}
+                    className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {builderTab === "bygg" && (
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+                <div className="xl:col-span-7 space-y-5">
+                  <form
+                    onSubmit={handleAddQuestion}
+                    className="rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-5 space-y-4"
+                  >
+                    <div>
+                      <h3 className="font-serif text-lg font-medium text-[#1D241C]">
+                        Lägg till fråga enligt frågetyp
+                      </h3>
+                      <p className="text-xs text-[#5C6658] mt-0.5">
+                        {QUESTION_TYPE_META[newQType].bestFor}
+                      </p>
+                      <div className="mt-2 rounded-xl bg-[#EFE6D5] border border-[#DFD2BA] px-3 py-2 text-[11px] text-[#3E493B]">
+                        <strong>Att tänka på:</strong>{" "}
+                        {QUESTION_TYPE_META[newQType].tip}
+                      </div>
+                      {newQType === "datum_tid_kontakt" && (
+                        <div className="mt-2 rounded-xl bg-[#FBEAE3] border border-[#E5B8A5] px-3 py-2 text-[11px] text-[#8E3C1A]">
+                          <strong>Anonymitetsvarning:</strong> Kontaktuppgifter
+                          kan kopplas till individ och bryter anonymiteten i
+                          kollektiva enkätsvar.
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-[#2A3328] mb-1.5">
+                        Frågetyp
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(Object.keys(QUESTION_TYPE_META) as QuestionType[]).map(
+                          (qt) => (
+                            <button
+                              key={qt}
+                              type="button"
+                              onClick={() => setNewQType(qt)}
+                              className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium border transition ${
+                                newQType === qt
+                                  ? "bg-[#3D4C39] text-white border-[#2F3C2C]"
+                                  : "bg-white text-[#242D22] border-[#D7CCB8] hover:bg-[#F3ECE0]"
                               }`}
                             >
-                              {rule.required || q.trim().startsWith("*") ? "Obligatorisk *" : "Valfri"}
+                              {QUESTION_TYPE_META[qt].shortLabel}
                             </button>
-                            {activeList.length > 1 && (
+                          )
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                        Frågetext / påstående
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={newQPrompt}
+                        onChange={(e) => setNewQPrompt(e.target.value)}
+                        placeholder={`Skriv fråga (${QUESTION_TYPE_META[newQType].label})...`}
+                        className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3.5 py-2 text-xs text-[#1D241C]"
+                      />
+                    </div>
+
+                    {(newQType === "flerval_ett" ||
+                      newQType === "flerval_flera" ||
+                      newQType === "ranking" ||
+                      newQType === "matris") && (
+                      <div>
+                        <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                          {newQType === "matris"
+                            ? "Skalkolumner / svarssteg (en per rad)"
+                            : "Svarsalternativ (ett per rad)"}
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={newQOptionsText}
+                          onChange={(e) => setNewQOptionsText(e.target.value)}
+                          className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
+                        />
+                      </div>
+                    )}
+
+                    {newQType === "matris" && (
+                      <div>
+                        <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                          Matrisrader / påståenden (håll få för att undvika
+                          trötthet)
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={newQMatrixRowsText}
+                          onChange={(e) =>
+                            setNewQMatrixRowsText(e.target.value)
+                          }
+                          className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
+                        />
+                      </div>
+                    )}
+
+                    {newQType === "skala" && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                            Lägsta etikett
+                          </label>
+                          <input
+                            type="text"
+                            value={newQScaleMin}
+                            onChange={(e) => setNewQScaleMin(e.target.value)}
+                            className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-1.5 text-xs text-[#1D241C]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                            Högsta etikett
+                          </label>
+                          <input
+                            type="text"
+                            value={newQScaleMax}
+                            onChange={(e) => setNewQScaleMax(e.target.value)}
+                            className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-1.5 text-xs text-[#1D241C]"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {newQType === "flerval_flera" && (
+                      <div>
+                        <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                          Max antal valbara alternativ
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={15}
+                          value={newQMaxSelections}
+                          onChange={(e) =>
+                            setNewQMaxSelections(Number(e.target.value))
+                          }
+                          className="w-28 rounded-xl border border-[#D6CCB8] bg-white px-3 py-1.5 text-xs text-[#1D241C]"
+                        />
+                      </div>
+                    )}
+
+                    {newQType === "datum_tid_kontakt" && (
+                      <div>
+                        <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                          Samtyckes- &amp; datavalideringstext
+                        </label>
+                        <input
+                          type="text"
+                          value={newQConsentNote}
+                          onChange={(e) => setNewQConsentNote(e.target.value)}
+                          className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-1.5 text-xs text-[#1D241C]"
+                        />
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                      <label className="inline-flex items-center gap-2 text-xs text-[#263024]">
+                        <input
+                          type="checkbox"
+                          checked={newQRequired}
+                          onChange={(e) => setNewQRequired(e.target.checked)}
+                          className="rounded border-[#C9BEA8]"
+                        />
+                        <span>Obligatorisk fråga</span>
+                      </label>
+
+                      <button
+                        type="submit"
+                        className="rounded-xl bg-[#3D4C39] hover:bg-[#313E2E] text-white px-4 py-2 text-xs font-medium"
+                      >
+                        + Lägg till fråga i enkät
+                      </button>
+                    </div>
+                  </form>
+
+                  <div className="rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-serif text-lg font-medium text-[#1D241C]">
+                        Frågor i enkäten ({builderQuestions.length})
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => handleDispatchSurveyToDepartment()}
+                        className="rounded-xl bg-[#C27852] hover:bg-[#AE6642] text-white px-4 py-2 text-xs font-medium"
+                      >
+                        Skicka ut till {builderDepartment}
+                      </button>
+                    </div>
+
+                    {builderQuestions.map((q, idx) => {
+                      const isEditing = editingQuestionId === q.id;
+                      return (
+                        <div
+                          key={q.id}
+                          className="rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-3.5 space-y-2.5"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="space-y-1 flex-1 min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-xs font-semibold text-[#3D4C39]">
+                                  #{idx + 1}
+                                </span>
+                                <span className="rounded-md bg-[#EFE6D5] px-2 py-0.5 text-[10px] font-medium text-[#444E40]">
+                                  {QUESTION_TYPE_META[q.type].label}
+                                </span>
+                                {q.required && (
+                                  <span className="text-[10px] text-[#B36A44] font-medium">
+                                    Obligatorisk
+                                  </span>
+                                )}
+                              </div>
+                              {!isEditing && (
+                                <>
+                                  <div className="text-xs font-medium text-[#1D241C]">
+                                    {q.prompt}
+                                  </div>
+                                  {q.options.length > 0 && (
+                                    <div className="text-[11px] text-[#667062]">
+                                      Alternativ: {q.options.join(" · ")}
+                                    </div>
+                                  )}
+                                  {q.matrixRows.length > 0 && (
+                                    <div className="text-[11px] text-[#667062]">
+                                      Rader ({q.matrixRows.length}):{" "}
+                                      {q.matrixRows.join(" | ")}
+                                    </div>
+                                  )}
+                                </>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-1 shrink-0">
                               <button
                                 type="button"
-                                onClick={() => setActiveList((prev) => prev.filter((_, i) => i !== idx))}
-                                className="shrink-0 px-2 py-1.5 rounded-lg border border-red-300 text-xs text-red-700 hover:bg-red-50 transition"
+                                aria-label="Redigera fråga"
+                                onClick={() =>
+                                  isEditing
+                                    ? setEditingQuestionId(null)
+                                    : startInlineEditQuestion(q)
+                                }
+                                className="h-7 px-2 rounded-lg border border-[#DDD3C0] bg-white hover:bg-[#F3ECE0] text-[11px] font-medium"
                               >
-                                Ta bort
+                                {isEditing ? "Avbryt" : "Redigera"}
                               </button>
-                            )}
+                              <button
+                                type="button"
+                                aria-label="Flytta upp"
+                                onClick={() => handleMoveBuilderQuestion(idx, -1)}
+                                className="h-7 w-7 rounded-lg border border-[#DDD3C0] bg-white hover:bg-[#F3ECE0] text-xs"
+                              >
+                                ↑
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="Flytta ned"
+                                onClick={() => handleMoveBuilderQuestion(idx, 1)}
+                                className="h-7 w-7 rounded-lg border border-[#DDD3C0] bg-white hover:bg-[#F3ECE0] text-xs"
+                              >
+                                ↓
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="Ta bort fråga"
+                                onClick={() =>
+                                  handleRemoveBuilderQuestion(q.id)
+                                }
+                                className="h-7 w-7 rounded-lg border border-[#E5C6B8] bg-[#FFF8F5] hover:bg-[#FBEAE3] text-xs text-[#A84D28]"
+                              >
+                                ✕
+                              </button>
+                            </div>
                           </div>
 
-                          {(rule.required || rule.format !== "none") && (
-                            <div className="flex flex-col sm:flex-row sm:items-center gap-2 pl-7">
-                              <input
-                                type="text"
-                                value={sampleVal}
-                                onChange={(e) =>
-                                  setSurveyDraftAnswers((prev) => ({ ...prev, [idx]: e.target.value }))
-                                }
-                                placeholder={
-                                  rule.format === "email"
-                                    ? "Testa e-postformat (t.ex. namn@foretag.se)..."
-                                    : rule.format === "number" || rule.format === "range"
-                                      ? "Testa numeriskt värde..."
-                                      : "Skriv obligatoriskt svar/anteckning..."
-                                }
-                                className="flex-1 rounded-lg border border-[#3D4A3A]/15 bg-[#FAF7F2] px-2.5 py-1 text-xs text-[#1C211B]"
-                              />
-                              {sampleErr && (
-                                <span className="text-[11px] font-medium text-red-700">{sampleErr}</span>
+                          {isEditing && (
+                            <div className="pt-2 border-t border-[#EAE0CE] space-y-2.5">
+                              <div>
+                                <label className="block text-[11px] font-medium text-[#2A3328] mb-1">
+                                  Frågetext
+                                </label>
+                                <input
+                                  type="text"
+                                  value={editQPrompt}
+                                  onChange={(e) => setEditQPrompt(e.target.value)}
+                                  className="w-full rounded-lg border border-[#D6CCB8] bg-white px-3 py-1.5 text-xs"
+                                />
+                              </div>
+                              {q.type !== "skala" &&
+                                q.type !== "fritext" &&
+                                q.type !== "datum_tid_kontakt" && (
+                                  <div>
+                                    <label className="block text-[11px] font-medium text-[#2A3328] mb-1">
+                                      Alternativ / kolumner (en per rad)
+                                    </label>
+                                    <textarea
+                                      rows={2}
+                                      value={editQOptionsText}
+                                      onChange={(e) =>
+                                        setEditQOptionsText(e.target.value)
+                                      }
+                                      className="w-full rounded-lg border border-[#D6CCB8] bg-white px-3 py-1.5 text-xs"
+                                    />
+                                  </div>
+                                )}
+                              {q.type === "matris" && (
+                                <div>
+                                  <label className="block text-[11px] font-medium text-[#2A3328] mb-1">
+                                    Matrisrader (en per rad)
+                                  </label>
+                                  <textarea
+                                    rows={2}
+                                    value={editQMatrixRowsText}
+                                    onChange={(e) =>
+                                      setEditQMatrixRowsText(e.target.value)
+                                    }
+                                    className="w-full rounded-lg border border-[#D6CCB8] bg-white px-3 py-1.5 text-xs"
+                                  />
+                                </div>
                               )}
+                              <div className="flex items-center justify-between">
+                                <label className="inline-flex items-center gap-2 text-xs">
+                                  <input
+                                    type="checkbox"
+                                    checked={editQRequired}
+                                    onChange={(e) =>
+                                      setEditQRequired(e.target.checked)
+                                    }
+                                  />
+                                  <span>Obligatorisk</span>
+                                </label>
+                                <button
+                                  type="button"
+                                  onClick={() => saveInlineEditQuestion(q.id)}
+                                  className="rounded-lg bg-[#3D4C39] text-white px-3 py-1.5 text-xs font-medium"
+                                >
+                                  Spara fråga
+                                </button>
+                              </div>
                             </div>
                           )}
                         </div>
@@ -2801,1649 +3623,1343 @@ const isOrgAdmin = effectiveRole === "org_admin";
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="inline-flex items-center gap-2 text-xs font-medium text-[#1C211B]">
-                    <input
-                      type="checkbox"
-                      checked={safetyTargetAll}
-                      onChange={(e) => setSafetyTargetAll(e.target.checked)}
-                      className="rounded border-[#4E5C4B]/40"
-                    />
-                    Skicka till alla aktiva medlemmar i organisationen
-                  </label>
-
-                  {!safetyTargetAll && (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {members
-                        .filter((m) => m.status === "active")
-                        .map((m) => {
-                          const active = selectedSafetyMemberIds.includes(m.user_id);
-                          return (
-                            <button
-                              key={m.user_id}
-                              type="button"
-                              onClick={() =>
-                                setSelectedSafetyMemberIds((prev) =>
-                                  active
-                                    ? prev.filter((id) => id !== m.user_id)
-                                    : [...prev, m.user_id]
-                                )
-                              }
-                              className={`px-2.5 py-1 rounded-full text-xs border transition ${
-                                active
-                                  ? "bg-[#3D4A3A] text-white border-[#4E5C4B]"
-                                  : "bg-white text-[#1C211B] border-[#4E5C4B]/25"
-                              }`}
-                            >
-                              {m.email || m.user_id}
-                            </button>
-                          );
-                        })}
+                {/* Höger: FALK-assistent */}
+                <div className="xl:col-span-5 rounded-2xl bg-gradient-to-b from-[#3F4F3B] to-[#313E2E] text-[#F4F0E6] border border-[#2A3628] p-5 flex flex-col justify-between space-y-4">
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between border-b border-white/15 pb-3">
+                      <div>
+                        <div className="text-xs uppercase tracking-wider text-[#C7D2C1]">
+                          FALK · Enkätpartner
+                        </div>
+                        <h3 className="font-serif text-lg font-medium text-white">
+                          Bygg, bolla &amp; optimera
+                        </h3>
+                      </div>
+                      <span className="rounded-full bg-white/12 px-2.5 py-1 text-[11px] text-[#E6ECE2]">
+                        {builderDepartment}
+                      </span>
                     </div>
-                  )}
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        "Lägg till matrisfråga om återhämtning",
+                        "Skärp ledarskapsfrågorna",
+                        "Optimera enkäten",
+                      ].map((cmd) => (
+                        <button
+                          key={cmd}
+                          type="button"
+                          onClick={() => setFalkInput(cmd)}
+                          className="rounded-lg bg-white/10 hover:bg-white/18 px-2.5 py-1 text-[11px] text-[#EAEFE6] transition"
+                        >
+                          {cmd}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="max-h-[430px] overflow-y-auto space-y-3 pr-1">
+                      {falkMessages.map((msg) => (
+                        <div
+                          key={msg.id}
+                          className={`rounded-xl p-3 text-xs space-y-2 ${
+                            msg.role === "falk"
+                              ? "bg-white/10 text-[#F5F2EA] border border-white/10"
+                              : "bg-[#C27852] text-white ml-6"
+                          }`}
+                        >
+                          <p className="leading-relaxed">{msg.text}</p>
+
+                          {msg.suggestedQuestion && (
+                            <div className="rounded-lg bg-[#243022]/85 border border-white/15 p-2.5 space-y-1.5">
+                              <div className="text-[10px] uppercase tracking-wide text-[#C4D0BE]">
+                                Förslag (
+                                {
+                                  QUESTION_TYPE_META[msg.suggestedQuestion.type]
+                                    .shortLabel
+                                }
+                                )
+                              </div>
+                              <div className="font-medium text-white">
+                                {msg.suggestedQuestion.prompt}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleApplyFalkSuggestedQuestion(
+                                    msg.suggestedQuestion!
+                                  )
+                                }
+                                className="rounded-lg bg-[#DCE4D7] hover:bg-white text-[#1E271C] px-2.5 py-1 text-[11px] font-semibold transition"
+                              >
+                                + Lägg in i enkäten
+                              </button>
+                            </div>
+                          )}
+
+                          {msg.followUpQuestions &&
+                            msg.followUpQuestions.length > 0 && (
+                              <div className="space-y-1 pt-1 border-t border-white/10">
+                                <div className="text-[10px] text-[#C4D0BE] font-medium">
+                                  FALK frågar för att optimera:
+                                </div>
+                                {msg.followUpQuestions.map((fq) => (
+                                  <button
+                                    key={fq}
+                                    type="button"
+                                    onClick={() => setFalkInput(fq)}
+                                    className="block w-full text-left text-[11px] text-[#E6ECE2] hover:text-white underline-offset-2 hover:underline"
+                                  >
+                                    • {fq}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <form
+                    onSubmit={handleFalkSubmit}
+                    className="flex items-center gap-2 pt-2 border-t border-white/15"
+                  >
+                    <input
+                      type="text"
+                      value={falkInput}
+                      onChange={(e) => setFalkInput(e.target.value)}
+                      placeholder="Ge FALK ett kommando eller bolla en fråga..."
+                      className="flex-1 rounded-xl bg-white/12 border border-white/20 px-3 py-2 text-xs text-white placeholder:text-[#C4CFC0] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="rounded-xl bg-[#C27852] hover:bg-[#B06743] text-white px-3.5 py-2 text-xs font-medium shrink-0"
+                    >
+                      Skicka
+                    </button>
+                  </form>
+                </div>
+              </div>
+            )}
+
+            {builderTab === "forhandsgranska" && (
+              <div className="rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6DCC8] pb-3">
+                  <div>
+                    <span className="text-[11px] uppercase tracking-wider text-[#5C6658]">
+                      Förhandsgranskning · {builderCategory} ·{" "}
+                      {builderDepartment}
+                    </span>
+                    <h3 className="font-serif text-xl font-medium text-[#1D241C]">
+                      {builderTitle}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setBuilderTab("utskick")}
+                    className="rounded-xl bg-[#3D4C39] text-white px-4 py-2 text-xs font-medium"
+                  >
+                    Gå till utskick →
+                  </button>
                 </div>
 
-                {safetyStatusMsg && (
-                  <p className="text-xs font-medium text-[#2E5A36] bg-[#E3EFE5] border border-[#2E5A36]/20 rounded-xl px-3 py-2">
-                    {safetyStatusMsg}
-                  </p>
-                )}
+                <div className="space-y-3">
+                  {builderQuestions.map((q, idx) => (
+                    <div
+                      key={q.id}
+                      className="rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-4 space-y-2"
+                    >
+                      <div className="text-xs font-semibold text-[#1D241C]">
+                        {idx + 1}. {q.prompt}{" "}
+                        {q.required && (
+                          <span className="text-[#B36A44]">*</span>
+                        )}
+                      </div>
+                      {q.type === "skala" && (
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap gap-1.5">
+                            {q.options.map((o) => (
+                              <span
+                                key={o}
+                                className="h-7 w-7 rounded-lg border border-[#D4C9B3] bg-white flex items-center justify-center text-xs"
+                              >
+                                {o}
+                              </span>
+                            ))}
+                          </div>
+                          <div className="flex justify-between text-[11px] text-[#6A7366]">
+                            <span>{q.scaleMinLabel}</span>
+                            <span>{q.scaleMaxLabel}</span>
+                          </div>
+                        </div>
+                      )}
+                      {(q.type === "flerval_ett" ||
+                        q.type === "flerval_flera" ||
+                        q.type === "ranking") && (
+                        <div className="space-y-1">
+                          {q.maxSelections && (
+                            <div className="text-[11px] text-[#5C6658]">
+                              Max {q.maxSelections} val
+                            </div>
+                          )}
+                          {q.options.map((opt, oIdx) => (
+                            <div
+                              key={opt}
+                              className="text-xs text-[#2A3328]"
+                            >
+                              {q.type === "ranking" ? `[${oIdx + 1}] ` : "○ "}
+                              {opt}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {q.type === "matris" && (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left border-collapse text-xs">
+                            <thead>
+                              <tr className="border-b border-[#E5DCC9] text-[#5C6658]">
+                                <th className="py-1.5 pr-3">Påstående</th>
+                                {q.options.map((col) => (
+                                  <th
+                                    key={col}
+                                    className="py-1.5 px-2 text-center"
+                                  >
+                                    {col}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {q.matrixRows.map((row) => (
+                                <tr
+                                  key={row}
+                                  className="border-b border-[#EFE8DA]"
+                                >
+                                  <td className="py-2 pr-3 text-[#1D241C]">
+                                    {row}
+                                  </td>
+                                  {q.options.map((col) => (
+                                    <td
+                                      key={col}
+                                      className="py-2 px-2 text-center text-[#7A8376]"
+                                    >
+                                      ○
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                      {q.type === "fritext" && (
+                        <div className="rounded-lg border border-dashed border-[#CFC4AE] bg-white p-2.5 text-xs text-[#7D8679]">
+                          Fritextsvar...
+                        </div>
+                      )}
+                      {q.type === "datum_tid_kontakt" && (
+                        <div className="space-y-1.5 text-xs text-[#4C5649]">
+                          <div className="flex flex-wrap gap-2">
+                            <span className="rounded-lg border border-[#D4C9B3] bg-white px-3 py-1.5">
+                              YYYY-MM-DD / HH:MM
+                            </span>
+                            <span className="rounded-lg border border-[#D4C9B3] bg-white px-3 py-1.5">
+                              E-post / ID
+                            </span>
+                          </div>
+                          {q.consentNote && (
+                            <p className="text-[11px] text-[#8E3C1A]">
+                              {q.consentNote}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
-                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            {builderTab === "utskick" && (
+              <form
+                onSubmit={handleDispatchSurveyToDepartment}
+                className="rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-6 max-w-2xl space-y-4"
+              >
+                <h3 className="font-serif text-xl font-medium text-[#1D241C]">
+                  Skicka ut enkät till medarbetare i {builderDepartment}
+                </h3>
+                <div className="rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-4 text-xs space-y-1.5 text-[#3B4538]">
+                  <div>
+                    <strong>Enkät:</strong> {builderTitle} ({builderCategory})
+                  </div>
+                  <div>
+                    <strong>Målavdelning:</strong> {builderDepartment} (
+                    {builderTarget} mottagare)
+                  </div>
+                  <div>
+                    <strong>Antal frågor:</strong> {builderQuestions.length} ·{" "}
+                    <strong>Slutdatum:</strong> {builderDeadline}
+                  </div>
+                  <div>
+                    <strong>Anonymitetsskydd:</strong> Resultat visas först vid
+                    minst {anonymityThreshold} svar.
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3">
                   <button
                     type="submit"
-                    disabled={safetyDispatching}
-                    className="px-3.5 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] disabled:opacity-50 transition"
+                    className="rounded-xl bg-[#3D4C39] hover:bg-[#313E2E] text-white px-5 py-2.5 text-sm font-medium"
                   >
-                    {safetyDispatching ? "Skickar ut..." : "Skicka ut enkät till Påminnelser"}
+                    Skicka ut till {builderDepartment}
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      const cleanQs = activeList.map((q) => q.trim()).filter(Boolean);
-                      if (cleanQs.length === 0) return;
-                      const tpl = {
-                        id: `${Date.now()}`,
-                        title: safetyTitle.trim() || "Enkätmall",
-                        questions: cleanQs,
-                        savedAt: new Date().toISOString().slice(0, 16).replace("T", " "),
-                      };
-                      const nextTpls = [tpl, ...surveyTemplates];
-                      setSurveyTemplates(nextTpls);
-                      try {
-                        window.localStorage.setItem(
-                          "falk_b2b_survey_templates_v1",
-                          JSON.stringify(nextTpls)
-                        );
-                      } catch {}
-                      setSafetyStatusMsg(`Sparade mallen "${tpl.title}" i Arkivet.`);
-                    }}
-                    className="px-3 py-2 rounded-xl border border-[#4E5C4B]/30 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
+                    onClick={() => setBuilderTab("bygg")}
+                    className="rounded-xl border border-[#D4C9B3] bg-white px-4 py-2.5 text-sm font-medium text-[#2A3328]"
                   >
-                    Spara som mall i Arkiv
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const cleanQs = activeList.map((q) => q.trim()).filter(Boolean);
-                      const entry = {
-                        id: `${Date.now()}`,
-                        title: safetyTitle.trim() || "Enkät",
-                        questionsCount: cleanQs.length,
-                        deadline: safetyRemindAt || undefined,
-                        archivedAt: new Date().toISOString().slice(0, 16).replace("T", " "),
-                      };
-                      const nextArch = [entry, ...archivedSurveys];
-                      setArchivedSurveys(nextArch);
-                      try {
-                        window.localStorage.setItem(
-                          "falk_b2b_archived_surveys_v1",
-                          JSON.stringify(nextArch)
-                        );
-                      } catch {}
-                      setSafetyStatusMsg(`Arkiverade enkäten "${entry.title}".`);
-                    }}
-                    className="px-3 py-2 rounded-xl border border-[#3D4A3A]/15 bg-[#FAF6EE] text-xs font-medium text-[#4E5C4B] hover:text-[#1C211B] transition"
-                  >
-                    Arkivera enkät
+                    Tillbaka till byggaren
                   </button>
                 </div>
               </form>
-            );
-          })()}
-        </section>
-
+            )}
           </div>
         )}
 
-        {(b2bNavTab === "samtal" || b2bNavTab === "verktyg" || b2bNavTab === "alla") && (
-          <div id="samtal" className="space-y-8">
-        {/* Medarbetarsamtal (redigerbara frågor + utskick till Påminnelser + gemensamt genomförande) */}
-        <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-5">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-            <div>
-              <h2 className="text-base font-semibold text-[#1C211B]">
-                Medarbetarsamtal
-              </h2>
-              <p className="text-xs text-[#4E5C4B] mt-0.5">
-                Anpassa frågorna, skicka ut underlag till medarbetarnas Påminnelser eller genomför medarbetarsamtalet gemensamt.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setOneOnOneQuestions([...defaultOneOnOneQuestions]);
-                  setOneOnOneStatusMsg(null);
-                }}
-                className="px-3 py-1.5 rounded-xl border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
-              >
-                Återställ standardfrågor
-              </button>
-              <button
-                type="button"
-                onClick={() => setJointOneOnOneOpen((prev) => !prev)}
-                className="px-3 py-1.5 rounded-xl border border-[#4E5C4B] text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/70 transition"
-              >
-                {jointOneOnOneOpen ? "Dölj gemensamt samtal" : "Genomför gemensamt"}
-              </button>
-            </div>
-          </div>
+        {/* VY 4: SAMTAL */}
+        {activeNav === "samtal" && (
+          <div className="mt-6 space-y-5">
+            <div className="rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div>
+                <h2 className="font-serif text-xl font-medium text-[#1D241C]">
+                  Samtalsmoduler &amp; Moderator
+                </h2>
+                <p className="text-xs text-[#5C6658]">
+                  Strukturerat stöd för Medarbetarsamtal, Pulssamtal och
+                  Lönesamtal samt moderering för organisation och team.
+                </p>
+              </div>
 
-          <form onSubmit={handleDispatchOneOnOne} className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-[#1C211B] mb-1">
-                  Rubrik på medarbetarsamtal
-                </label>
-                <input
-                  type="text"
-                  value={oneOnOneTitle}
-                  onChange={(e) => setOneOnOneTitle(e.target.value)}
-                  className="w-full rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#1C211B] mb-1">
-                  Frekvens
-                </label>
-                <select
-                  value={oneOnOneFrequency}
-                  onChange={(e) =>
-                    setOneOnOneFrequency(e.target.value as "once" | "weekly" | "monthly")
-                  }
-                  className="w-full rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
-                >
-                  <option value="once">Engångsutskick</option>
-                  <option value="weekly">Varje vecka</option>
-                  <option value="monthly">Varje månad</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#1C211B] mb-1">
-                  Påminnelsetid (valfritt)
-                </label>
-                <input
-                  type="datetime-local"
-                  value={oneOnOneRemindAt}
-                  onChange={(e) => setOneOnOneRemindAt(e.target.value)}
-                  className="w-full rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
-                />
-              </div>
-            </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    "Medarbetarsamtal",
+                    "Pulssamtal",
+                    "Lönesamtal",
+                  ] as ConversationType[]
+                ).map((cType) => (
+                  <button
+                    key={cType}
+                    type="button"
+                    onClick={() => setActiveConvType(cType)}
+                    className={`rounded-xl px-3.5 py-2 text-xs font-medium transition ${
+                      activeConvType === cType
+                        ? "bg-[#3D4C39] text-white"
+                        : "bg-white border border-[#D6CCB8] text-[#222B21] hover:bg-[#F2ECE0]"
+                    }`}
+                  >
+                    {cType}
+                  </button>
+                ))}
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-[#1C211B]">
-                  Samtalsfrågor ({oneOnOneQuestions.length})
-                </span>
                 <button
                   type="button"
-                  onClick={() => setOneOnOneQuestions((prev) => [...prev, ""])}
-                  className="px-3 py-1 rounded-lg border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
+                  onClick={() => handleOpenModerator(moderatorDept)}
+                  className="rounded-xl bg-[#C27852] hover:bg-[#AE6642] text-white px-4 py-2 text-xs font-medium shadow-xs"
                 >
-                  + Lägg till fråga
+                  Öppna Moderator (Org / Team)
                 </button>
-              </div>
 
-              <div className="space-y-2">
-                {oneOnOneQuestions.map((q, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <span className="text-[11px] font-semibold text-[#4E5C4B] w-5">
-                      {idx + 1}.
-                    </span>
+                <a
+                  href="/moderator?context=b2b"
+                  className="rounded-xl border border-[#C9BEA8] bg-white hover:bg-[#F3ECE0] text-[#1D241C] px-3.5 py-2 text-xs font-medium"
+                >
+                  Live-rum (/moderator)
+                </a>
+              </div>
+            </div>
+
+            {moderatorOpen && (
+              <div className="rounded-2xl bg-gradient-to-br from-[#3E4E3A] to-[#2E3B2B] text-[#F6F3EB] border border-[#283426] p-6 space-y-4 shadow-md">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/15 pb-3">
+                  <div>
+                    <div className="text-[11px] uppercase tracking-wider text-[#C7D2C1]">
+                      Aktiv Moderatorsvy · Organisation &amp; Team
+                    </div>
+                    <h3 className="font-serif text-xl font-medium text-white">
+                      Moderator: {moderatorDept}
+                    </h3>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <select
+                      aria-label="Välj avdelning för moderator"
+                      value={moderatorDept}
+                      onChange={(e) => setModeratorDept(e.target.value)}
+                      className="rounded-lg bg-white/12 border border-white/20 px-3 py-1.5 text-xs text-white"
+                    >
+                      {DEPARTMENTS.map((d) => (
+                        <option key={d} value={d} className="text-[#1D241C]">
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setModeratorOpen(false)}
+                      className="rounded-lg bg-white/12 hover:bg-white/20 px-3 py-1.5 text-xs text-white"
+                    >
+                      Stäng moderator
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                  <div className="lg:col-span-7 space-y-2.5">
+                    <div className="text-xs font-semibold text-[#DCE4D8]">
+                      Moderatorsprotokoll &amp; samtalspunkter ({moderatorDept})
+                    </div>
+                    {moderatorNotes.map((note, i) => (
+                      <div
+                        key={`${note}-${i}`}
+                        className="rounded-xl bg-white/10 border border-white/10 p-3 text-xs text-[#F4F0E6]"
+                      >
+                        {i + 1}. {note}
+                      </div>
+                    ))}
+                  </div>
+
+                  <form
+                    onSubmit={handleAddModeratorPrompt}
+                    className="lg:col-span-5 rounded-xl bg-white/8 border border-white/15 p-4 space-y-3 h-fit"
+                  >
+                    <div className="text-xs font-semibold text-white">
+                      Lägg till samtalspunkt / moderatorstöd
+                    </div>
                     <input
                       type="text"
-                      value={q}
-                      onChange={(e) => {
-                        const next = [...oneOnOneQuestions];
-                        next[idx] = e.target.value;
-                        setOneOnOneQuestions(next);
-                      }}
-                      placeholder="Skriv fråga till medarbetarsamtalet..."
-                      className="flex-1 rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
+                      value={moderatorPromptInput}
+                      onChange={(e) => setModeratorPromptInput(e.target.value)}
+                      placeholder="Exempel: Hur balanserar vi leverans och återhämtning?"
+                      className="w-full rounded-xl bg-white/12 border border-white/20 px-3 py-2 text-xs text-white placeholder:text-[#C4CFC0]"
                     />
-                    {oneOnOneQuestions.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setOneOnOneQuestions((prev) => prev.filter((_, i) => i !== idx))
-                        }
-                        className="px-2.5 py-2 rounded-xl border border-red-300 text-xs text-red-700 hover:bg-red-50 transition"
+                    <button
+                      type="submit"
+                      className="w-full rounded-xl bg-[#DCE4D7] hover:bg-white text-[#1E271C] py-2 text-xs font-semibold"
+                    >
+                      Lägg till i moderatorsprotokoll
+                    </button>
+                  </form>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div className="lg:col-span-7 rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-serif text-lg font-medium text-[#1D241C]">
+                    {activeConvType} – aktiva &amp; planerade samtal
+                  </h3>
+                  <span className="text-xs text-[#5C6658]">
+                    {
+                      conversations.filter((c) => c.type === activeConvType)
+                        .length
+                    }{" "}
+                    i {activeConvType.toLowerCase()}
+                  </span>
+                </div>
+
+                <div className="space-y-3">
+                  {conversations
+                    .filter((c) => c.type === activeConvType)
+                    .concat(conversations.filter((c) => c.type !== activeConvType))
+                    .map((conv) => (
+                      <div
+                        key={conv.id}
+                        className="rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-4 space-y-2.5"
                       >
-                        Ta bort
-                      </button>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="rounded-md bg-[#E8EFE1] px-2 py-0.5 text-[11px] font-medium text-[#31412D]">
+                              {conv.type}
+                            </span>
+                            <span className="text-sm font-semibold text-[#1D241C]">
+                              {conv.topic}
+                            </span>
+                          </div>
+                          <span className="rounded-full bg-[#EFE6D5] text-[#4B5547] px-2.5 py-0.5 text-[11px] font-medium">
+                            {conv.status}
+                          </span>
+                        </div>
+
+                        <p className="text-xs text-[#545E51]">{conv.summary}</p>
+
+                        <div className="rounded-lg bg-[#F7F2E7] px-3 py-2 text-[11px] text-[#454F42] space-y-1">
+                          <div className="font-semibold">Förberedelsekort:</div>
+                          {conv.prepChecklist.map((step) => (
+                            <div key={step}>• {step}</div>
+                          ))}
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-[#687264]">
+                          <span>
+                            Avdelning:{" "}
+                            <strong className="font-medium text-[#263024]">
+                              {conv.department}
+                            </strong>{" "}
+                            · Roll: {conv.participantRole} · Samtalsledare:{" "}
+                            {conv.facilitator} · {conv.dateLabel}
+                          </span>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenModerator(conv.department)}
+                              className="rounded-lg border border-[#D4C9B3] bg-white hover:bg-[#F3ECE0] px-2.5 py-1 text-[11px] font-medium text-[#1D241C]"
+                            >
+                              Moderator
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleAdvanceConversationStatus(conv.id)
+                              }
+                              className="rounded-lg border border-[#D4C9B3] bg-white hover:bg-[#F3ECE0] px-2.5 py-1 text-[11px] font-medium text-[#1D241C]"
+                            >
+                              Nästa status
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </div>
+
+              <form
+                onSubmit={handleCreateConversation}
+                className="lg:col-span-5 rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-6 space-y-3.5 h-fit"
+              >
+                <h3 className="font-serif text-lg font-medium text-[#1D241C]">
+                  Schemalägg {activeConvType.toLowerCase()}
+                </h3>
+                <div>
+                  <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                    Samtalstyp
+                  </label>
+                  <select
+                    value={activeConvType}
+                    onChange={(e) =>
+                      setActiveConvType(e.target.value as ConversationType)
+                    }
+                    className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
+                  >
+                    <option value="Medarbetarsamtal">Medarbetarsamtal</option>
+                    <option value="Pulssamtal">Pulssamtal</option>
+                    <option value="Lönesamtal">Lönesamtal</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                    Samtalsämne
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={convTopic}
+                    onChange={(e) => setConvTopic(e.target.value)}
+                    placeholder={`Exempel: ${activeConvType} kring mål och balans`}
+                    className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                    Avdelning
+                  </label>
+                  <select
+                    value={convDept}
+                    onChange={(e) => setConvDept(e.target.value)}
+                    className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
+                  >
+                    {DEPARTMENTS.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                    Roll / deltagarperspektiv
+                  </label>
+                  <input
+                    type="text"
+                    value={convParticipantRole}
+                    onChange={(e) => setConvParticipantRole(e.target.value)}
+                    className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                    Samtalsledare &amp; tidpunkt
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={convFacilitator}
+                      onChange={(e) => setConvFacilitator(e.target.value)}
+                      className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
+                    />
+                    <input
+                      type="text"
+                      value={convDateLabel}
+                      onChange={(e) => setConvDateLabel(e.target.value)}
+                      className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                    Syfte &amp; fokus
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={convSummary}
+                    onChange={(e) => setConvSummary(e.target.value)}
+                    className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="w-full rounded-xl bg-[#3D4C39] hover:bg-[#313E2E] text-white py-2.5 text-xs font-medium"
+                >
+                  Spara {activeConvType.toLowerCase()}
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* VY 5: RESULTAT & ANALYS */}
+        {activeNav === "resultat-analys" && (
+          <div className="mt-6 rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-serif text-xl font-medium text-[#1D241C]">
+                  Resultat &amp; analys (Anonymiserad helhetsbild)
+                </h2>
+                <p className="text-xs text-[#5C6658]">
+                  Sammantaget mående via anslutna medarbetarkonton samt
+                  kollektiva resultat från enkäter och samtal – strikt
+                  aggregerat utan individidentifiering (tröskel ≥{" "}
+                  {anonymityThreshold} svar).
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                <select
+                  aria-label="Filtrera analys per avdelning"
+                  value={selectedAnalysisDept}
+                  onChange={(e) => setSelectedAnalysisDept(e.target.value)}
+                  className="rounded-xl border border-[#D4C9B3] bg-white px-3 py-2 text-xs font-medium text-[#1D241C]"
+                >
+                  <option value="Alla">Alla avdelningar</option>
+                  {DEPARTMENTS.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleExportReport}
+                  className="rounded-xl border border-[#C9BEA8] bg-white hover:bg-[#F3ECE0] px-4 py-2 text-xs font-medium text-[#1D241C]"
+                >
+                  Exportera analys
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-4">
+                <div className="text-xs text-[#646E60]">
+                  Sammantaget kontomående (aggregerat)
+                </div>
+                <div className="mt-1 text-2xl font-semibold text-[#1D241C]">
+                  {collectiveWellbeingAvg} / 10
+                </div>
+                <div className="text-[11px] text-[#5C6658] mt-0.5">
+                  Baserat på{" "}
+                  {dynamicDeptAnalysis.reduce(
+                    (a, b) => a + b.linkedAccounts,
+                    0
+                  )}{" "}
+                  anslutna konton i kollektiva grupper
+                </div>
+              </div>
+              <div className="rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-4">
+                <div className="text-xs text-[#646E60]">
+                  Kollektivt enkät- &amp; samtalsutfall
+                </div>
+                <div className="mt-1 text-2xl font-semibold text-[#1D241C]">
+                  {overallResponseRate}% svarsfrekvens
+                </div>
+                <div className="text-[11px] text-[#5C6658] mt-0.5">
+                  {surveys.length} enkäter · {conversations.length} registrerade
+                  samtal
+                </div>
+              </div>
+              <div className="rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-4">
+                <div className="text-xs text-[#646E60]">
+                  Individskydd &amp; anonymitet
+                </div>
+                <div className="mt-1 text-2xl font-semibold text-[#3D4C39]">
+                  100% aggregerat
+                </div>
+                <div className="text-[11px] text-[#5C6658] mt-0.5">
+                  Inga enskilda personprofiler eller råa svar visas i analysen
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {filteredAnalysisRows.map((row) => {
+                const meetsThreshold = row.linkedAccounts >= anonymityThreshold;
+                return (
+                  <div
+                    key={row.department}
+                    className="rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-4 space-y-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-sm font-semibold text-[#1D241C]">
+                          {row.department}
+                        </span>
+                        <span className="rounded-full bg-[#E8EFE1] px-2.5 py-0.5 text-[11px] font-medium text-[#2F3E2C]">
+                          {row.linkedAccounts} anslutna konton
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                            row.riskLevel === "Medel"
+                              ? "bg-[#F9E7DC] text-[#A8532B]"
+                              : "bg-[#E8EFE1] text-[#354632]"
+                          }`}
+                        >
+                          OSA-signal: {row.riskLevel}
+                        </span>
+                      </div>
+
+                      <div className="text-sm font-semibold text-[#1D241C]">
+                        Sammantaget mående:{" "}
+                        {meetsThreshold
+                          ? `${row.wellbeingScore
+                              .toFixed(1)
+                              .replace(".", ",")} / 10`
+                          : "Dolt (< tröskel)"}
+                      </div>
+                    </div>
+
+                    {meetsThreshold ? (
+                      <>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                          <div className="rounded-lg bg-[#F7F2E7] px-3 py-2">
+                            <span className="text-[#636D5F]">Trygghet:</span>{" "}
+                            <strong>
+                              {row.safetyIndex.toFixed(1).replace(".", ",")}
+                            </strong>
+                          </div>
+                          <div className="rounded-lg bg-[#F7F2E7] px-3 py-2">
+                            <span className="text-[#636D5F]">Arbetsmiljö:</span>{" "}
+                            <strong>
+                              {row.workEnvIndex.toFixed(1).replace(".", ",")}
+                            </strong>
+                          </div>
+                          <div className="rounded-lg bg-[#F7F2E7] px-3 py-2">
+                            <span className="text-[#636D5F]">
+                              Psykosocialt:
+                            </span>{" "}
+                            <strong>
+                              {row.psychScore.toFixed(1).replace(".", ",")}
+                            </strong>
+                          </div>
+                          <div className="rounded-lg bg-[#F7F2E7] px-3 py-2">
+                            <span className="text-[#636D5F]">Samtalstakt:</span>{" "}
+                            <strong>{row.conversationRate}%</strong>
+                          </div>
+                        </div>
+                        <p className="text-xs text-[#545E51]">
+                          {row.collectiveNote}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="text-xs text-[#6B7467]">
+                        Underlaget är lägre än anonymitetströskeln (
+                        {anonymityThreshold}) och visas därför inte.
+                      </p>
                     )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* VY 6: ÅTGÄRDER & UPPFÖLJNING */}
+        {activeNav === "atgarder-uppfoljning" && (
+          <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div className="lg:col-span-8 rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-6 space-y-4">
+              <div>
+                <h2 className="font-serif text-xl font-medium text-[#1D241C]">
+                  Åtgärder &amp; uppföljning
+                </h2>
+                <p className="text-xs text-[#5C6658]">
+                  Handlingsplaner, OSA-åtgärdsmallar och effektuppföljning
+                  kopplad till avdelningarnas resultat.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                {actions.map((act) => (
+                  <div
+                    key={act.id}
+                    className="rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-4 space-y-2"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-[#1D241C]">
+                            {act.title}
+                          </span>
+                          <span className="rounded-full bg-[#EFE6D5] px-2.5 py-0.5 text-[11px] font-medium text-[#454F42]">
+                            {act.department}
+                          </span>
+                        </div>
+                        <div className="text-xs text-[#646E60]">
+                          Källa: {act.sourceArea} · Ansvarig: {act.owner} ·
+                          Deadline: {act.dueDate} · Förväntad effekt:{" "}
+                          <strong>{act.expectedLift}</strong>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 shrink-0">
+                        <div className="w-28 h-2 rounded-full bg-[#EAE2D3] overflow-hidden">
+                          <div
+                            className="h-full bg-[#3D4C39]"
+                            style={{ width: `${act.progress}%` }}
+                          />
+                        </div>
+                        <span className="text-xs font-semibold text-[#1D241C] w-9 text-right">
+                          {act.progress}%
+                        </span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            let updatedAct: B2BActionItem | null = null;
+                            setActions((prev) =>
+                              prev.map((item) => {
+                                if (item.id !== act.id) return item;
+                                const nextProg =
+                                  item.progress >= 100
+                                    ? 25
+                                    : Math.min(100, item.progress + 25);
+                                updatedAct = {
+                                  ...item,
+                                  progress: nextProg,
+                                  status: nextProg >= 100 ? "Klar" : "Pågående",
+                                };
+                                return updatedAct;
+                              })
+                            );
+                            if (updatedAct) {
+                              const u = updatedAct as B2BActionItem;
+                              await syncRowToSupabaseTable("b2b_actions", {
+                                id: u.id,
+                                progress: u.progress,
+                                status: u.status,
+                              });
+                            }
+                            triggerBanner(
+                              "Åtgärdens uppföljningssteg uppdaterades."
+                            );
+                          }}
+                          className="rounded-lg border border-[#D4C9B3] bg-white hover:bg-[#F3ECE0] px-2.5 py-1 text-xs font-medium text-[#1D241C]"
+                        >
+                          +25%
+                        </button>
+                      </div>
+                    </div>
+                    <div className="text-[11px] text-[#535D50] bg-[#F7F2E7] rounded-lg px-3 py-1.5">
+                      Uppföljningsnotering ({act.status}): {act.checkInNote}
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="space-y-2 pt-1">
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-[#1C211B]">
-                <input
-                  type="checkbox"
-                  checked={oneOnOneTargetAll}
-                  onChange={(e) => setOneOnOneTargetAll(e.target.checked)}
-                  className="rounded border-[#4E5C4B]/40"
-                />
-                Skicka till alla aktiva medlemmar i organisationen
-              </label>
-
-              {!oneOnOneTargetAll && (
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {members
-                    .filter((m) => m.status === "active")
-                    .map((m) => {
-                      const active = selectedOneOnOneMemberIds.includes(m.user_id);
-                      return (
-                        <button
-                          key={m.user_id}
-                          type="button"
-                          onClick={() =>
-                            setSelectedOneOnOneMemberIds((prev) =>
-                              active
-                                ? prev.filter((id) => id !== m.user_id)
-                                : [...prev, m.user_id]
-                            )
-                          }
-                          className={`px-3 py-1 rounded-full text-xs border transition ${
-                            active
-                              ? "bg-[#3D4A3A] text-white border-[#4E5C4B]"
-                              : "bg-white text-[#1C211B] border-[#4E5C4B]/25"
-                          }`}
-                        >
-                          {m.email || m.user_id}
-                        </button>
-                      );
-                    })}
-                </div>
-              )}
-            </div>
-
-            {oneOnOneStatusMsg && (
-              <p className="text-xs font-medium text-[#2E5A36] bg-[#E3EFE5] border border-[#2E5A36]/20 rounded-xl px-3 py-2">
-                {oneOnOneStatusMsg}
-              </p>
-            )}
-
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <button
-                type="submit"
-                disabled={oneOnOneDispatching}
-                className="px-4 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] disabled:opacity-50 transition"
-              >
-                {oneOnOneDispatching
-                  ? "Skickar ut..."
-                  : "Skicka ut medarbetarsamtal till Påminnelser"}
-              </button>
-            </div>
-          </form>
-
-          {jointOneOnOneOpen && (
-            <div className="rounded-2xl border border-[#4E5C4B]/25 bg-white/85 p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#4E5C4B]">
-                  Gemensamt genomförande — {oneOnOneTitle || "Medarbetarsamtal"}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setJointOneOnOneOpen(false)}
-                  className="text-xs text-[#4E5C4B] hover:underline"
-                >
-                  Stäng
-                </button>
-              </div>
-
-              <div className="space-y-2.5">
-                {oneOnOneQuestions
-                  .map((q) => q.trim())
-                  .filter(Boolean)
-                  .map((q, idx) => (
-                    <div key={idx} className="space-y-1">
-                      <label className="block text-xs font-medium text-[#1C211B]">
-                        {idx + 1}. {q}
-                      </label>
-                      <input
-                        type="text"
-                        value={jointOneOnOneAnswers[idx] || ""}
-                        onChange={(e) =>
-                          setJointOneOnOneAnswers((prev) => ({
-                            ...prev,
-                            [idx]: e.target.value,
-                          }))
-                        }
-                        placeholder="Anteckna samtalspunkt eller svar gemensamt..."
-                        className="w-full rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-1.5 text-xs text-[#1C211B]"
-                      />
-                    </div>
-                  ))}
-              </div>
-
+            <form
+              onSubmit={handleAddActionItem}
+              className="lg:col-span-4 rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-6 space-y-3.5 h-fit"
+            >
+              <h3 className="font-serif text-lg font-medium text-[#1D241C]">
+                Ny uppföljningsåtgärd
+              </h3>
               <div>
-                <label className="block text-xs font-medium text-[#1C211B] mb-1">
-                  Gemensam överenskommelse / nästa steg
+                <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                  Åtgärd
                 </label>
-                <textarea
-                  rows={2}
-                  value={jointOneOnOneNotes}
-                  onChange={(e) => setJointOneOnOneNotes(e.target.value)}
-                  placeholder="Skriv överenskomna mål, stöd eller uppföljning..."
-                  className="w-full rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
+                <input
+                  type="text"
+                  required
+                  value={newActionTitle}
+                  onChange={(e) => setNewActionTitle(e.target.value)}
+                  placeholder="Exempel: Veckovis check-in på återhämtning"
+                  className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
                 />
               </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleGenerateJointOneOnOneSummary}
-                  className="px-4 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
+              <div>
+                <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                  Avdelning
+                </label>
+                <select
+                  value={newActionDept}
+                  onChange={(e) => setNewActionDept(e.target.value)}
+                  className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
                 >
-                  Sammanställ medarbetarsamtal
-                </button>
-                {jointOneOnOneSummary && (
-                  <button
-                    type="button"
-                    onClick={handleCopyOneOnOneSummary}
-                    className="px-3.5 py-2 rounded-xl border border-[#4E5C4B]/30 text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
-                  >
-                    {copiedOneOnOneSummary ? "Kopierat!" : "Kopiera sammanfattning"}
-                  </button>
-                )}
-              </div>
-
-              {jointOneOnOneSummary && (
-                <pre className="whitespace-pre-wrap rounded-xl bg-[#F2ECE0] border border-[#3D4A3A]/15 p-3 text-xs text-[#1C211B] font-sans">
-                  {jointOneOnOneSummary}
-                </pre>
-              )}
-            </div>
-          )}
-        </section>
-
-        {/* 1. Uppföljning & Åtgärdsflöden: Mallbibliotek + Handlingspunkter */}
-        <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-5">
-          <div>
-            <h2 className="text-base font-semibold text-[#1C211B]">
-              Mallbibliotek & uppföljningsflöde
-            </h2>
-            <p className="text-xs text-[#4E5C4B] mt-0.5">
-              Ladda färdiga mallar in i dina moduler och följ upp konkreta handlingspunkter efter samtal och enkäter.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="rounded-xl border border-[#3D4A3A]/15 bg-white/80 p-3.5 space-y-2">
-              <p className="text-xs font-semibold text-[#1C211B]">Kvartalsvis trygghetskoll</p>
-              <p className="text-[11px] text-[#4E5C4B]">
-                Fokuserar på psykologisk trygghet, öppen dialog och tidig riskhantering.
-              </p>
-              <button
-                type="button"
-                onClick={() =>
-                  handleApplyTemplateToSafety(
-                    [
-                      "Hur tryggt känns det att lyfta invändningar eller misstag utan rädsla för repressalier?",
-                      "Hur väl fungerar samarbetet och stödet när tempot skruvas upp?",
-                      "Vilken förbättring skulle stärka tryggheten i teamet mest nästa kvartal?",
-                    ],
-                    "Kvartalsvis trygghetskoll"
-                  )
-                }
-                className="px-3 py-1.5 rounded-lg bg-[#3D4A3A] text-white text-[11px] font-medium hover:bg-[#2D382B] transition"
-              >
-                Använd i Trygghetsenkät
-              </button>
-            </div>
-
-            <div className="rounded-xl border border-[#3D4A3A]/15 bg-white/80 p-3.5 space-y-2">
-              <p className="text-xs font-semibold text-[#1C211B]">Utvecklings- & 1-på-1-mall</p>
-              <p className="text-[11px] text-[#4E5C4B]">
-                Ger struktur för energi, riktning, stödbehov och gemensamma nästa steg.
-              </p>
-              <button
-                type="button"
-                onClick={() =>
-                  handleApplyTemplateToOneOnOne(
-                    [
-                      "Vad har gett dig mest energi och meningsfullhet i arbetet den senaste tiden?",
-                      "Vilka resultat eller lärdomar vill du lyfta fram från perioden som gått?",
-                      "Vad behöver du från mig som chef eller från teamet framåt?",
-                    ],
-                    "Utvecklingssamtal (1-på-1)"
-                  )
-                }
-                className="px-3 py-1.5 rounded-lg bg-[#3D4A3A] text-white text-[11px] font-medium hover:bg-[#2D382B] transition"
-              >
-                Använd i Medarbetarsamtal
-              </button>
-            </div>
-
-            <div className="rounded-xl border border-[#3D4A3A]/15 bg-white/80 p-3.5 space-y-2">
-              <p className="text-xs font-semibold text-[#1C211B]">Veckopuls: Riktning & energi</p>
-              <p className="text-[11px] text-[#4E5C4B]">
-                Snabb avstämning av prioriteringar och balans inför veckan.
-              </p>
-              <button
-                type="button"
-                onClick={() =>
-                  handleApplyTemplateToPulse(
-                    [
-                      "Hur tydliga är prioriteringarna för dig just nu?",
-                      "Hur känns balansen mellan belastning och återhämtning denna vecka?",
-                    ],
-                    "Veckopuls – Riktning & balans"
-                  )
-                }
-                className="px-3 py-1.5 rounded-lg bg-[#3D4A3A] text-white text-[11px] font-medium hover:bg-[#2D382B] transition"
-              >
-                Använd i Pulsmätning
-              </button>
-            </div>
-          </div>
-
-          <div className="border-t border-[#3D4A3A]/12 pt-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#1C211B]">
-                Handlingspunkter & uppföljning ({b2bActionItems.filter((a) => !a.done).length} öppna)
-              </span>
-              <span className="text-[11px] text-[#4E5C4B]">
-                Aggregerad status: {activeMemberCount} aktiva medlemmar i organisationen
-              </span>
-            </div>
-
-            <form onSubmit={handleAddActionItem} className="flex flex-col sm:flex-row gap-2">
-              <select
-                value={newActionSource}
-                onChange={(e) => setNewActionSource(e.target.value)}
-                className="rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
-              >
-                <option value="Medarbetarsamtal">Medarbetarsamtal</option>
-                <option value="Trygghetsenkät">Trygghetsenkät</option>
-                <option value="Lönesamtal">Lönesamtal</option>
-                <option value="Pulsmätning">Pulsmätning</option>
-              </select>
-              <input
-                type="text"
-                value={newActionText}
-                onChange={(e) => setNewActionText(e.target.value)}
-                placeholder="Lägg till ny handlingspunkt eller uppföljningssteg..."
-                className="flex-1 rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
-              />
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl border border-[#4E5C4B]/30 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
-              >
-                + Lägg till åtgärd
-              </button>
-            </form>
-
-            <div className="space-y-2">
-              {b2bActionItems.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-[#3D4A3A]/12 bg-white/75 px-3 py-2"
-                >
-                  <label className="flex items-center gap-2.5 text-xs text-[#1C211B] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={item.done}
-                      onChange={() =>
-                        setB2bActionItems((prev) =>
-                          prev.map((a) => (a.id === item.id ? { ...a, done: !a.done } : a))
-                        )
-                      }
-                      className="rounded border-[#4E5C4B]/40"
-                    />
-                    <span className={item.done ? "line-through text-[#4E5C4B]" : ""}>
-                      {item.text}
-                    </span>
-                  </label>
-                  <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#EFE7D6] text-[#4E5C4B] shrink-0">
-                    {item.source}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            {followupStatusMsg && (
-              <p className="text-xs font-medium text-[#2E5A36] bg-[#E3EFE5] border border-[#2E5A36]/20 rounded-xl px-3 py-2">
-                {followupStatusMsg}
-              </p>
-            )}
-
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button
-                type="button"
-                disabled={followupDispatching || !isOrgAdmin}
-                onClick={handleDispatchFollowupReminders}
-                className="px-4 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] disabled:opacity-50 transition"
-              >
-                {!isOrgAdmin
-                  ? "Endast org_admin kan skicka uppföljning"
-                  : followupDispatching
-                    ? "Skickar uppföljning..."
-                    : "Skicka handlingspunkter till Påminnelser"}
-              </button>
-            </div>
-          </div>
-        </section>
-
-        {/* 2. Ledarskaps- & Chefstöd i Vardagen: Situationsguider + 30-90 dagars onboarding */}
-        <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-5">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-            <div>
-              <h2 className="text-base font-semibold text-[#1C211B]">
-                Ledarskaps- & chefstöd i vardagen
-              </h2>
-              <p className="text-xs text-[#4E5C4B] mt-0.5">
-                Samtalsguider för känsliga lägen och tydlig 30–90-dagarsstruktur för nya medarbetare och roller.
-              </p>
-            </div>
-            <div className="flex items-center gap-1.5">
-              {(["30d", "60d", "90d"] as const).map((stage) => (
-                <button
-                  key={stage}
-                  type="button"
-                  onClick={() => setOnboardingStage(stage)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
-                    onboardingStage === stage
-                      ? "bg-[#3D4A3A] text-white border-[#4E5C4B]"
-                      : "bg-white text-[#1C211B] border-[#4E5C4B]/25"
-                  }`}
-                >
-                  {stage === "30d" ? "Dag 30" : stage === "60d" ? "Dag 60" : "Dag 90"}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {leaderGuides.map((guide) => (
-              <button
-                key={guide.id}
-                type="button"
-                onClick={() => setSelectedGuideId(guide.id)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-medium border transition ${
-                  selectedGuideId === guide.id
-                    ? "bg-[#3D4A3A] text-white border-[#4E5C4B]"
-                    : "bg-white text-[#1C211B] border-[#4E5C4B]/25"
-                }`}
-              >
-                {guide.title}
-              </button>
-            ))}
-          </div>
-
-          {(() => {
-            const guide = leaderGuides.find((g) => g.id === selectedGuideId) || leaderGuides[0];
-            return (
-              <div className="rounded-xl border border-[#3D4A3A]/15 bg-white/85 p-4 space-y-3">
-                <div>
-                  <h3 className="text-xs font-semibold text-[#1C211B]">{guide.title}</h3>
-                  <p className="text-[11px] text-[#4E5C4B]">{guide.situation}</p>
-                </div>
-                <ul className="space-y-1.5 text-xs text-[#1C211B] list-disc pl-5">
-                  {guide.prompts.map((p, idx) => (
-                    <li key={idx}>{p}</li>
+                  {DEPARTMENTS.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
                   ))}
-                </ul>
-                <div>
-                  <label className="block text-xs font-medium text-[#1C211B] mb-1">
-                    Chefanteckning för vald guide
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={guideNotes[guide.id] || ""}
-                    onChange={(e) =>
-                      setGuideNotes((prev) => ({ ...prev, [guide.id]: e.target.value }))
-                    }
-                    placeholder="Skriv nyckelpunkter eller förberedelser inför samtalet..."
-                    className="w-full rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                  Ansvarig
+                </label>
+                <input
+                  type="text"
+                  value={newActionOwner}
+                  onChange={(e) => setNewActionOwner(e.target.value)}
+                  className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                  Deadline &amp; förväntad effekt
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="date"
+                    value={newActionDueDate}
+                    onChange={(e) => setNewActionDueDate(e.target.value)}
+                    className="w-full rounded-xl border border-[#D6CCB8] bg-white px-2.5 py-2 text-xs text-[#1D241C]"
+                  />
+                  <input
+                    type="text"
+                    value={newActionLift}
+                    onChange={(e) => setNewActionLift(e.target.value)}
+                    className="w-full rounded-xl border border-[#D6CCB8] bg-white px-2.5 py-2 text-xs text-[#1D241C]"
                   />
                 </div>
               </div>
-            );
-          })()}
-
-          <div className="rounded-xl border border-[#3D4A3A]/12 bg-[#EFE7D6]/65 p-3.5 text-xs text-[#1C211B]">
-            <span className="font-semibold">
-              Fokus{" "}
-              {onboardingStage === "30d"
-                ? "första 30 dagarna"
-                : onboardingStage === "60d"
-                ? "dag 31–60"
-                : "dag 61–90"}
-              :{" "}
-            </span>
-            {onboardingStage === "30d"
-              ? "Tydlig introduktion, förväntningar, nyckelkontakter och trygghet att ställa frågor."
-              : onboardingStage === "60d"
-              ? "Ökat självständigt ansvar, återkoppling på tidiga leveranser och avstämning av arbetsbelastning."
-              : "Fullt rollmandat, långsiktiga mål, utvecklingsplan och uppföljning av riktning & trivsel."}
-          </div>
-        </section>
-
+              <button
+                type="submit"
+                className="w-full rounded-xl bg-[#3D4C39] hover:bg-[#313E2E] text-white py-2.5 text-xs font-medium"
+              >
+                Lägg till åtgärd
+              </button>
+            </form>
           </div>
         )}
 
-        {(b2bNavTab === "organisation" || b2bNavTab === "alla") && (
-          <div id="organisation" className="space-y-8">
-        {/* 3. Organisation, Rollstruktur & Administration + 4. Integritet & Rapportering */}
-        <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-5">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-            <div>
-              <h2 className="text-base font-semibold text-[#1C211B]">
-                Organisation, teamindelning & anonymitetsgaranti
-              </h2>
-              <p className="text-xs text-[#4E5C4B] mt-0.5">
-                Överblick av roller, teamtillhörighet och anonymitetströskel (minst 5 personer för teaminsikter).
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <label className="text-xs text-[#4E5C4B]">Teamfilter:</label>
-              <select
-                value={selectedTeamFilter}
-                onChange={(e) => setSelectedTeamFilter(e.target.value)}
-                className="rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-1.5 text-xs text-[#1C211B]"
-              >
-                <option value="Alla team">Alla team</option>
-                <option value="Kärnteam">Kärnteam</option>
-                <option value="Leverans & Produkt">Leverans & Produkt</option>
-                <option value="Ledning & HR">Ledning & HR</option>
-              </select>
-            </div>
-          </div>
-
-          <div
-            className={`rounded-xl border px-4 py-3 text-xs ${
-              kAnonymityMet
-                ? "bg-[#E3EFE5] border-[#2E5A36]/25 text-[#1E4427]"
-                : "bg-[#FBF0DC] border-[#9A6700]/30 text-[#664300]"
-            }`}
-          >
-            <p className="font-semibold">
-              {kAnonymityMet
-                ? `Anonymitetskrav uppfyllt (${activeMemberCount} aktiva medlemmar – minst 5 personer)`
-                : `Anonymitetsspärr aktiv (${activeMemberCount} av minst 5 aktiva medlemmar)`}
-            </p>
-            <p className="mt-0.5 text-[11px]">
-              {kAnonymityMet
-                ? "Aggregerade teaminsikter kan visas utan att enskilda svar eller profiler kopplas till individer."
-                : "Vid färre än 5 personer i ett team eller en mätning visas inga enskilda insiktsprofiler för att skydda medarbetarnas integritet (GDPR/RLS & minst 5 personer)."}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-xl border border-[#3D4A3A]/12 bg-white/80 p-3">
-              <p className="text-[11px] text-[#4E5C4B]">Aktiva medlemmar</p>
-              <p className="text-lg font-semibold text-[#1C211B] mt-0.5">{activeMemberCount}</p>
-            </div>
-            <div className="rounded-xl border border-[#3D4A3A]/12 bg-white/80 p-3">
-              <p className="text-[11px] text-[#4E5C4B]">Aktiva inbjudningar</p>
-              <p className="text-lg font-semibold text-[#1C211B] mt-0.5">
-                {invites.filter((i) => i.is_active && i.used_count < i.max_uses).length}
-              </p>
-            </div>
-            <div className="rounded-xl border border-[#3D4A3A]/12 bg-white/80 p-3">
-              <p className="text-[11px] text-[#4E5C4B]">Avslutade medlemskap</p>
-              <p className="text-lg font-semibold text-[#1C211B] mt-0.5">
-                {members.filter((m) => m.status !== "active").length}
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-[#1C211B]">Medlemmar & roller</p>
-            <div className="divide-y divide-[#4E5C4B]/15 rounded-xl border border-[#3D4A3A]/12 bg-white/80">
-              {members
-                .filter((m) => {
-                  const team = memberTeams[m.user_id] || "Kärnteam";
-                  return selectedTeamFilter === "Alla team" || team === selectedTeamFilter;
-                })
-                .map((m) => {
-                  const currentTeam = memberTeams[m.user_id] || "Kärnteam";
-                  return (
-                    <div
-                      key={m.user_id}
-                      className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-3.5 py-2.5 text-xs"
-                    >
-                      <div>
-                        <p className="font-medium text-[#1C211B]">{m.email || m.user_id}</p>
-                        <p className="text-[11px] text-[#4E5C4B]">
-                          Roll: {formatRole(m.role)} · Status: {m.status}
-                        </p>
-                      </div>
-                      <select
-                        value={currentTeam}
-                        onChange={(e) =>
-                          setMemberTeams((prev) => ({ ...prev, [m.user_id]: e.target.value }))
-                        }
-                        className="rounded-lg border border-[#4E5C4B]/25 bg-white px-2.5 py-1 text-xs text-[#1C211B]"
-                      >
-                        <option value="Kärnteam">Kärnteam</option>
-                        <option value="Leverans & Produkt">Leverans & Produkt</option>
-                        <option value="Ledning & HR">Ledning & HR</option>
-                      </select>
-                    </div>
-                  );
-                })}
-            </div>
-          </div>
-
-          {reportFormatMsg && (
-            <p className="text-xs font-medium text-[#2E5A36] bg-[#E3EFE5] border border-[#2E5A36]/20 rounded-xl px-3 py-2">
-              {reportFormatMsg}
-            </p>
-          )}
-
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <button
-              type="button"
-              onClick={handleCopyReportText}
-              className="px-4 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
-            >
-              Kopiera samlat B2B-underlag
-            </button>
-            <button
-              type="button"
-              onClick={handleDownloadReportJson}
-              className="px-4 py-2 rounded-xl border border-[#4E5C4B]/30 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
-            >
-              Ladda ner JSON-underlag
-            </button>
-          </div>
-        </section>
-
-        {/* Skapa inbjudningskod & aktiva koder */}
-            <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-5 bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-4">
+        {/* VY 7: ORGANISATION */}
+        {activeNav === "organisation" && (
+          <div className="mt-6 space-y-5">
+            <div className="rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-semibold text-[#1C211B]">
-                    Skapa inbjudningskod
+                  <h2 className="font-serif text-xl font-medium text-[#1D241C]">
+                    Organisation – Inbjudningskoder &amp; Roller
                   </h2>
-                  <p className="text-xs text-[#4E5C4B] mt-0.5">
-                    Dela koden med medarbetare eller HR-kollegor för aktivering
+                  <p className="text-xs text-[#5C6658]">
+                    Skapa inbjudningskoder för att knyta användare till{" "}
+                    {orgName}, hantera aktiva/inaktiva koder och tilldela
+                    roller. Aktiv behörighetsroll:{" "}
+                    <strong>{currentUserRole}</strong>.
                   </p>
                 </div>
-
-                <form onSubmit={handleCreateInvite} className="space-y-3.5">
+                <div className="flex flex-wrap items-center gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-[#4E5C4B] mb-1">
-                      Roll
+                    <label className="block text-[11px] font-medium text-[#4A5547] mb-1">
+                      Aktiv behörighetsroll
                     </label>
                     <select
-                      value={inviteRole}
-                      disabled={!isOrgAdmin}
-                      onChange={(e) => setInviteRole(e.target.value as any)}
-                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B] disabled:opacity-60"
+                      aria-label="Aktiv behörighetsroll"
+                      value={currentUserRole}
+                      onChange={(e) =>
+                        setCurrentUserRole(e.target.value as OrgRole)
+                      }
+                      className="rounded-xl border border-[#D6CCB8] bg-white px-3 py-1.5 text-xs font-medium text-[#1D241C]"
                     >
-                      <option value="member">Medarbetare / Deltagare</option>
-                      <option value="hr_viewer">HR-analytiker (läsbehörighet)</option>
-                      {isOrgAdmin && (
-                        <option value="org_admin">Organisationsadministratör</option>
-                      )}
+                      <option value="Admin">Admin</option>
+                      <option value="HR / Arbetsmiljö">
+                        HR / Arbetsmiljö
+                      </option>
+                      <option value="Chef / Teamledare">
+                        Chef / Teamledare
+                      </option>
+                      <option value="Moderator">Moderator</option>
+                      <option value="Medarbetare">Medarbetare</option>
                     </select>
                   </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-[#4E5C4B] mb-1">
-                      Avdelning / Enhet (valfritt)
+                  <div className="w-56">
+                    <label className="block text-[11px] font-medium text-[#4A5547] mb-1">
+                      Organisationsnamn
                     </label>
                     <input
                       type="text"
-                      value={inviteDepartment}
-                      onChange={(e) => setInviteDepartment(e.target.value)}
-                      placeholder="t.ex. Produktutveckling, Ledning"
-                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
+                      value={orgName}
+                      onChange={(e) => setOrgName(e.target.value)}
+                      className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-1.5 text-xs text-[#1D241C]"
                     />
                   </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-[#4E5C4B] mb-1">
-                      Lås till specifik e-post (valfritt)
-                    </label>
-                    <input
-                      type="email"
-                      value={inviteEmail}
-                      onChange={(e) => setInviteEmail(e.target.value)}
-                      placeholder="Lämna tomt för gruppkod"
-                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-[#4E5C4B] mb-1">
-                        Antal användningar
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={500}
-                        value={inviteMaxUses}
-                        onChange={(e) => setInviteMaxUses(Number(e.target.value))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-[#4E5C4B] mb-1">
-                        Giltig (dagar)
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={365}
-                        value={inviteExpiresDays}
-                        onChange={(e) => setInviteExpiresDays(Number(e.target.value))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
-                      />
-                    </div>
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={creatingInvite || !isOrgAdmin}
-                    className="w-full py-2.5 px-4 rounded-xl bg-[#C57B57] text-white text-xs font-semibold hover:bg-[#B26B48] transition disabled:opacity-50"
-                  >
-                    {!isOrgAdmin
-                      ? "Endast Organisationsadmin kan skapa koder"
-                      : creatingInvite
-                        ? "Skapar kod..."
-                        : "Generera inbjudningskod"}
-                  </button>
-                </form>
+                </div>
               </div>
 
-              <div className="lg:col-span-7 bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-4">
+              <form
+                onSubmit={handleCreateInviteCode}
+                className="rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end"
+              >
                 <div>
-                  <h2 className="text-base font-semibold text-[#1C211B]">
-                    Inbjudningskoder ({invites.length})
-                  </h2>
-                  <p className="text-xs text-[#4E5C4B] mt-0.5">
-                    Klicka på en kod för att kopiera och dela med deltagare
-                  </p>
-                </div>
-
-                {invites.length === 0 ? (
-                  <p className="text-xs text-[#4E5C4B] py-4">
-                    Inga inbjudningskoder har skapats ännu.
-                  </p>
-                ) : (
-                  <div className="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
-                    {invites.map((inv) => (
-                      <div
-                        key={inv.id}
-                        className="bg-white/80 border border-[#3D4A3A]/12 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3"
-                      >
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            <code className="text-xs font-bold px-2.5 py-1 rounded-md bg-[#F4EFE6] text-[#1C211B]">
-                              {inv.invite_code}
-                            </code>
-                            <button
-                              type="button"
-                              onClick={() => handleCopyCode(inv.invite_code)}
-                              className="text-xs text-[#4E5C4B] underline hover:text-[#1C211B]"
-                            >
-                              {copiedCode === inv.invite_code ? "Kopierad" : "Kopiera"}
-                            </button>
-                          </div>
-                          <p className="text-xs text-[#4E5C4B]">
-                            {formatRole(inv.role)}
-                            {inv.department ? ` • ${inv.department}` : ""}
-                            {inv.email ? ` • ${inv.email}` : ""}
-                          </p>
-                        </div>
-
-                        <div className="text-right text-xs text-[#4E5C4B]">
-                          <p className="font-medium text-[#1C211B]">
-                            {inv.used_count} / {inv.max_uses} använda
-                          </p>
-                          <p>
-                            {inv.is_active ? "Aktiv" : "Inaktiv"}
-                            {inv.expires_at
-                              ? ` • Utgår ${new Date(inv.expires_at).toLocaleDateString("sv-SE")}`
-                              : ""}
-                          </p>
-                        </div>
-                      </div>
+                  <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                    Avdelning
+                  </label>
+                  <select
+                    value={inviteDept}
+                    onChange={(e) => setInviteDept(e.target.value)}
+                    className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
+                  >
+                    {DEPARTMENTS.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
                     ))}
-                  </div>
-                )}
-              </div>
-            </section>
-
-            {/* Medlemslista */}
-            <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-4">
-              <div>
-                <h2 className="text-base font-semibold text-[#1C211B]">
-                  Organisationsmedlemmar ({members.length})
-                </h2>
-                <p className="text-xs text-[#4E5C4B] mt-0.5">
-                  Hantera roller, avdelningstillhörighet och aktiva licenssäten
-                </p>
-              </div>
-
-              {members.length === 0 ? (
-                <p className="text-xs text-[#4E5C4B] py-4">
-                  Inga medlemmar registrerade ännu.
-                </p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-[#3D4A3A]/12 text-xs text-[#4E5C4B]">
-                        <th className="py-2.5 pr-4 font-semibold">Deltagare</th>
-                        <th className="py-2.5 px-4 font-semibold">Roll</th>
-                        <th className="py-2.5 px-4 font-semibold">Avdelning</th>
-                        <th className="py-2.5 px-4 font-semibold">Status</th>
-                        <th className="py-2.5 pl-4 font-semibold text-right">Åtgärd</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#4E5C4B]/10 text-xs">
-                      {members.map((m) => {
-                        const isEditing = editingMemberId === m.id;
-                        const isSelf = isSelfMember(m);
-                        const isTargetAdmin = m.role === "org_admin";
-                        const isLastAdmin = isTargetAdmin && activeAdminCount <= 1;
-                        const roleLocked = isTargetAdmin && (isSelf || isLastAdmin);
-                        const canManageRow = isOrgAdmin;
-                        const canRevokeRow = isOrgAdmin && !isSelf && !isLastAdmin;
-
-                        return (
-                          <tr key={m.id} className="hover:bg-white/40">
-                            <td className="py-3 pr-4">
-                              <div className="flex items-center gap-2">
-                                <p className="font-medium text-[#1C211B]">
-                                  {m.email || `Användare ${m.user_id.slice(0, 8)}...`}
-                                </p>
-                                {isSelf && (
-                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#4E5C4B]/15 text-[#1C211B] font-semibold">
-                                    Du
-                                  </span>
-                                )}
-                              </div>
-                              {m.joined_at && (
-                                <p className="text-[11px] text-[#4E5C4B]">
-                                  Ansluten {new Date(m.joined_at).toLocaleDateString("sv-SE")}
-                                </p>
-                              )}
-                            </td>
-
-                            <td className="py-3 px-4">
-                              {isEditing ? (
-                                <div className="space-y-1">
-                                  <select
-                                    value={editRole}
-                                    disabled={roleLocked}
-                                    onChange={(e) => setEditRole(e.target.value)}
-                                    className="px-2 py-1 rounded bg-white border border-[#4E5C4B]/30 text-xs disabled:opacity-60"
-                                  >
-                                    <option value="member">Medarbetare / Deltagare</option>
-                                    <option value="hr_viewer">HR-analytiker</option>
-                                    <option value="org_admin">Organisationsadmin</option>
-                                  </select>
-                                  {roleLocked && (
-                                    <p className="text-[10px] text-[#4E5C4B]">
-                                      Skyddad högsta roll
-                                    </p>
-                                  )}
-                                </div>
-                              ) : (
-                                <div className="flex items-center gap-1.5">
-                                  <span>{formatRole(m.role)}</span>
-                                  {isTargetAdmin && (
-                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#4E5C4B]/10 text-[#4E5C4B] font-medium">
-                                      Högsta nivå
-                                    </span>
-                                  )}
-                                </div>
-                              )}
-                            </td>
-
-                            <td className="py-3 px-4">
-                              {isEditing ? (
-                                <input
-                                  type="text"
-                                  value={editDepartment}
-                                  onChange={(e) => setEditDepartment(e.target.value)}
-                                  placeholder="Avdelning"
-                                  className="px-2 py-1 rounded bg-white border border-[#4E5C4B]/30 text-xs w-36"
-                                />
-                              ) : (
-                                m.department || "—"
-                              )}
-                            </td>
-
-                            <td className="py-3 px-4">
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                                  m.status === "active"
-                                    ? "bg-[#A8BFA1]/45 text-[#1C211B]"
-                                    : "bg-[#C57B57]/25 text-[#6E2712]"
-                                }`}
-                              >
-                                {m.status === "active" ? "Aktiv" : "Återkallad"}
-                              </span>
-                            </td>
-
-                            <td className="py-3 pl-4 text-right space-x-2">
-                              {m.status === "active" && (
-                                <>
-                                  {!canManageRow ? (
-                                    <span className="text-[11px] text-[#4E5C4B]">
-                                      Läsbehörighet
-                                    </span>
-                                  ) : isEditing ? (
-                                    <>
-                                      <button
-                                        type="button"
-                                        disabled={savingMember}
-                                        onClick={() => handleSaveMember(m.id)}
-                                        className="px-2.5 py-1 rounded bg-[#3D4A3A] text-white font-medium hover:bg-[#2D382B]"
-                                      >
-                                        {savingMember ? "Sparar..." : "Spara"}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => setEditingMemberId(null)}
-                                        className="px-2 py-1 rounded border border-[#4E5C4B]/30 text-[#4E5C4B]"
-                                      >
-                                        Avbryt
-                                      </button>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <button
-                                        type="button"
-                                        onClick={() => startEditMember(m)}
-                                        className="px-2.5 py-1 rounded border border-[#4E5C4B]/30 text-[#1C211B] hover:bg-[#4E5C4B]/10"
-                                      >
-                                        Ändra
-                                      </button>
-                                      {canRevokeRow && (
-                                        <button
-                                          type="button"
-                                          disabled={revokingMemberId === m.id}
-                                          onClick={() => handleRevokeMember(m)}
-                                          className="px-2.5 py-1 rounded border border-[#C57B57]/50 text-[#8F3519] hover:bg-[#C57B57]/15"
-                                        >
-                                          {revokingMemberId === m.id ? "..." : "Återkalla"}
-                                        </button>
-                                      )}
-                                    </>
-                                  )}
-                                </>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                  </select>
                 </div>
-              )}
-            </section>
-      
-        {/* Rollväxlad lönesamtalsmodul med redigerbara frågor */}
-        <section className="mt-8 rounded-2xl border border-[#3D4A3A]/15 bg-[#FAF6EE] p-6 space-y-5 text-[#1C211B]">
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#4E5C4B]/10 pb-4">
-            <div>
-              <p className="text-xs uppercase tracking-[0.15em] text-[#4E5C4B] font-semibold">
-                LÖNESAMTAL &amp; FÖRBEREDELSE
-              </p>
-              <h2 className="text-lg font-semibold text-[#1C211B] mt-1">
-                Lönesamtalsmodul för arbetsgivare &amp; medarbetare
-              </h2>
-              <p className="text-xs text-[#4E5C4B] mt-0.5">
-                Växla roll, redigera förinställda frågor, lägg till egna samtalsfrågor och förbered ett tydligt underlag inför samtalet.
-              </p>
-            </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                    Roll vid anslutning
+                  </label>
+                  <select
+                    value={inviteRole}
+                    onChange={(e) => setInviteRole(e.target.value as OrgRole)}
+                    className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
+                  >
+                    <option value="Medarbetare">Medarbetare</option>
+                    <option value="Chef / Teamledare">Chef / Teamledare</option>
+                    <option value="Moderator">Moderator</option>
+                    <option value="HR / Arbetsmiljö">HR / Arbetsmiljö</option>
+                    <option value="Admin">Admin</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                    Max antal platser
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={1000}
+                    value={inviteMaxUses}
+                    onChange={(e) => setInviteMaxUses(Number(e.target.value))}
+                    className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                    Giltig till
+                  </label>
+                  <input
+                    type="date"
+                    value={inviteExpiresLabel}
+                    onChange={(e) => setInviteExpiresLabel(e.target.value)}
+                    className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#3D4C39] hover:bg-[#313E2E] text-white px-4 py-2 text-xs font-medium h-[34px]"
+                >
+                  + Skapa kod
+                </button>
+              </form>
 
-            <div className="inline-flex rounded-xl bg-[#F4EFE6] p-1 border border-[#3D4A3A]/15">
-              <button
-                type="button"
-                onClick={() => setSalaryRole("employer")}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition ${
-                  salaryRole === "employer"
-                    ? "bg-[#3D4A3A] text-white "
-                    : "text-[#1C211B] hover:bg-white/50"
-                }`}
+              <form
+                onSubmit={handleRedeemInviteCode}
+                className="rounded-xl bg-[#F6F1E6] border border-[#E2D7C3] px-4 py-3 flex flex-wrap items-center justify-between gap-3"
               >
-                Arbetsgivare / Chef
-              </button>
-              <button
-                type="button"
-                onClick={() => setSalaryRole("employee")}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition ${
-                  salaryRole === "employee"
-                    ? "bg-[#3D4A3A] text-white "
-                    : "text-[#1C211B] hover:bg-white/50"
-                }`}
-              >
-                Medarbetare
-              </button>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-[0.1em] text-[#4E5C4B]">
-                Frågor &amp; reflektioner — {salaryRole === "employer" ? "Arbetsgivare / Chef" : "Medarbetare"}
-              </span>
-              <button
-                type="button"
-                onClick={handleResetSalaryQuestions}
-                className="text-xs font-medium text-[#4E5C4B] underline hover:text-[#1C211B]"
-              >
-                Återställ förinställda frågor
-              </button>
-            </div>
-
-            {salaryQuestions[salaryRole].map((q, idx) => (
-              <div
-                key={`${salaryRole}-${idx}`}
-                className="rounded-xl border border-[#3D4A3A]/12 bg-white/80 p-3.5 space-y-2"
-              >
+                <div className="text-xs text-[#3D463A]">
+                  <strong>Verifiera / lös in kod:</strong> Testar kvot (
+                  <code className="bg-white px-1.5 py-0.5 rounded">
+                    usesCount/maxUses
+                  </code>
+                  ) och inaktiverar koden automatiskt om taket nås.
+                </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-[#4E5C4B] w-5">{idx + 1}.</span>
                   <input
                     type="text"
-                    value={q}
-                    onChange={(e) => handleUpdateSalaryQuestion(idx, e.target.value)}
-                    aria-label={`Lönesamtalsfråga ${idx + 1}`}
-                    className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B]"
+                    value={redeemCodeInput}
+                    onChange={(e) => setRedeemCodeInput(e.target.value)}
+                    placeholder="Ex: FALK-PROD-2026"
+                    className="rounded-lg border border-[#D4C9B3] bg-white px-3 py-1.5 text-xs text-[#1D241C]"
                   />
-                  {salaryQuestions[salaryRole].length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveSalaryQuestion(idx)}
-                      className="px-2.5 py-1.5 rounded-lg border border-[#C57B57]/40 text-xs text-[#8F3519] hover:bg-[#C57B57]/10"
-                    >
-                      Ta bort
-                    </button>
-                  )}
-                </div>
-                <input
-                  type="text"
-                  value={salaryAnswers[salaryRole]?.[idx] || ""}
-                  onChange={(e) =>
-                    setSalaryAnswers((prev) => ({
-                      ...prev,
-                      [salaryRole]: {
-                        ...(prev[salaryRole] || {}),
-                        [idx]: e.target.value,
-                      },
-                    }))
-                  }
-                  placeholder={
-                    salaryRole === "employer"
-                      ? "Anteckning inför lönesamtalet (chefsperspektiv)..."
-                      : "Anteckning inför lönesamtalet (medarbetarperspektiv)..."
-                  }
-                  className="w-full px-3 py-1.5 rounded-lg bg-[#FAF7F0] border border-[#3D4A3A]/15 text-xs text-[#1C211B]"
-                />
-              </div>
-            ))}
-
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
-              <input
-                type="text"
-                value={newSalaryQuestion}
-                onChange={(e) => setNewSalaryQuestion(e.target.value)}
-                placeholder={`Lägg till egen fråga för ${salaryRole === "employer" ? "arbetsgivare/chef" : "medarbetare"}...`}
-                className="flex-1 px-3.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs text-[#1C211B]"
-              />
-              <button
-                type="button"
-                onClick={handleAddSalaryQuestion}
-                className="px-4 py-2 rounded-xl bg-[#F4EFE6] border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/80"
-              >
-                + Lägg till fråga
-              </button>
-              <button
-                type="button"
-                onClick={handleGenerateSalarySummary}
-                className="px-4 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
-              >
-                Skapa samtalsunderlag
-              </button>
-            </div>
-          </div>
-
-          {salarySummary && (
-            <div className="rounded-xl bg-[#F2ECE0] border border-[#3D4A3A]/15 p-4 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-[0.1em] text-[#4E5C4B]">
-                  Sammanfattning inför lönesamtal
-                </span>
-                <button
-                  type="button"
-                  onClick={handleCopySalarySummary}
-                  className="px-3 py-1 rounded-lg bg-white border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#FAF7F0]"
-                >
-                  {copiedSalarySummary ? "Kopierad" : "Kopiera underlag"}
-                </button>
-              </div>
-              <pre className="whitespace-pre-wrap text-xs text-[#1C211B] font-sans leading-relaxed">
-                {salarySummary}
-              </pre>
-            </div>
-          )}
-        </section>
-
-        {/* B2B LEDARSKAPS- & TEAMKOMPASS (FALK BIBLE KAP. 5 – STRIKT K-ANONYMITET) */}
-        <section className="mt-8 rounded-2xl border border-[#DFD4BE] bg-[#FAF7F0] p-6 text-[#1C1C1C]">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#C57B57]">
-                WAYJS B2B • AGGREGERAD TEAMKOMPASS™
-              </span>
-              <h2 className="text-lg font-bold mt-0.5">
-                Ledarskap &amp; Teamriktning (k-anonymiserad översikt)
-              </h2>
-            </div>
-            <span className="text-xs px-3 py-1 rounded-full bg-[#4E5C4B]/15 text-[#4E5C4B] font-medium">
-              🔒 Integritetsskyddad (k ≥ 5)
-            </span>
-          </div>
-
-          <p className="text-sm text-[#4A4740] leading-relaxed mb-5">
-            Visar teamets samlade rörelse över de fyra kompassområdena utan att någonsin exponera enskilda medarbetares samtal, journaler eller individuella svar.
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
-            {[
-              { area: "Riktning", desc: "Tydlighet i syfte, prioriteringar och gemensam nordstjärna.", focus: "Strategisk klarhet" },
-              { area: "Balans", desc: "Hållbart tempo, återhämtning och hantering av arbetsbelastning.", focus: "Hållbar energi" },
-              { area: "Handling", desc: "Förmåga att omsätta beslut i konkreta, små steg i vardagen.", focus: "Genomförandekraft" },
-              { area: "Reflektion", desc: "Psykologisk trygghet, lärande och perspektivskifte i teamet.", focus: "Lärandekultur" },
-            ].map((item) => (
-              <div
-                key={item.area}
-                className="rounded-xl border border-[#DFD4BE] bg-white/80 p-4 flex flex-col justify-between"
-              >
-                <div>
-                  <div className="text-xs font-semibold uppercase tracking-wide text-[#4E5C4B]">
-                    {item.area}
-                  </div>
-                  <p className="text-xs text-[#4A4740] mt-1.5 leading-relaxed">
-                    {item.desc}
-                  </p>
-                </div>
-                <div className="mt-3 pt-2 border-t border-[#EFE7D6] text-[11px] font-medium text-[#C57B57]">
-                  Fokus: {item.focus}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="rounded-xl bg-[#F2ECE0] border border-[#DFD4BE] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="text-xs text-[#3A3730] leading-relaxed">
-              <strong>K-anonymitetsgaranti:</strong> Teamindex aktiveras automatiskt först när minst 5 unika teammedlemmar genomfört kompasskalibrering eller veckoreflektion under perioden. Inga rådata kan härledas till individ.
-            </div>
-            <a
-              href="/?session=stora_beslut"
-              className="shrink-0 px-4 py-2 rounded-xl bg-[#4E5C4B] hover:bg-[#3F4B3D] text-white text-xs font-medium transition text-center"
-            >
-              Öppna Ledarskapsreflektion i FALK →
-            </a>
-          </div>
-        </section>
-          </div>
-        )}
-          <B2BSuiteTools
-            activeTab={b2bNavTab === "arkiv" || b2bNavTab === "enkater" || b2bNavTab === "enkatverktyg" ? "matningar" : b2bNavTab === "verktyg" ? "samtal" : b2bNavTab}
-            orgName={orgInfo?.name || "Organisationen"}
-            currentRole={effectiveRole}
-            isOrgAdmin={isOrgAdmin}
-          />
-          </div>
-
-        {(b2bNavTab === "matningar" || b2bNavTab === "alla") && (
-          <div className="space-y-8">
-        {/* Anpassningsbar pulsmätning (snabbval, flerval, fritext & obligatorisk flagga) */}
-        <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-semibold text-[#1C211B]">
-                Pulsmätning (anpassningsbara frågor)
-              </h2>
-              <p className="text-xs text-[#4E5C4B] mt-0.5">
-                Anpassa pulsfrågor med snabbval, flerval, fritext och obligatorisk/valfri markering.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setPulseQuestions((prev) => [...prev, ""])}
-              className="px-3 py-1.5 rounded-xl border border-[#4E5C4B]/25 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
-            >
-              + Lägg till pulsfråga
-            </button>
-          </div>
-          <div className="space-y-2.5">
-            {pulseQuestions.map((pq, idx) => (
-              <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center gap-2 min-w-0">
-                <span className="text-[11px] font-semibold text-[#4E5C4B] w-5 shrink-0">
-                  {idx + 1}.
-                </span>
-                <input
-                  type="text"
-                  value={pq}
-                  onChange={(e) =>
-                    setPulseQuestions((prev) =>
-                      prev.map((item, i) => (i === idx ? e.target.value : item))
-                    )
-                  }
-                  placeholder="Skriv pulsfråga..."
-                  className="min-w-0 flex-1 rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
-                />
-                <select
-                  aria-label={`Pulsfrågetyp ${idx + 1}`}
-                  value={
-                    /\[snabbval:/i.test(pq)
-                      ? "snabbval"
-                      : /\[flerval:/i.test(pq)
-                        ? "flerval"
-                        : "fritext"
-                  }
-                  onChange={(e) => {
-                    const mode = e.target.value;
-                    const cleanBase = pq
-                      .replace(/\[(snabbval|flerval|fritext):[^\]]+\]/gi, "")
-                      .trim();
-                    const suffix =
-                      mode === "snabbval"
-                        ? " [snabbval:1 – Låg,2,3 – Medel,4,5 – Hög]"
-                        : mode === "flerval"
-                          ? " [flerval:Tempo,Riktning,Fokus,Återhämtning]"
-                          : "";
-                    setPulseQuestions((prev) =>
-                      prev.map((item, i) => (i === idx ? `${cleanBase}${suffix}`.trim() : item))
-                    );
-                  }}
-                  className="shrink-0 rounded-xl border border-[#4E5C4B]/25 bg-white px-2.5 py-2 text-xs text-[#1C211B]"
-                >
-                  <option value="fritext">Fritext</option>
-                  <option value="snabbval">Snabbval (1–5)</option>
-                  <option value="flerval">Flerval</option>
-                </select>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPulseQuestions((prev) =>
-                      prev.map((item, i) => {
-                        if (i !== idx) return item;
-                        const trimmed = item.trim();
-                        return trimmed.startsWith("*")
-                          ? trimmed.replace(/^\*\s*/, "")
-                          : `* ${trimmed}`;
-                      })
-                    )
-                  }
-                  className={`shrink-0 px-2.5 py-2 rounded-xl border text-xs font-medium transition ${
-                    pq.trim().startsWith("*")
-                      ? "border-[#4E5C4B] bg-[#3D4A3A] text-white"
-                      : "border-[#4E5C4B]/25 bg-white text-[#1C211B] hover:bg-[#F4EFE6]/60"
-                  }`}
-                >
-                  {pq.trim().startsWith("*") ? "Obligatorisk *" : "Valfri"}
-                </button>
-                {pulseQuestions.length > 1 && (
                   <button
-                    type="button"
-                    onClick={() => setPulseQuestions((prev) => prev.filter((_, i) => i !== idx))}
-                    className="shrink-0 px-2.5 py-2 rounded-xl border border-red-300 text-xs text-red-700 hover:bg-red-50 transition"
+                    type="submit"
+                    className="rounded-lg bg-[#3D4C39] hover:bg-[#313E2E] text-white px-3 py-1.5 text-xs font-medium"
                   >
-                    Ta bort
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#4E5C4B]/10">
-            <span className="text-[11px] text-[#4E5C4B]">
-              Spara en genomförd/gemensam pulssession till Arkivet:
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                const sess = {
-                  id: `${Date.now()}`,
-                  title: pulseTitle.trim() || "Medarbetarsession / Puls",
-                  summary:
-                    jointPulseSummary.trim() ||
-                    pulseQuestions.map((q) => q.trim()).filter(Boolean).join(" · "),
-                  savedAt: new Date().toISOString().slice(0, 16).replace("T", " "),
-                };
-                const nextSess = [sess, ...archivedSessions];
-                setArchivedSessions(nextSess);
-                try {
-                  window.localStorage.setItem(
-                    "falk_b2b_archived_sessions_v1",
-                    JSON.stringify(nextSess)
-                  );
-                } catch {}
-                setSuccessMsg(`Sparade sessionen "${sess.title}" i Arkivet.`);
-              }}
-              className="px-3 py-1.5 rounded-xl border border-[#4E5C4B]/30 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
-            >
-              Spara session till Arkiv
-            </button>
-          </div>
-        </section>
-          </div>
-        )}
-
-        {/* Arkiv för enkätmallar, tidigare enkäter och sessioner med medarbetare */}
-        {(b2bNavTab === "arkiv" || b2bNavTab === "alla") && (
-        <section id="arkiv" className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-4 min-w-0">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-semibold text-[#1C211B]">
-                  Arkiv · Mallar, tidigare enkäter &amp; sessioner
-                </h2>
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#F4EFE6] text-[#1C211B] font-medium shrink-0">
-                  Företagsarkiv
-                </span>
-              </div>
-              <p className="text-xs text-[#4E5C4B] mt-0.5">
-                Återanvänd sparade enkätmallar, följ upp tidigare utskick och dokumentera medarbetarsessioner.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  { id: "templates", label: `Enkätmallar (${surveyTemplates.length})` },
-                  { id: "surveys", label: `Tidigare enkäter (${archivedSurveys.length})` },
-                  { id: "sessions", label: `Sessioner (${archivedSessions.length})` },
-                ] as const
-              ).map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setArchiveTab(t.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition shrink-0 ${
-                    archiveTab === t.id
-                      ? "bg-[#3D4A3A] text-white border-[#4E5C4B]"
-                      : "bg-white text-[#1C211B] border-[#3D4A3A]/15 hover:bg-[#F4EFE6]/60"
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-            <div className="rounded-xl bg-white/80 border border-[#3D4A3A]/12 px-3 py-2">
-              <div className="text-[11px] text-[#4E5C4B]">Återanvändbara mallar</div>
-              <div className="font-semibold text-[#1C211B] mt-0.5">{surveyTemplates.length} sparade</div>
-            </div>
-            <div className="rounded-xl bg-white/80 border border-[#3D4A3A]/12 px-3 py-2">
-              <div className="text-[11px] text-[#4E5C4B]">Historiska mätningar</div>
-              <div className="font-semibold text-[#1C211B] mt-0.5">{archivedSurveys.length} arkiverade</div>
-            </div>
-            <div className="rounded-xl bg-white/80 border border-[#3D4A3A]/12 px-3 py-2">
-              <div className="text-[11px] text-[#4E5C4B]">Genomförda sessioner</div>
-              <div className="font-semibold text-[#1C211B] mt-0.5">{archivedSessions.length} dokumenterade</div>
-            </div>
-          </div>
-
-          {archiveTab === "templates" && (
-            <div className="space-y-2">
-              {surveyTemplates.length === 0 ? (
-                <p className="text-xs text-[#4E5C4B]">
-                  Inga sparade enkätmallar ännu. Klicka på &ldquo;Spara som mall i Arkiv&rdquo; i enkäten.
-                </p>
-              ) : (
-                surveyTemplates.map((tpl) => (
-                  <div
-                    key={tpl.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/90 border border-[#3D4A3A]/12 p-3 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-semibold text-[#1C211B]">{tpl.title}</div>
-                      <div className="text-[11px] text-[#4E5C4B]">
-                        {tpl.questions.length} frågor · Sparad {tpl.savedAt}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSafetyTitle(tpl.title);
-                        setSafetyQuestions(tpl.questions);
-                        setSafetyStatusMsg(`Läste in mallen "${tpl.title}".`);
-                      }}
-                      className="px-3 py-1.5 rounded-lg bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition shrink-0"
-                    >
-                      Använd mall
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-
-          {archiveTab === "surveys" && (
-            <div className="space-y-2">
-              {archivedSurveys.length === 0 ? (
-                <div className="rounded-xl bg-white/80 border border-[#3D4A3A]/12 p-3.5 text-xs text-[#4E5C4B] flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    Inga arkiverade enkäter ännu. Arkivera en mätning när utskicket är avslutat för att behålla historik och uppföljningsspår.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectB2bTab("matningar")}
-                    className="px-3 py-1.5 rounded-lg bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition shrink-0"
-                  >
-                    Gå till mätningar
+                    Lös in kod
                   </button>
                 </div>
-              ) : (
-                archivedSurveys.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/90 border border-[#3D4A3A]/12 p-3 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-semibold text-[#1C211B]">{item.title}</div>
-                      <div className="text-[11px] text-[#4E5C4B]">
-                        {item.questionsCount} frågor · Arkiverad {item.archivedAt}
-                        {item.deadline ? ` · Svarsfrist ${item.deadline}` : ""}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSafetyTitle(`${item.title} (uppföljning)`);
-                        handleSelectB2bTab("matningar");
-                        setSafetyStatusMsg(`Förberedde ny uppföljningsenkät baserad på "${item.title}".`);
-                      }}
-                      className="px-3 py-1.5 rounded-lg border border-[#4E5C4B]/30 bg-white text-[#1C211B] text-xs font-medium hover:bg-[#F4EFE6]/60 transition shrink-0"
-                    >
-                      Skapa uppföljning
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
+              </form>
 
-          {archiveTab === "sessions" && (
-            <div className="space-y-2">
-              {archivedSessions.length === 0 ? (
-                <div className="rounded-xl bg-white/80 border border-[#3D4A3A]/12 p-3.5 text-xs text-[#4E5C4B] flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    Inga sparade medarbetarsessioner ännu. Spara en puls- eller medarbetarsession för att bygga upp historik över samtal och beslut.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectB2bTab("samtal")}
-                    className="px-3 py-1.5 rounded-lg bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition shrink-0"
-                  >
-                    Gå till samtal &amp; ledarskap
-                  </button>
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-serif text-base font-medium text-[#1D241C]">
+                    Inbjudningskoder ({filteredInvites.length})
+                  </h3>
+                  <div className="flex items-center gap-1.5 text-xs">
+                    {(
+                      [
+                        ["alla", `Alla (${inviteCodes.length})`],
+                        [
+                          "aktiva",
+                          `Aktiva (${inviteCodes.filter((i) => i.active).length})`,
+                        ],
+                        [
+                          "inaktiva",
+                          `Inaktiva (${
+                            inviteCodes.filter((i) => !i.active).length
+                          })`,
+                        ],
+                      ] as const
+                    ).map(([fk, fl]) => (
+                      <button
+                        key={fk}
+                        type="button"
+                        onClick={() => setInviteFilter(fk)}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                          inviteFilter === fk
+                            ? "bg-[#3D4C39] text-white"
+                            : "bg-white border border-[#D6CCB8] text-[#283126]"
+                        }`}
+                      >
+                        {fl}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              ) : (
-                archivedSessions.map((s) => (
+
+                {filteredInvites.map((inv) => (
                   <div
-                    key={s.id}
-                    className="rounded-xl bg-white/90 border border-[#3D4A3A]/12 p-3 text-xs space-y-1.5"
+                    key={inv.id}
+                    className="rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-3.5 flex flex-wrap items-center justify-between gap-3"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold text-[#1C211B]">{s.title}</span>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11px] text-[#4E5C4B]">{s.savedAt}</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (typeof navigator !== "undefined" && navigator.clipboard && s.summary) {
-                              navigator.clipboard.writeText(`${s.title}
-${s.summary}`).catch(() => {});
-                            }
-                            setSuccessMsg(`Kopierade sammanfattningen för "${s.title}".`);
-                          }}
-                          className="px-2.5 py-1 rounded-lg border border-[#4E5C4B]/30 bg-white text-[#1C211B] text-[11px] font-medium hover:bg-[#F4EFE6]/60 transition shrink-0"
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <code className="rounded-md bg-[#EFE6D5] px-2.5 py-0.5 text-xs font-semibold text-[#1D241C]">
+                          {inv.code}
+                        </code>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                            inv.active
+                              ? "bg-[#E6EFE0] text-[#2F422B]"
+                              : "bg-[#EFEAE2] text-[#6E766B]"
+                          }`}
                         >
-                          Kopiera underlag
-                        </button>
+                          {inv.active ? "Aktiv" : "Inaktiv"}
+                        </span>
+                        <span className="text-xs font-medium text-[#2A3328]">
+                          Roll: {inv.role}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#646E60]">
+                        Avdelning: {inv.department} · Använd: {inv.usesCount}/
+                        {inv.maxUses} · Giltig till {inv.expiresLabel}
                       </div>
                     </div>
-                    <p className="text-[11px] text-[#4E5C4B] whitespace-pre-line">{s.summary}</p>
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleInviteCodeActive(inv.id)}
+                      className="rounded-lg border border-[#D4C9B3] bg-white hover:bg-[#F3ECE0] px-3 py-1.5 text-xs font-medium text-[#1D241C]"
+                    >
+                      {inv.active ? "Inaktivera" : "Aktivera"}
+                    </button>
                   </div>
-                ))
-              )}
+                ))}
+              </div>
             </div>
-          )}
-        </section>
+
+            <div className="rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-6 space-y-3">
+              <h3 className="font-serif text-lg font-medium text-[#1D241C]">
+                Roller &amp; behörigheter i organisationen
+              </h3>
+              <div className="space-y-2.5">
+                {members.map((m) => (
+                  <div
+                    key={m.id}
+                    className="rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-3.5 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div>
+                      <div className="text-sm font-semibold text-[#1D241C]">
+                        {m.name}
+                      </div>
+                      <div className="text-xs text-[#646E60]">
+                        {m.department} · Senast aktiv: {m.lastActive}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <label className="text-xs text-[#545E51]">Roll:</label>
+                      <select
+                        aria-label={`Roll för ${m.name}`}
+                        value={m.role}
+                        onChange={(e) =>
+                          handleChangeMemberRole(m.id, e.target.value as OrgRole)
+                        }
+                        className="rounded-lg border border-[#D4C9B3] bg-white px-3 py-1.5 text-xs font-medium text-[#1D241C]"
+                      >
+                        <option value="Admin">Admin</option>
+                        <option value="HR / Arbetsmiljö">
+                          HR / Arbetsmiljö
+                        </option>
+                        <option value="Chef / Teamledare">
+                          Chef / Teamledare
+                        </option>
+                        <option value="Moderator">Moderator</option>
+                        <option value="Medarbetare">Medarbetare</option>
+                      </select>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         )}
 
-                    {/* Liten chattbubbla i nedre högra hörnet för FALK B2B-hjälp */}
-          
-        </div>
+        {/* VY 8: INSTÄLLNINGAR & INTEGRITETSLOGG */}
+        {activeNav === "installningar" && (
+          <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div className="lg:col-span-6 rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-6 space-y-4 h-fit">
+              <h2 className="font-serif text-xl font-medium text-[#1D241C]">
+                Inställningar &amp; Supabase-status
+              </h2>
+              <div className="rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-3.5 text-xs space-y-1 text-[#3B4538]">
+                <div>
+                  <strong>Synkläge:</strong> {supabaseAuth.syncStatus}
+                </div>
+                <div>
+                  <strong>Aktivt B2B-säte (RPC):</strong>{" "}
+                  {supabaseAuth.hasActiveSeat ? "Ja" : "Nej / ej verifierat"}
+                </div>
+                <div>
+                  <strong>Session:</strong>{" "}
+                  {supabaseAuth.email ?? "Ingen aktiv användarsession i klienten"}
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                  Anonymitetströskel (minsta antal svar per grupp)
+                </label>
+                <input
+                  type="number"
+                  min={3}
+                  max={25}
+                  value={anonymityThreshold}
+                  onChange={(e) =>
+                    setAnonymityThreshold(Number(e.target.value))
+                  }
+                  className="w-32 rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
+                />
+              </div>
+              <label className="flex items-center gap-2.5 text-xs text-[#1D241C]">
+                <input
+                  type="checkbox"
+                  checked={autoReminders}
+                  onChange={(e) => setAutoReminders(e.target.checked)}
+                  className="rounded border-[#C9BEA8]"
+                />
+                <span>Skicka automatiska påminnelser inför enkätslut</span>
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  triggerBanner("Portalinställningar sparade lokalt.")
+                }
+                className="rounded-xl bg-[#3D4C39] text-white px-4 py-2 text-xs font-medium hover:bg-[#313E2E]"
+              >
+                Spara inställningar
+              </button>
+            </div>
+
+            <div className="lg:col-span-6 rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-6 space-y-3">
+              <h3 className="font-serif text-lg font-medium text-[#1D241C]">
+                Revisions- &amp; anonymitetslogg
+              </h3>
+              <div className="space-y-2.5">
+                {auditLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-3 text-xs space-y-1"
+                  >
+                    <div className="flex items-center justify-between text-[11px] text-[#667062]">
+                      <span>{log.timestamp}</span>
+                      <span>{log.actor}</span>
+                    </div>
+                    <div className="font-medium text-[#1D241C]">{log.event}</div>
+                    <div className="text-[11px] text-[#4C5649]">
+                      {log.privacyNote}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* VY 9: HJÄLP & SUPPORT */}
+        {activeNav === "hjalp-support" && (
+          <div className="mt-6 rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-6 max-w-2xl space-y-3">
+            <h2 className="font-serif text-xl font-medium text-[#1D241C]">
+              Hjälp &amp; support
+            </h2>
+            <p className="text-xs text-[#545E51]">
+              Snabböversikt över B2B-portalens moduler och integrationer:
+            </p>
+            <ul className="list-disc pl-5 text-xs text-[#3D463A] space-y-1">
+              <li>
+                <strong>Skapa enkät:</strong> Bygg Trygghetsenkät,
+                Arbetsmiljöenkät, Psykosocialenkät eller Ledarskap med alla 7
+                frågetyper, inline-redigering och FALK-assistent, och skicka
+                till vald avdelning.
+              </li>
+              <li>
+                <strong>Samtal:</strong> Hantera Medarbetarsamtal, Pulssamtal
+                och Lönesamtal samt öppna Moderatorn eller{" "}
+                <code>/moderator?context=b2b</code>.
+              </li>
+              <li>
+                <strong>Resultat &amp; analys:</strong> Följ aggregerat mående
+                från konton, enkäter och samtal utan individidentifiering.
+              </li>
+              <li>
+                <strong>Organisation:</strong> Skapa, lös in och hantera
+                aktiva/inaktiva inbjudningskoder samt roller.
+              </li>
+            </ul>
+            <div className="pt-2 text-[11px] text-[#646E60]">
+              Kontrakt &amp; vägar: {Object.values(B2B_API_CONTRACT).join(" · ")}
+            </div>
+          </div>
+        )}
       </main>
     </div>
   );

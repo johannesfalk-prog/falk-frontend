@@ -49,7 +49,8 @@ import SideDrawers, {
   DrawerConversation,
   DrawerInsight,
   DrawerReminder,
-} from '../components/SideDrawers';
+} from '@/components/SideDrawers';
+import { readLocalDispatchReminders, formatOutboundReminderForDrawer } from "@/lib/b2bReminderBridge";
 import ActionModals, { ActiveModalType } from '../components/ActionModals';
 import CalibrationModal from '../components/CalibrationModal';
 import LibraryView from '../components/LibraryView';
@@ -639,31 +640,6 @@ const [cardContext, setCardContext] = useState<{
               window.localStorage.removeItem('falk_pending_promo');
               window.sessionStorage.removeItem('falk_pending_promo');
             } catch {}
-          } else if (redeemRes.status === 400 || redeemRes.status === 409) {
-            // Tyst fallback till B2B-inbjudningskod om det inte var en B2C-rabattkod
-            try {
-              const joinRes = await fetchWithTimeout(`${backendUrl}/api/b2b/join`, {
-                method: 'POST',
-                headers,
-                body: JSON.stringify({ code: pendingPromo }),
-              });
-              const joinJson = await joinRes.json().catch(() => ({}));
-              if (joinRes.ok && joinJson?.ok) {
-                setIsPremium(true);
-              }
-              if (
-                joinRes.ok ||
-                joinRes.status === 400 ||
-                joinRes.status === 403 ||
-                joinRes.status === 404 ||
-                joinRes.status === 409
-              ) {
-                window.localStorage.removeItem('falk_pending_promo');
-                window.sessionStorage.removeItem('falk_pending_promo');
-              }
-            } catch {
-              // Behåll koden vid tillfälligt nätverksfel
-            }
           }
         } catch {
           // Behåll koden vid tillfälligt nätverksfel för nytt försök vid nästa synk
@@ -696,11 +672,24 @@ const [cardContext, setCardContext] = useState<{
         const insJson = await insRes.json();
         setInsights(Array.isArray(insJson) ? insJson : insJson.insights || []);
       }
+      const bridgedReminders = readLocalDispatchReminders().map(
+        (item) => formatOutboundReminderForDrawer(item) as unknown as DrawerReminder
+      );
       if (remRes.ok) {
         const remJson = await remRes.json();
-        setReminders(
-          Array.isArray(remJson) ? remJson : remJson.reminders || []
-        );
+        const apiReminders: DrawerReminder[] = Array.isArray(remJson)
+          ? remJson
+          : remJson.reminders || [];
+        const mergedById = new Map<string, DrawerReminder>();
+        for (const br of bridgedReminders) {
+          mergedById.set(String(br.id), br);
+        }
+        for (const ar of apiReminders) {
+          mergedById.set(String(ar.id), ar);
+        }
+        setReminders(Array.from(mergedById.values()));
+      } else if (bridgedReminders.length > 0) {
+        setReminders(bridgedReminders);
       }
       if (calRes.ok) {
         const calJson = await calRes.json();
