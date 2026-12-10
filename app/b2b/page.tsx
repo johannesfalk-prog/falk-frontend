@@ -266,6 +266,7 @@ export default function B2BPortalPage() {
 
   // 4. Integritet, Förtroende & Rapportering (minst 5 personer + export)
   const [reportFormatMsg, setReportFormatMsg] = useState<string | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [b2bNavTab, setB2bNavTab] = useState<
     "alla" | "oversikt" | "matningar" | "samtal" | "organisation" | "arkiv"
   >("oversikt");
@@ -1218,7 +1219,7 @@ export default function B2BPortalPage() {
             <button
               type="submit"
               disabled={loginLoading}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#4E5C4B] text-white text-sm font-medium hover:bg-[#3F4B3C] transition disabled:opacity-60"
+              className="w-full py-2.5 px-4 rounded-xl bg-[#3D4A3A] text-white text-sm font-medium hover:bg-[#2D382B] transition disabled:opacity-60"
             >
               {loginLoading ? "Loggar in..." : "Logga in i portalen"}
             </button>
@@ -1229,43 +1230,78 @@ export default function B2BPortalPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#E8DCC4] text-[#1C211B]">
-      {/* Toppmeny (låst högst upp vid skroll) */}
-      <header className="border-b border-[#4E5C4B]/15 bg-[#E8DCC4]/95 fixed top-0 left-0 right-0 z-30 backdrop-blur-sm">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
+    <div className="min-h-screen bg-[#F4EFE6] text-[#1C211B]">
+      {/* Toppmeny med hamburgarmeny, FALK-kompasslogotyp & B2B-session */}
+      <header className="border-b border-[#3D4A3A]/15 bg-[#F4EFE6]/95 fixed top-0 left-0 right-0 z-30 backdrop-blur-sm">
+        <div className="w-full px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label="Växla vänstermeny"
+              aria-expanded={sidebarOpen}
+              onClick={() => setSidebarOpen((prev) => !prev)}
+              className="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-[#3D4A3A]/25 bg-[#FAF6EE] text-[#2F3B2C] hover:bg-[#E7DEC8] transition"
+            >
+              <span className="flex flex-col gap-1 w-4" aria-hidden="true">
+                <span className="block h-0.5 w-full bg-current rounded" />
+                <span className="block h-0.5 w-full bg-current rounded" />
+                <span className="block h-0.5 w-full bg-current rounded" />
+              </span>
+            </button>
+
+            <a href="/" className="flex items-center gap-2.5 group">
+              <svg
+                viewBox="0 0 48 48"
+                className="w-9 h-9 text-[#1C211B] shrink-0"
+                fill="none"
+                aria-hidden="true"
+              >
+                <circle cx="24" cy="24" r="20" stroke="currentColor" strokeWidth="1.6" />
+                <circle cx="24" cy="24" r="16.5" stroke="currentColor" strokeWidth="1.1" />
+                <polygon points="24,5 27,21 24,24 21,21" fill="#3D4A3A" stroke="currentColor" strokeWidth="1.1" />
+                <polygon points="24,43 27,27 24,24 21,27" fill="#FAF6EE" stroke="currentColor" strokeWidth="1.1" />
+                <polygon points="43,24 27,27 24,24 27,21" fill="#B86B43" stroke="currentColor" strokeWidth="1.1" />
+                <polygon points="5,24 21,27 24,24 21,21" fill="#FAF6EE" stroke="currentColor" strokeWidth="1.1" />
+                <circle cx="24" cy="24" r="2.2" fill="currentColor" />
+              </svg>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-serif text-xl tracking-[0.14em] text-[#1C211B] font-normal">
+                    FALK
+                  </span>
+                  <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#3D4A3A] text-[#FAF6EE] font-medium">
+                    {orgInfo ? formatOrgType(orgInfo.org_type) : "Organisationsvy"}
+                  </span>
+                </div>
+                <p className="text-[11px] italic text-[#4E5C4B] leading-tight">
+                  En kompass med perspektiv
+                </p>
+              </div>
+            </a>
+
             <a
               href="/"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#4E5C4B]/30 bg-[#F7F2E8]/80 text-xs font-medium text-[#1C211B] hover:bg-[#4E5C4B]/10 transition"
+              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#3D4A3A]/25 bg-[#FAF6EE] text-xs font-medium text-[#1C211B] hover:bg-[#E7DEC8] transition ml-2"
             >
               <span>&larr;</span>
-              <span>Tillbaka till FALK</span>
+              <span>Startsida</span>
             </a>
-            <div>
-              <div className="flex items-center gap-2.5">
-                <span className="text-lg font-bold tracking-[0.18em] text-[#1C211B]">
-                  FALK
-                </span>
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#4E5C4B] text-white font-medium">
-                  {orgInfo ? formatOrgType(orgInfo.org_type) : "Organisationsvy"}
-                </span>
-              </div>
-              <p className="text-xs text-[#4E5C4B] mt-0.5">
-                {orgInfo?.name || "Fågelperspektiv för team & organisation"}
-              </p>
-            </div>
           </div>
 
           <div className="flex items-center gap-3">
-            {!accessDeniedMsg && (
-              <span className="text-[11px] px-2.5 py-1 rounded-full bg-[#F7F2E8] border border-[#4E5C4B]/20 text-[#1C211B] font-medium">
-                {formatRole(effectiveRole)}
+            {accessDeniedMsg && (
+              <span className="text-xs font-medium text-[#8F3519] bg-[#B86B43]/15 px-2.5 py-1 rounded-full">
+                {accessDeniedMsg}
               </span>
             )}
-            <span className="text-xs text-[#4E5C4B] hidden sm:inline">{sessionEmail}</span>
+            <span className="text-xs text-[#4E5C4B] hidden sm:inline">
+              {orgInfo?.name ? `${orgInfo.name} · ` : ""}
+              {sessionEmail}
+            </span>
             <button
+              type="button"
               onClick={handleLogout}
-              className="px-3.5 py-1.5 rounded-lg border border-[#4E5C4B]/30 text-xs font-medium text-[#1C211B] hover:bg-[#4E5C4B]/10 transition"
+              className="px-3.5 py-1.5 rounded-lg border border-[#3D4A3A]/30 bg-[#FAF6EE] text-xs font-medium text-[#1C211B] hover:bg-[#E7DEC8] transition"
             >
               Logga ut
             </button>
@@ -1273,22 +1309,30 @@ export default function B2BPortalPage() {
         </div>
       </header>
 
-      <main className="min-h-screen pt-20 lg:pl-56">
-        <div className="max-w-5xl mx-auto px-4 sm:px-8 py-8">
-          {/* Fast vänstermeny längst ut i kanten i linje under headern */}
+      <main className={`min-h-screen pt-[68px] bg-[#F4EFE6] transition-all duration-200 ${sidebarOpen ? "lg:pl-60" : "lg:pl-0"}`}>
+        {sidebarOpen && (
           <aside
             aria-label="B2B-filtermeny"
-            className="mb-6 lg:mb-0 lg:fixed lg:left-0 lg:top-[76px] lg:bottom-0 lg:w-56 lg:overflow-y-auto bg-[#F7F2E8] border-b lg:border-b-0 lg:border-r border-[#4E5C4B]/20 p-4 space-y-3 z-20"
+            className="mb-6 lg:mb-0 lg:fixed lg:left-0 lg:top-[68px] lg:bottom-0 lg:w-60 lg:overflow-y-auto bg-[#2F3B2C] text-[#F4EFE6] border-b lg:border-b-0 lg:border-r border-[#1F281D] p-4 space-y-4 z-20"
           >
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#4E5C4B]">
-              Filtermeny
+            <div className="flex items-center justify-between">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#C7D1C2]">
+                Filtermeny
+              </div>
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(false)}
+                className="text-[11px] text-[#C7D1C2] hover:text-white transition"
+              >
+                Dölj
+              </button>
             </div>
             <nav aria-label="B2B-sektioner" className="flex flex-col gap-1.5">
               <a
                 href="/enkatverktyg"
-                className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-white/80 text-[#1C211B] border-[#4E5C4B]/20 hover:bg-[#E8DCC4]/60"
+                className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-[#B86B43] text-white border-[#B86B43] hover:bg-[#A45C37]"
               >
-                Enkätverktyg
+                Enk&auml;tverktyg
               </a>
               {(
                 [
@@ -1305,14 +1349,11 @@ export default function B2BPortalPage() {
                   <a
                     key={item.id}
                     href={item.href}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleSelectB2bTab(item.id);
-                    }}
+                    onClick={() => handleSelectB2bTab(item.id)}
                     className={`px-3 py-2 rounded-xl text-xs font-medium transition border ${
                       active
-                        ? "bg-[#4E5C4B] text-white border-[#4E5C4B]"
-                        : "bg-white/80 text-[#1C211B] border-[#4E5C4B]/20 hover:bg-[#E8DCC4]/60"
+                        ? "bg-[#5B6E54] text-white border-[#778C6F]"
+                        : "bg-[#3A4837] text-[#E6ECE2] border-white/10 hover:bg-[#465742]"
                     }`}
                   >
                     {item.label}
@@ -1320,31 +1361,58 @@ export default function B2BPortalPage() {
                 );
               })}
             </nav>
-
-            <div className="text-[11px] text-[#4E5C4B] pt-2 border-t border-[#4E5C4B]/10 space-y-1">
+            <div className="text-[11px] text-[#C7D1C2] pt-3 border-t border-white/15 space-y-1.5">
               <div>
-                Aktiv vy: <strong className="text-[#1C211B]">#{b2bNavTab}</strong>
+                Aktiv vy: <strong className="text-white">/b2b#{b2bNavTab}</strong>
               </div>
               <button
                 type="button"
                 onClick={() => {
-                  if (typeof navigator !== "undefined" && navigator.clipboard) {
-                    navigator.clipboard.writeText(window.location.href).catch(() => {});
+                  if (typeof window !== "undefined") {
+                    navigator.clipboard?.writeText(window.location.href).catch(() => {});
                   }
                 }}
-                className="underline hover:text-[#1C211B] text-left"
+                className="text-left underline hover:text-white transition"
               >
-                Kopiera länk till denna vy
+                Kopiera l&auml;nk till denna vy
               </button>
             </div>
           </aside>
+        )}
+        <div className="w-full max-w-none px-4 sm:px-7 py-6 space-y-6">
+          {/* Tematisk översiktsbanner i stil med referensbilderna */}
+          <section className="rounded-2xl bg-[#FAF6EE] border border-[#3D4A3A]/15 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div>
+              <p className="text-xs text-[#4E5C4B] font-medium">
+                V&auml;lkommen till FALK B2B{orgInfo?.name ? ` · ${orgInfo.name}` : ""}
+              </p>
+              <h1 className="font-serif text-2xl sm:text-3xl text-[#1C211B] mt-0.5">
+                Insikter som skapar tryggare m&auml;nniskor och starkare arbetsmilj&ouml;er.
+              </h1>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleSelectB2bTab("matningar")}
+                className="px-4 py-2 rounded-xl border border-[#3D4A3A]/25 bg-[#F4EFE6] text-xs font-medium text-[#1C211B] hover:bg-[#E7DEC8] transition"
+              >
+                M&auml;tningar &amp; analys
+              </button>
+              <a
+                href="/enkatverktyg"
+                className="px-4 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2E382C] transition"
+              >
+                + Skapa ny enk&auml;t
+              </a>
+            </div>
+          </section>
 
           <div className="min-w-0 space-y-8">
 
         {!accessDeniedMsg && (
           <section
             aria-label="Snabbstart och nästa steg"
-            className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-5 space-y-4 min-w-0"
+            className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-5 space-y-4 min-w-0"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
@@ -1373,7 +1441,7 @@ export default function B2BPortalPage() {
                 <button
                   type="button"
                   onClick={() => handleSelectB2bTab("matningar")}
-                  className="self-start px-3 py-1.5 rounded-lg bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition shrink-0"
+                  className="self-start px-3 py-1.5 rounded-lg bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition shrink-0"
                 >
                   Öppna mätningar &amp; enkäter
                 </button>
@@ -1391,7 +1459,7 @@ export default function B2BPortalPage() {
                 <button
                   type="button"
                   onClick={() => handleSelectB2bTab("oversikt")}
-                  className="self-start px-3 py-1.5 rounded-lg bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition shrink-0"
+                  className="self-start px-3 py-1.5 rounded-lg bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition shrink-0"
                 >
                   Öppna översikt &amp; uppföljning
                 </button>
@@ -1409,7 +1477,7 @@ export default function B2BPortalPage() {
                 <button
                   type="button"
                   onClick={() => handleSelectB2bTab("organisation")}
-                  className="self-start px-3 py-1.5 rounded-lg bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition shrink-0"
+                  className="self-start px-3 py-1.5 rounded-lg bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition shrink-0"
                 >
                   Öppna organisation &amp; OSA/SAM
                 </button>
@@ -1456,7 +1524,7 @@ export default function B2BPortalPage() {
               <button
                 type="submit"
                 disabled={redeemLoading || !redeemCode.trim()}
-                className="px-5 py-2.5 rounded-xl bg-[#4E5C4B] text-white text-sm font-medium hover:bg-[#3F4B3C] transition disabled:opacity-50"
+                className="px-5 py-2.5 rounded-xl bg-[#3D4A3A] text-white text-sm font-medium hover:bg-[#2D382B] transition disabled:opacity-50"
               >
                 {redeemLoading ? "Aktiverar..." : "Aktivera kod"}
               </button>
@@ -1469,7 +1537,7 @@ export default function B2BPortalPage() {
               <div className="flex flex-wrap gap-2">
                 <a
                   href="/?segment=b2b&view=calibration"
-                  className="px-3.5 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition"
+                  className="px-3.5 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
                 >
                   Kalibrera B2B-kompasser
                 </a>
@@ -1491,7 +1559,7 @@ export default function B2BPortalPage() {
         ) : (
           <>
             {/* Integritetsgaranti */}
-            <section className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1">
                 <p className="text-xs uppercase tracking-[0.15em] text-[#4E5C4B] font-semibold">
                   Integritet &amp; Sekretessgaranti (k-anonymitet &ge; 5)
@@ -1516,7 +1584,7 @@ export default function B2BPortalPage() {
             </section>
 
             {/* B2B-kompasser, Bibliotek & FALK på individ-, lednings- och företagsnivå */}
-            <section className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-5">
+            <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-5">
               <div className="border-b border-[#4E5C4B]/10 pb-4">
                 <p className="text-xs uppercase tracking-[0.15em] text-[#4E5C4B] font-semibold">
                   Wayjs Workplace Navigation
@@ -1546,7 +1614,7 @@ export default function B2BPortalPage() {
                   <div className="flex flex-col gap-2 pt-1">
                     <a
                       href="/?segment=b2b&view=calibration"
-                      className="w-full text-center px-3.5 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition"
+                      className="w-full text-center px-3.5 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
                     >
                       Kalibrera B2B-kompasser
                     </a>
@@ -1581,7 +1649,7 @@ export default function B2BPortalPage() {
                   <div className="flex flex-col gap-2 pt-1">
                     <a
                       href="/?segment=b2b&b2b_level=leadership"
-                      className="w-full text-center px-3.5 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition"
+                      className="w-full text-center px-3.5 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
                     >
                       Bjud in FALK till ledningssamtal
                     </a>
@@ -1600,7 +1668,7 @@ export default function B2BPortalPage() {
                       </a>
                       <a
                         href="/moderator?context=b2b&scope=team_b2b"
-                        className="block w-full text-center px-3.5 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition"
+                        className="block w-full text-center px-3.5 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
                       >
                         Organisation – Team B2B (alla medlemmar)
                       </a>
@@ -1627,7 +1695,7 @@ export default function B2BPortalPage() {
                   <div className="flex flex-col gap-2 pt-1">
                     <a
                       href="/?segment=b2b&b2b_level=company"
-                      className="w-full text-center px-3.5 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition"
+                      className="w-full text-center px-3.5 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
                     >
                       Bjud in FALK till organisationssamtal
                     </a>
@@ -1643,7 +1711,7 @@ export default function B2BPortalPage() {
             </section>
 
             {/* Aggregerad kompassanalys */}
-            <section className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-6">
+            <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#4E5C4B]/10 pb-4">
                 <div>
                   <h2 className="text-lg font-semibold text-[#1C211B]">
@@ -1736,7 +1804,7 @@ export default function B2BPortalPage() {
         {(b2bNavTab === "matningar" || b2bNavTab === "alla") && (
           <div id="matningar" className="space-y-8">
             {/* Redigerbar pulsmätarmodul: utskick till Påminnelser eller gemensam session */}
-        <section className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-5">
+        <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#4E5C4B]/10 pb-4">
             <div>
               <p className="text-xs uppercase tracking-[0.15em] text-[#4E5C4B] font-semibold">
@@ -1752,7 +1820,7 @@ export default function B2BPortalPage() {
             <button
               type="button"
               onClick={() => setJointPulseOpen((prev) => !prev)}
-              className="px-4 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition"
+              className="px-4 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
             >
               {jointPulseOpen ? "Dölj gemensam session" : "Starta gemensam session"}
             </button>
@@ -1938,7 +2006,7 @@ export default function B2BPortalPage() {
                 <button
                   type="button"
                   onClick={handleGenerateJointPulseSummary}
-                  className="px-4 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition"
+                  className="px-4 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
                 >
                   Sammanställ gemensam session
                 </button>
@@ -1953,7 +2021,7 @@ export default function B2BPortalPage() {
         </section>
 
         {/* Gemensamt enkätverktyg: Trygghetsenkät & Arbetsmiljöenkät */}
-        <section className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-5 space-y-4">
+        <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-5 space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 border-b border-[#4E5C4B]/10 pb-3">
             <div>
               <h2 className="text-base font-semibold text-[#1C211B]">
@@ -1977,7 +2045,7 @@ export default function B2BPortalPage() {
                   onClick={() => setSurveyTrack(tab.id)}
                   className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
                     surveyTrack === tab.id
-                      ? "bg-[#4E5C4B] text-white border-[#4E5C4B]"
+                      ? "bg-[#3D4A3A] text-white border-[#4E5C4B]"
                       : "bg-white text-[#1C211B] border-[#4E5C4B]/25 hover:bg-[#E8DCC4]/60"
                   }`}
                 >
@@ -2258,7 +2326,7 @@ export default function B2BPortalPage() {
                               }}
                               className={`shrink-0 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${
                                 rule.required || q.trim().startsWith("*")
-                                  ? "border-[#4E5C4B] bg-[#4E5C4B] text-white"
+                                  ? "border-[#4E5C4B] bg-[#3D4A3A] text-white"
                                   : "border-[#4E5C4B]/25 bg-white text-[#1C211B] hover:bg-[#E8DCC4]/60"
                               }`}
                             >
@@ -2333,7 +2401,7 @@ export default function B2BPortalPage() {
                               }
                               className={`px-2.5 py-1 rounded-full text-xs border transition ${
                                 active
-                                  ? "bg-[#4E5C4B] text-white border-[#4E5C4B]"
+                                  ? "bg-[#3D4A3A] text-white border-[#4E5C4B]"
                                   : "bg-white text-[#1C211B] border-[#4E5C4B]/25"
                               }`}
                             >
@@ -2355,7 +2423,7 @@ export default function B2BPortalPage() {
                   <button
                     type="submit"
                     disabled={safetyDispatching}
-                    className="px-3.5 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] disabled:opacity-50 transition"
+                    className="px-3.5 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] disabled:opacity-50 transition"
                   >
                     {safetyDispatching ? "Skickar ut..." : "Skicka ut enkät till Påminnelser"}
                   </button>
@@ -2421,7 +2489,7 @@ export default function B2BPortalPage() {
         {(b2bNavTab === "samtal" || b2bNavTab === "alla") && (
           <div id="samtal" className="space-y-8">
         {/* Medarbetarsamtal (redigerbara frågor + utskick till Påminnelser + gemensamt genomförande) */}
-        <section className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-5">
+        <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-5">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
             <div>
               <h2 className="text-base font-semibold text-[#1C211B]">
@@ -2571,7 +2639,7 @@ export default function B2BPortalPage() {
                           }
                           className={`px-3 py-1 rounded-full text-xs border transition ${
                             active
-                              ? "bg-[#4E5C4B] text-white border-[#4E5C4B]"
+                              ? "bg-[#3D4A3A] text-white border-[#4E5C4B]"
                               : "bg-white text-[#1C211B] border-[#4E5C4B]/25"
                           }`}
                         >
@@ -2593,7 +2661,7 @@ export default function B2BPortalPage() {
               <button
                 type="submit"
                 disabled={oneOnOneDispatching}
-                className="px-4 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] disabled:opacity-50 transition"
+                className="px-4 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] disabled:opacity-50 transition"
               >
                 {oneOnOneDispatching
                   ? "Skickar ut..."
@@ -2659,7 +2727,7 @@ export default function B2BPortalPage() {
                 <button
                   type="button"
                   onClick={handleGenerateJointOneOnOneSummary}
-                  className="px-4 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition"
+                  className="px-4 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
                 >
                   Sammanställ medarbetarsamtal
                 </button>
@@ -2684,7 +2752,7 @@ export default function B2BPortalPage() {
         </section>
 
         {/* 1. Uppföljning & Åtgärdsflöden: Mallbibliotek + Handlingspunkter */}
-        <section className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-5">
+        <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-5">
           <div>
             <h2 className="text-base font-semibold text-[#1C211B]">
               Mallbibliotek & uppföljningsflöde
@@ -2712,7 +2780,7 @@ export default function B2BPortalPage() {
                     "Kvartalsvis trygghetskoll"
                   )
                 }
-                className="px-3 py-1.5 rounded-lg bg-[#4E5C4B] text-white text-[11px] font-medium hover:bg-[#3F4B3C] transition"
+                className="px-3 py-1.5 rounded-lg bg-[#3D4A3A] text-white text-[11px] font-medium hover:bg-[#2D382B] transition"
               >
                 Använd i Trygghetsenkät
               </button>
@@ -2735,7 +2803,7 @@ export default function B2BPortalPage() {
                     "Utvecklingssamtal (1-på-1)"
                   )
                 }
-                className="px-3 py-1.5 rounded-lg bg-[#4E5C4B] text-white text-[11px] font-medium hover:bg-[#3F4B3C] transition"
+                className="px-3 py-1.5 rounded-lg bg-[#3D4A3A] text-white text-[11px] font-medium hover:bg-[#2D382B] transition"
               >
                 Använd i Medarbetarsamtal
               </button>
@@ -2757,7 +2825,7 @@ export default function B2BPortalPage() {
                     "Veckopuls – Riktning & balans"
                   )
                 }
-                className="px-3 py-1.5 rounded-lg bg-[#4E5C4B] text-white text-[11px] font-medium hover:bg-[#3F4B3C] transition"
+                className="px-3 py-1.5 rounded-lg bg-[#3D4A3A] text-white text-[11px] font-medium hover:bg-[#2D382B] transition"
               >
                 Använd i Pulsmätning
               </button>
@@ -2839,7 +2907,7 @@ export default function B2BPortalPage() {
                 type="button"
                 disabled={followupDispatching || !isOrgAdmin}
                 onClick={handleDispatchFollowupReminders}
-                className="px-4 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] disabled:opacity-50 transition"
+                className="px-4 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] disabled:opacity-50 transition"
               >
                 {!isOrgAdmin
                   ? "Endast org_admin kan skicka uppföljning"
@@ -2852,7 +2920,7 @@ export default function B2BPortalPage() {
         </section>
 
         {/* 2. Ledarskaps- & Chefstöd i Vardagen: Situationsguider + 30-90 dagars onboarding */}
-        <section className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-5">
+        <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-5">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
             <div>
               <h2 className="text-base font-semibold text-[#1C211B]">
@@ -2870,7 +2938,7 @@ export default function B2BPortalPage() {
                   onClick={() => setOnboardingStage(stage)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
                     onboardingStage === stage
-                      ? "bg-[#4E5C4B] text-white border-[#4E5C4B]"
+                      ? "bg-[#3D4A3A] text-white border-[#4E5C4B]"
                       : "bg-white text-[#1C211B] border-[#4E5C4B]/25"
                   }`}
                 >
@@ -2888,7 +2956,7 @@ export default function B2BPortalPage() {
                 onClick={() => setSelectedGuideId(guide.id)}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-medium border transition ${
                   selectedGuideId === guide.id
-                    ? "bg-[#4E5C4B] text-white border-[#4E5C4B]"
+                    ? "bg-[#3D4A3A] text-white border-[#4E5C4B]"
                     : "bg-white text-[#1C211B] border-[#4E5C4B]/25"
                 }`}
               >
@@ -2952,7 +3020,7 @@ export default function B2BPortalPage() {
         {(b2bNavTab === "organisation" || b2bNavTab === "alla") && (
           <div id="organisation" className="space-y-8">
         {/* 3. Organisation, Rollstruktur & Administration + 4. Integritet & Rapportering */}
-        <section className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-5">
+        <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-5">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
             <div>
               <h2 className="text-base font-semibold text-[#1C211B]">
@@ -3063,7 +3131,7 @@ export default function B2BPortalPage() {
             <button
               type="button"
               onClick={handleCopyReportText}
-              className="px-4 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition"
+              className="px-4 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
             >
               Kopiera samlat B2B-underlag
             </button>
@@ -3237,7 +3305,7 @@ export default function B2BPortalPage() {
             </section>
 
             {/* Medlemslista */}
-            <section className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-4">
+            <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-4">
               <div>
                 <h2 className="text-base font-semibold text-[#1C211B]">
                   Organisationsmedlemmar ({members.length})
@@ -3363,7 +3431,7 @@ export default function B2BPortalPage() {
                                         type="button"
                                         disabled={savingMember}
                                         onClick={() => handleSaveMember(m.id)}
-                                        className="px-2.5 py-1 rounded bg-[#4E5C4B] text-white font-medium hover:bg-[#3F4B3C]"
+                                        className="px-2.5 py-1 rounded bg-[#3D4A3A] text-white font-medium hover:bg-[#2D382B]"
                                       >
                                         {savingMember ? "Sparar..." : "Spara"}
                                       </button>
@@ -3429,7 +3497,7 @@ export default function B2BPortalPage() {
                 onClick={() => setSalaryRole("employer")}
                 className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition ${
                   salaryRole === "employer"
-                    ? "bg-[#4E5C4B] text-white "
+                    ? "bg-[#3D4A3A] text-white "
                     : "text-[#1C211B] hover:bg-white/50"
                 }`}
               >
@@ -3440,7 +3508,7 @@ export default function B2BPortalPage() {
                 onClick={() => setSalaryRole("employee")}
                 className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition ${
                   salaryRole === "employee"
-                    ? "bg-[#4E5C4B] text-white "
+                    ? "bg-[#3D4A3A] text-white "
                     : "text-[#1C211B] hover:bg-white/50"
                 }`}
               >
@@ -3527,7 +3595,7 @@ export default function B2BPortalPage() {
               <button
                 type="button"
                 onClick={handleGenerateSalarySummary}
-                className="px-4 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition"
+                className="px-4 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
               >
                 Skapa samtalsunderlag
               </button>
@@ -3626,7 +3694,7 @@ export default function B2BPortalPage() {
         {(b2bNavTab === "matningar" || b2bNavTab === "alla") && (
           <div className="space-y-8">
         {/* Anpassningsbar pulsmätning (snabbval, flerval, fritext & obligatorisk flagga) */}
-        <section className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-4">
+        <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-semibold text-[#1C211B]">
@@ -3706,7 +3774,7 @@ export default function B2BPortalPage() {
                   }
                   className={`shrink-0 px-2.5 py-2 rounded-xl border text-xs font-medium transition ${
                     pq.trim().startsWith("*")
-                      ? "border-[#4E5C4B] bg-[#4E5C4B] text-white"
+                      ? "border-[#4E5C4B] bg-[#3D4A3A] text-white"
                       : "border-[#4E5C4B]/25 bg-white text-[#1C211B] hover:bg-[#E8DCC4]/60"
                   }`}
                 >
@@ -3760,7 +3828,7 @@ export default function B2BPortalPage() {
 
         {/* Arkiv för enkätmallar, tidigare enkäter och sessioner med medarbetare */}
         {(b2bNavTab === "arkiv" || b2bNavTab === "alla") && (
-        <section id="arkiv" className="bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-4 min-w-0">
+        <section id="arkiv" className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-4 min-w-0">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -3789,7 +3857,7 @@ export default function B2BPortalPage() {
                   onClick={() => setArchiveTab(t.id)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition shrink-0 ${
                     archiveTab === t.id
-                      ? "bg-[#4E5C4B] text-white border-[#4E5C4B]"
+                      ? "bg-[#3D4A3A] text-white border-[#4E5C4B]"
                       : "bg-white text-[#1C211B] border-[#4E5C4B]/20 hover:bg-[#E8DCC4]/60"
                   }`}
                 >
@@ -3839,7 +3907,7 @@ export default function B2BPortalPage() {
                         setSafetyQuestions(tpl.questions);
                         setSafetyStatusMsg(`Läste in mallen "${tpl.title}".`);
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition shrink-0"
+                      className="px-3 py-1.5 rounded-lg bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition shrink-0"
                     >
                       Använd mall
                     </button>
@@ -3859,7 +3927,7 @@ export default function B2BPortalPage() {
                   <button
                     type="button"
                     onClick={() => handleSelectB2bTab("matningar")}
-                    className="px-3 py-1.5 rounded-lg bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition shrink-0"
+                    className="px-3 py-1.5 rounded-lg bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition shrink-0"
                   >
                     Gå till mätningar
                   </button>
@@ -3904,7 +3972,7 @@ export default function B2BPortalPage() {
                   <button
                     type="button"
                     onClick={() => handleSelectB2bTab("samtal")}
-                    className="px-3 py-1.5 rounded-lg bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition shrink-0"
+                    className="px-3 py-1.5 rounded-lg bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition shrink-0"
                   >
                     Gå till samtal &amp; ledarskap
                   </button>
@@ -3973,7 +4041,7 @@ ${s.summary}`).catch(() => {});
                       className={`rounded-xl p-2.5 text-xs leading-relaxed ${
                         msg.role === "falk"
                           ? "bg-white/95 border border-[#4E5C4B]/15 text-[#1C211B]"
-                          : "bg-[#4E5C4B] text-white ml-4"
+                          : "bg-[#3D4A3A] text-white ml-4"
                       }`}
                     >
                       <div>{msg.text}</div>
@@ -4040,7 +4108,7 @@ ${s.summary}`).catch(() => {});
                   />
                   <button
                     type="submit"
-                    className="rounded-xl bg-[#4E5C4B] px-3 py-2 text-xs font-semibold text-white hover:bg-[#3F4B3C] transition shrink-0"
+                    className="rounded-xl bg-[#4E5C4B] px-3 py-2 text-xs font-semibold text-white hover:bg-[#2D382B] transition shrink-0"
                   >
                     Skicka
                   </button>
@@ -4052,7 +4120,7 @@ ${s.summary}`).catch(() => {});
               type="button"
               onClick={() => setB2bHelpOpen((v) => !v)}
               aria-label="Öppna eller stäng FALK B2B-chattbubbla"
-              className="flex items-center gap-2 rounded-full bg-[#4E5C4B] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#3F4B3C] transition"
+              className="flex items-center gap-2 rounded-full bg-[#4E5C4B] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#2D382B] transition"
             >
               <span>FALK</span>
               <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px]">

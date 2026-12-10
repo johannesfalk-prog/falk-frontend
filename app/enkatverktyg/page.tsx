@@ -353,6 +353,14 @@ function buildCombinedSafetyWorkEnvSurvey(): {
 export default function EnkatverktygPage() {
 
 
+  const [drawerOpen, setDrawerOpen] = useState<boolean>(true);
+  const [builderStep, setBuilderStep] = useState<"info" | "build" | "settings" | "preview" | "publish">("build");
+  const [previewDevice, setPreviewDevice] = useState<"mobile" | "desktop">("mobile");
+  const [surveyStartDate, setSurveyStartDate] = useState<string>("2026-12-10");
+  const [surveyEndDate, setSurveyEndDate] = useState<string>("2026-12-31");
+  const [remindersEnabled, setRemindersEnabled] = useState<boolean>(true);
+  const [reminderCadence, setReminderCadence] = useState<string>("Efter 5 dagar");
+  const [roleSummaryEnabled, setRoleSummaryEnabled] = useState<boolean>(true);
   const [surveyTitle, setSurveyTitle] = useState<string>(
     "Sammanslagen Trygghets- & Arbetsmiljöenkät"
   );
@@ -822,7 +830,7 @@ export default function EnkatverktygPage() {
             <button
               type="submit"
               disabled={loginLoading}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#4E5C4B] text-white text-sm font-medium hover:bg-[#3F4B3C] transition disabled:opacity-50"
+              className="w-full py-2.5 px-4 rounded-xl bg-[#3D4A3A] text-white text-sm font-medium hover:bg-[#2D382B] transition disabled:opacity-50"
             >
               {loginLoading ? "Loggar in..." : "Logga in på B2B-portalen"}
             </button>
@@ -833,37 +841,61 @@ export default function EnkatverktygPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#E8DCC4] text-[#1C211B]">
-      <header className="border-b border-[#4E5C4B]/15 bg-[#E8DCC4]/95 fixed top-0 left-0 right-0 z-30 backdrop-blur-sm">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <a
-              href="/"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#4E5C4B]/30 bg-[#F7F2E8]/80 text-xs font-medium text-[#1C211B] hover:bg-[#4E5C4B]/10 transition"
+    <div className="min-h-screen bg-[#F4EFE6] text-[#1C211B]">
+      <header className="border-b border-[#3D4A3A]/15 bg-[#F4EFE6]/95 fixed top-0 left-0 right-0 z-30 backdrop-blur-sm">
+        <div className="w-full px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label="Växla sidomeny"
+              aria-expanded={drawerOpen}
+              onClick={() => setDrawerOpen((prev) => !prev)}
+              className="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-[#3D4A3A]/25 bg-[#FAF6EE] text-[#2F3B2C] hover:bg-[#E7DEC8] transition"
             >
-              <span>&larr;</span>
-              <span>Tillbaka till FALK</span>
-            </a>
-            <div>
-              <div className="flex items-center gap-2.5">
-                <span className="text-lg font-bold tracking-[0.18em] text-[#1C211B]">
-                  FALK
-                </span>
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#4E5C4B] text-white font-medium">
-                  Enk&auml;tverktyg
-                </span>
+              <span className="flex flex-col gap-1 w-4" aria-hidden="true">
+                <span className="block h-0.5 w-full bg-current rounded" />
+                <span className="block h-0.5 w-full bg-current rounded" />
+                <span className="block h-0.5 w-full bg-current rounded" />
+              </span>
+            </button>
+
+            <a href="/" className="flex items-center gap-2.5">
+              <svg
+                viewBox="0 0 48 48"
+                className="w-9 h-9 text-[#1C211B] shrink-0"
+                fill="none"
+                aria-hidden="true"
+              >
+                <circle cx="24" cy="24" r="20" stroke="currentColor" strokeWidth="1.6" />
+                <circle cx="24" cy="24" r="16.5" stroke="currentColor" strokeWidth="1.1" />
+                <polygon points="24,5 27,21 24,24 21,21" fill="#3D4A3A" stroke="currentColor" strokeWidth="1.1" />
+                <polygon points="24,43 27,27 24,24 21,27" fill="#FAF6EE" stroke="currentColor" strokeWidth="1.1" />
+                <polygon points="43,24 27,27 24,24 27,21" fill="#B86B43" stroke="currentColor" strokeWidth="1.1" />
+                <polygon points="5,24 21,27 24,24 21,21" fill="#FAF6EE" stroke="currentColor" strokeWidth="1.1" />
+                <circle cx="24" cy="24" r="2.2" fill="currentColor" />
+              </svg>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-serif text-xl tracking-[0.14em] text-[#1C211B] font-normal">
+                    FALK
+                  </span>
+                  <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#3D4A3A] text-[#FAF6EE] font-medium">
+                    Enk&auml;tverktyg
+                  </span>
+                </div>
+                <p className="text-[11px] italic text-[#4E5C4B] leading-tight">
+                  En kompass med perspektiv
+                </p>
               </div>
-              <p className="text-xs text-[#4E5C4B] mt-0.5">
-                F&aring;gelperspektiv f&ouml;r team &amp; organisation
-              </p>
-            </div>
+            </a>
           </div>
+
           <div className="flex items-center gap-3">
             <span className="text-xs text-[#4E5C4B] hidden sm:inline">{sessionEmail}</span>
             <button
               type="button"
               onClick={handlePortalLogout}
-              className="px-3.5 py-1.5 rounded-lg border border-[#4E5C4B]/30 text-xs font-medium text-[#1C211B] hover:bg-[#4E5C4B]/10 transition"
+              className="px-3.5 py-1.5 rounded-lg border border-[#3D4A3A]/30 bg-[#FAF6EE] text-xs font-medium text-[#1C211B] hover:bg-[#E7DEC8] transition"
             >
               Logga ut
             </button>
@@ -871,59 +903,107 @@ export default function EnkatverktygPage() {
         </div>
       </header>
 
-      <main className="min-h-screen pt-20 lg:pl-56">
-        <div className="w-full max-w-none pl-2 pr-3 py-6 sm:pl-3 sm:pr-5 lg:pl-2 lg:pr-6">
+      <main className={`min-h-screen pt-[68px] bg-[#F4EFE6] transition-all duration-200 ${drawerOpen ? "lg:pl-60" : "lg:pl-0"}`}>
+        {drawerOpen && (
           <aside
             aria-label="B2B-filtermeny"
-            className="mb-6 lg:mb-0 lg:fixed lg:left-0 lg:top-[76px] lg:bottom-0 lg:w-56 lg:overflow-y-auto bg-[#F7F2E8] border-b lg:border-b-0 lg:border-r border-[#4E5C4B]/20 p-4 space-y-3 z-20"
+            className="mb-6 lg:mb-0 lg:fixed lg:left-0 lg:top-[68px] lg:bottom-0 lg:w-60 lg:overflow-y-auto bg-[#2F3B2C] text-[#F4EFE6] border-b lg:border-b-0 lg:border-r border-[#1F281D] p-4 space-y-4 z-20"
           >
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#4E5C4B]">
-              Filtermeny
-            </div>
-            <nav aria-label="B2B-sektioner" className="flex flex-col gap-1.5">
-              <a
-                href="/enkatverktyg"
-                className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-[#4E5C4B] text-white border-[#4E5C4B]"
-              >
-                Enk&auml;tverktyg
-              </a>
-              {(
-                [
-                  { id: "alla", label: "Alla delar", href: "/b2b#alla" },
-                  { id: "oversikt", label: "Översikt & Uppföljning", href: "/b2b#oversikt" },
-                  { id: "matningar", label: "Mätningar & Enkäter", href: "/b2b#matningar" },
-                  { id: "samtal", label: "Samtal & Ledarskap", href: "/b2b#samtal" },
-                  { id: "organisation", label: "Organisation & Integritet", href: "/b2b#organisation" },
-                  { id: "arkiv", label: "Arkiv", href: "/b2b#arkiv" },
-                ] as const
-              ).map((item) => (
-                <a
-                  key={item.id}
-                  href={item.href}
-                  className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-white/80 text-[#1C211B] border-[#4E5C4B]/20 hover:bg-[#E8DCC4]/60"
-                >
-                  {item.label}
-                </a>
-              ))}
-            </nav>
-
-            <div className="text-[11px] text-[#4E5C4B] pt-2 border-t border-[#4E5C4B]/10 space-y-1">
-              <div>
-                Aktiv vy: <strong className="text-[#1C211B]">/enkatverktyg</strong>
+            <div className="flex items-center justify-between">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#C7D1C2]">
+                Enk&auml;tmeny
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  if (typeof navigator !== "undefined" && navigator.clipboard) {
-                    navigator.clipboard.writeText(window.location.href).catch(() => {});
-                  }
-                }}
-                className="underline hover:text-[#1C211B] text-left"
+                onClick={() => setDrawerOpen(false)}
+                className="text-[11px] text-[#C7D1C2] hover:text-white transition"
               >
-                Kopiera l&auml;nk till denna vy
+                D&ouml;lj
               </button>
             </div>
+            <nav aria-label="Enkätsektioner" className="flex flex-col gap-1.5">
+              <a
+                href="/b2b#oversikt"
+                className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-[#3A4837] text-[#E6ECE2] border-white/10 hover:bg-[#465742]"
+              >
+                &Ouml;versikt
+              </a>
+              <a
+                href="/enkatverktyg"
+                className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-[#B5C4AE] text-[#1C211B] border-[#B5C4AE] font-semibold"
+              >
+                Skapa enk&auml;t
+              </a>
+              <a
+                href="/b2b#matningar"
+                className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-[#3A4837] text-[#E6ECE2] border-white/10 hover:bg-[#465742]"
+              >
+                Mina enk&auml;ter &amp; resultat
+              </a>
+              <a
+                href="/b2b#samtal"
+                className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-[#3A4837] text-[#E6ECE2] border-white/10 hover:bg-[#465742]"
+              >
+                &Aring;tg&auml;rdsplaner &amp; samtal
+              </a>
+              <a
+                href="/b2b#organisation"
+                className="px-3 py-2 rounded-xl text-xs font-medium transition border bg-[#3A4837] text-[#E6ECE2] border-white/10 hover:bg-[#465742]"
+              >
+                Organisation &amp; integritet
+              </a>
+            </nav>
+            <div className="text-[11px] text-[#C7D1C2] pt-3 border-t border-white/15 space-y-1.5">
+              <div>
+                Aktiv vy: <strong className="text-white">/enkatverktyg</strong>
+              </div>
+              <a href="/b2b" className="block underline hover:text-white transition">
+                Tillbaka till B2B-portalen
+              </a>
+            </div>
           </aside>
+        )}
+        <div className="w-full max-w-none px-4 sm:px-7 py-6 space-y-5">
+          {/* Stegindikator enligt skapad/bygg/inställningar/förhandsgranska/publicera */}
+          <div className="rounded-2xl bg-[#FAF6EE] border border-[#3D4A3A]/15 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-4">
+              {(
+                [
+                  { id: "info", step: "1", label: "Grundinfo" },
+                  { id: "build", step: "2", label: "Bygg enkät" },
+                  { id: "settings", step: "3", label: "Inställningar" },
+                  { id: "preview", step: "4", label: "Förhandsgranska" },
+                  { id: "publish", step: "5", label: "Publicera" },
+                ] as const
+              ).map((s) => {
+                const active = builderStep === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setBuilderStep(s.id)}
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium transition ${
+                      active
+                        ? "bg-[#B86B43] text-white"
+                        : "bg-[#F4EFE6] text-[#4E5C4B] hover:bg-[#E7DEC8]"
+                    }`}
+                  >
+                    <span className="font-semibold">{s.step}</span>
+                    <span>{s.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPreviewDevice((d) => (d === "mobile" ? "desktop" : "mobile"))}
+                className="px-3 py-1.5 rounded-xl border border-[#3D4A3A]/20 bg-[#F4EFE6] text-xs font-medium text-[#1C211B] hover:bg-[#E7DEC8] transition"
+              >
+                F&ouml;rhandsgranskning: {previewDevice === "mobile" ? "Mobil" : "Skrivbord"}
+              </button>
+            </div>
+          </div>
 
           <div className="space-y-6">
             
@@ -1002,7 +1082,7 @@ export default function EnkatverktygPage() {
               </div>
             </div>
 
-                        <div className="rounded-2xl bg-[#F7F2E8] border border-[#4E5C4B]/20 p-5 space-y-4">
+                        <div className="rounded-2xl bg-[#FAF6EE] border border-[#3D4A3A]/15 p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-semibold text-[#1C211B]">
@@ -1026,7 +1106,7 @@ export default function EnkatverktygPage() {
                   <button
                     type="button"
                     onClick={handlePublishSurvey}
-                    className="px-4 py-2 rounded-xl bg-[#4E5C4B] text-white text-xs font-medium hover:bg-[#3F4B3C] transition"
+                    className="px-4 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2D382B] transition"
                   >
                     Publicera &amp; skapa länk
                   </button>
@@ -1084,7 +1164,7 @@ export default function EnkatverktygPage() {
                     </button>
                     <a
                       href={`/enkat/${publishedSurveyId}`}
-                      className="px-3 py-1.5 rounded-lg bg-[#4E5C4B] text-white text-xs font-medium"
+                      className="px-3 py-1.5 rounded-lg bg-[#3D4A3A] text-white text-xs font-medium"
                     >
                       Öppna svarsvy
                     </a>
@@ -1280,7 +1360,7 @@ export default function EnkatverktygPage() {
 
                         </div>
 
-              <aside className="rounded-2xl bg-[#F7F2E8] border border-[#4E5C4B]/20 p-5 h-fit space-y-4">
+              <aside className="rounded-2xl bg-[#FAF6EE] border border-[#3D4A3A]/15 p-5 h-fit space-y-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h2 className="text-base font-semibold text-[#1C211B]">
@@ -1306,7 +1386,7 @@ export default function EnkatverktygPage() {
                       className={`rounded-xl px-3.5 py-2.5 text-xs leading-relaxed ${
                         msg.role === "assistant"
                           ? "bg-white/90 text-[#1C211B] border border-[#4E5C4B]/15"
-                          : "bg-[#4E5C4B] text-white ml-6"
+                          : "bg-[#3D4A3A] text-white ml-6"
                       }`}
                     >
                       {msg.text}
@@ -1331,11 +1411,141 @@ export default function EnkatverktygPage() {
                   />
                   <button
                     type="submit"
-                    className="px-3.5 py-2 rounded-xl text-xs font-medium bg-[#4E5C4B] text-white hover:bg-[#3F4B3C] transition shrink-0"
+                    className="px-3.5 py-2 rounded-xl text-xs font-medium bg-[#3D4A3A] text-white hover:bg-[#2D382B] transition shrink-0"
                   >
                     Skicka
                   </button>
                 </form>
+              {/* LIVE_SURVEY_PREVIEW_CARD: Förhandsgranskning + Svarstid/Påminnelser */}
+              <section className="rounded-2xl bg-[#FAF6EE] border border-[#3D4A3A]/15 p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3D4A3A]/10 pb-3">
+                  <div>
+                    <h2 className="text-sm font-semibold text-[#1C211B]">
+                      F&ouml;rhandsgranskning &amp; utskicksinst&auml;llningar
+                    </h2>
+                    <p className="text-xs text-[#4E5C4B]">
+                      Visar hur {surveyTitle || "enkäten"} ser ut f&ouml;r deltagare samt tidsplan och p&aring;minnelser.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <label className="inline-flex items-center gap-1.5 bg-[#F4EFE6] px-2.5 py-1.5 rounded-xl border border-[#3D4A3A]/15">
+                      <span>Start:</span>
+                      <input
+                        type="date"
+                        value={surveyStartDate}
+                        onChange={(e) => setSurveyStartDate(e.target.value)}
+                        className="bg-transparent text-xs text-[#1C211B]"
+                      />
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 bg-[#F4EFE6] px-2.5 py-1.5 rounded-xl border border-[#3D4A3A]/15">
+                      <span>Slut:</span>
+                      <input
+                        type="date"
+                        value={surveyEndDate}
+                        onChange={(e) => setSurveyEndDate(e.target.value)}
+                        className="bg-transparent text-xs text-[#1C211B]"
+                      />
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 bg-[#F4EFE6] px-2.5 py-1.5 rounded-xl border border-[#3D4A3A]/15 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={remindersEnabled}
+                        onChange={(e) => setRemindersEnabled(e.target.checked)}
+                      />
+                      <span>P&aring;minnelse ({reminderCadence})</span>
+                    </label>
+                    <select
+                      aria-label="Påminnelseintervall"
+                      value={reminderCadence}
+                      onChange={(e) => setReminderCadence(e.target.value)}
+                      className="rounded-xl border border-[#3D4A3A]/20 bg-white px-2.5 py-1.5 text-xs text-[#1C211B]"
+                    >
+                      <option value="Efter 3 dagar">Efter 3 dagar</option>
+                      <option value="Efter 5 dagar">Efter 5 dagar</option>
+                      <option value="Efter 7 dagar">Efter 7 dagar</option>
+                    </select>
+                    <label className="inline-flex items-center gap-1.5 bg-[#F4EFE6] px-2.5 py-1.5 rounded-xl border border-[#3D4A3A]/15 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={roleSummaryEnabled}
+                        onChange={(e) => setRoleSummaryEnabled(e.target.checked)}
+                      />
+                      <span>Rollresultat</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                  <div className="lg:col-span-7 space-y-2.5">
+                    {questions.map((q, i) => (
+                      <div
+                        key={q.id}
+                        className="rounded-xl bg-[#F4EFE6] border border-[#3D4A3A]/15 p-3.5 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-[#4E5C4B]">
+                          <span className="font-semibold text-[#1C211B]">
+                            Fr&aring;ga {i + 1}: {q.prompt || "Utan frågetext"}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-[#FAF6EE] border border-[#3D4A3A]/15">
+                            {catalogByKind.get(q.kind)?.label || q.kind}
+                          </span>
+                        </div>
+                        {q.kind === "scale" && (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {Array.from({ length: Math.max(2, (q.scaleMax ?? 5) - (q.scaleMin ?? 1) + 1) }, (_, idx) => (q.scaleMin ?? 1) + idx).map((val) => (
+                              <span
+                                key={val}
+                                className="px-2.5 py-1 rounded-lg bg-[#FAF6EE] border border-[#3D4A3A]/20 text-xs text-[#1C211B]"
+                              >
+                                {val}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="lg:col-span-5 flex justify-center">
+                    <div
+                      className={`rounded-3xl bg-[#FAF6EE] border-2 border-[#3D4A3A]/30 p-4 space-y-3 transition-all ${
+                        previewDevice === "mobile" ? "w-full max-w-xs" : "w-full"
+                      }`}
+                    >
+                      <div className="text-center border-b border-[#3D4A3A]/15 pb-2.5">
+                        <div className="font-serif text-base tracking-[0.12em] text-[#1C211B]">FALK</div>
+                        <div className="text-xs font-semibold text-[#1C211B] mt-1">
+                          {surveyTitle || "Enkät"}
+                        </div>
+                        <div className="text-[11px] text-[#4E5C4B]">
+                          {anonymityMode === "anonymous_group"
+                            ? "Grupp-anonym (k ≥ 5)"
+                            : anonymityMode === "identified_with_consent"
+                              ? "Namngiven med samtycke"
+                              : "Helt anonym"}
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-[#4E5C4B] leading-relaxed">
+                        {consentText}
+                      </p>
+                      <div className="space-y-2">
+                        {questions.slice(0, 3).map((q, idx) => (
+                          <div key={q.id} className="rounded-xl bg-[#F4EFE6] p-2.5 text-xs">
+                            <div className="font-medium text-[#1C211B]">
+                              {idx + 1}. {q.prompt}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="pt-1 text-center">
+                        <span className="inline-block w-full py-2 rounded-xl bg-[#B86B43] text-white text-xs font-semibold">
+                          Skicka svar
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
               </aside>
             </div>
 
