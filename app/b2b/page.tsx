@@ -1029,12 +1029,12 @@ export default function FalkB2BPortalPage() {
   const [hydrated, setHydrated] = useState(false);
   const [activeNav, setActiveNav] = useState<NavKey>("oversikt");
   const [periodKey, setPeriodKey] = useState<"12m" | "6m" | "3m">("12m");
-  const [surveys, setSurveys] = useState<B2BSurvey[]>(INITIAL_SURVEYS);
+  const [surveys, setSurveys] = useState<B2BSurvey[]>([]);
   const [conversations, setConversations] =
-    useState<B2BConversation[]>(INITIAL_CONVERSATIONS);
-  const [actions, setActions] = useState<B2BActionItem[]>(INITIAL_ACTIONS);
+    useState<B2BConversation[]>([]);
+  const [actions, setActions] = useState<B2BActionItem[]>([]);
   const [inviteCodes, setInviteCodes] =
-    useState<InviteCodeItem[]>(INITIAL_INVITE_CODES);
+    useState<InviteCodeItem[]>([]);
   const [members, setMembers] = useState<OrgMemberRoleItem[]>(INITIAL_MEMBERS);
   const [auditLogs, setAuditLogs] =
     useState<AuditLogEntry[]>(INITIAL_AUDIT_LOGS);
@@ -1122,7 +1122,7 @@ export default function FalkB2BPortalPage() {
   const [convParticipantRole, setConvParticipantRole] = useState(
     "Medarbetare & närmaste chef"
   );
-  const [convFacilitator, setConvFacilitator] = useState("Jessica Lind");
+  const [convFacilitator, setConvFacilitator] = useState("");
   const [convDateLabel, setConvDateLabel] = useState("19 dec 2026 · 10:00");
   const [convSummary, setConvSummary] = useState("");
 
@@ -1162,7 +1162,7 @@ export default function FalkB2BPortalPage() {
     const entry: AuditLogEntry = {
       id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       timestamp: new Date().toISOString().slice(0, 16).replace("T", " "),
-      actor: `Jessica Lind (${currentUserRole})`,
+      actor: `Användare (${currentUserRole})`,
       event,
       privacyNote,
     };
@@ -1173,32 +1173,16 @@ export default function FalkB2BPortalPage() {
     let active = true;
     let restoredFromLocal = false;
 
+    let parsedLocal: Partial<PersistedB2BState> | null = null;
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as Partial<PersistedB2BState>;
-        if (parsed.periodKey) setPeriodKey(parsed.periodKey);
-        if (Array.isArray(parsed.surveys) && parsed.surveys.length > 0) {
-          setSurveys(parsed.surveys);
-          restoredFromLocal = true;
-        }
-        if (Array.isArray(parsed.conversations) && parsed.conversations.length > 0)
-          setConversations(parsed.conversations);
-        if (Array.isArray(parsed.actions) && parsed.actions.length > 0)
-          setActions(parsed.actions);
-        if (Array.isArray(parsed.inviteCodes) && parsed.inviteCodes.length > 0)
-          setInviteCodes(parsed.inviteCodes);
-        if (Array.isArray(parsed.members) && parsed.members.length > 0)
-          setMembers(parsed.members);
-        if (Array.isArray(parsed.auditLogs) && parsed.auditLogs.length > 0)
-          setAuditLogs(parsed.auditLogs);
-        if (typeof parsed.orgName === "string" && parsed.orgName.trim())
-          setOrgName(parsed.orgName);
-        if (typeof parsed.anonymityThreshold === "number")
-          setAnonymityThreshold(parsed.anonymityThreshold);
-        if (typeof parsed.autoReminders === "boolean")
-          setAutoReminders(parsed.autoReminders);
-        if (parsed.currentUserRole) setCurrentUserRole(parsed.currentUserRole);
+        parsedLocal = JSON.parse(raw) as Partial<PersistedB2BState>;
+        if (parsedLocal.periodKey) setPeriodKey(parsedLocal.periodKey);
+        if (typeof parsedLocal.anonymityThreshold === "number")
+          setAnonymityThreshold(parsedLocal.anonymityThreshold);
+        if (typeof parsedLocal.autoReminders === "boolean")
+          setAutoReminders(parsedLocal.autoReminders);
       }
     } catch {
       // Ignorera korrupt lokal cache
@@ -1216,12 +1200,19 @@ export default function FalkB2BPortalPage() {
         if (!active) return;
 
         if (!user) {
+          setOrgName("");
+          setSurveys([]);
+          setConversations([]);
+          setActions([]);
+          setInviteCodes([]);
+          setMembers([]);
+          setAuditLogs([]);
           setSupabaseAuth({
             userId: null,
             email: null,
             hasActiveSeat: false,
             orgMemberFound: false,
-            syncStatus: restoredFromLocal ? "Lokal fallback" : "Initierar",
+            syncStatus: "Initierar",
           });
           setHydrated(true);
           return;
@@ -1266,6 +1257,43 @@ export default function FalkB2BPortalPage() {
             });
             if (activeAlt) memberFound = true;
           }
+        }
+
+        if (!memberFound) {
+          setOrgName("");
+          setSurveys([]);
+          setConversations([]);
+          setActions([]);
+          setInviteCodes([]);
+          setMembers([]);
+          setAuditLogs([]);
+          setSupabaseAuth({
+            userId: user.id,
+            email: user.email ?? null,
+            hasActiveSeat: false,
+            orgMemberFound: false,
+            syncStatus: "Initierar",
+          });
+          setHydrated(true);
+          return;
+        }
+
+        if (parsedLocal) {
+          if (Array.isArray(parsedLocal.surveys)) setSurveys(parsedLocal.surveys);
+          if (Array.isArray(parsedLocal.conversations))
+            setConversations(parsedLocal.conversations);
+          if (Array.isArray(parsedLocal.actions)) setActions(parsedLocal.actions);
+          if (Array.isArray(parsedLocal.inviteCodes))
+            setInviteCodes(parsedLocal.inviteCodes);
+          if (Array.isArray(parsedLocal.members)) setMembers(parsedLocal.members);
+          if (Array.isArray(parsedLocal.auditLogs)) setAuditLogs(parsedLocal.auditLogs);
+          if (typeof parsedLocal.orgName === "string" && parsedLocal.orgName.trim())
+            setOrgName(parsedLocal.orgName);
+          if (parsedLocal.currentUserRole) setCurrentUserRole(parsedLocal.currentUserRole);
+          restoredFromLocal = true;
+        }
+        if (detectedRole) {
+          setCurrentUserRole(detectedRole);
         }
 
         let seatActive = memberFound;
@@ -1987,7 +2015,7 @@ export default function FalkB2BPortalPage() {
       title: newActionTitle.trim(),
       department: newActionDept,
       sourceArea: "B2B Resultat & uppföljning",
-      owner: newActionOwner.trim() || "Jessica Lind",
+      owner: newActionOwner.trim() || supabaseAuth.email || "Ej tilldelad",
       dueDate: newActionDueDate || "2027-02-15",
       progress: 15,
       expectedLift: newActionLift.trim() || "+0,3 i berört index",
@@ -2436,12 +2464,29 @@ export default function FalkB2BPortalPage() {
               }}
               className="inline-flex items-center gap-2.5 rounded-full py-1 pl-1 pr-2.5 hover:bg-[#EAE1D0]/80 transition"
             >
-              <span className="h-8 w-8 rounded-full bg-gradient-to-b from-[#495A45] to-[#344231] text-[#F5F1E8] text-xs font-semibold flex items-center justify-center shadow-xs">
-                JL
-              </span>
-              <span className="text-sm font-medium text-[#1D241C]">
-                Jessica Lind
-              </span>
+              {(() => {
+                const displayLabel = supabaseAuth.email
+                  ? supabaseAuth.email.split("@")[0]
+                  : supabaseAuth.userId
+                    ? "Konto"
+                    : "Ej inloggad";
+                const initials = displayLabel
+                  .split(/[._\s-]+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((part) => part[0]?.toUpperCase() || "")
+                  .join("") || "–";
+                return (
+                  <>
+                    <span className="h-8 w-8 rounded-full bg-gradient-to-b from-[#495A45] to-[#344231] text-[#F5F1E8] text-xs font-semibold flex items-center justify-center shadow-xs">
+                      {initials}
+                    </span>
+                    <span className="text-sm font-medium text-[#1D241C]">
+                      {displayLabel}
+                    </span>
+                  </>
+                );
+              })()}
               <svg
                 viewBox="0 0 20 20"
                 fill="none"
@@ -2457,12 +2502,13 @@ export default function FalkB2BPortalPage() {
               <div className="absolute right-28 top-11 z-30 w-72 rounded-2xl bg-[#FAF7F0] border border-[#DFD5C3] shadow-xl p-4 space-y-2.5 text-xs">
                 <div className="font-semibold text-[#1D241C]">Senaste notiser</div>
                 <p className="text-[#4E594B]">
-                  {surveys[0]?.title ?? "Trygghetsenkät Q4"} har{" "}
-                  {surveys[0]?.responseRate ?? 92}% svarsfrekvens.
+                  {surveys[0]
+                    ? `${surveys[0].title} har ${surveys[0].responseRate}% svarsfrekvens.`
+                    : "Inga registrerade enkäter eller notiser ännu."}
                 </p>
                 <p className="text-[#4E594B]">
-                  Aktiv roll: <strong>{currentUserRole}</strong> ·{" "}
-                  {supabaseAuth.syncStatus}
+                  Status: <strong>{supabaseAuth.syncStatus}</strong>
+                  {supabaseAuth.orgMemberFound ? ` · Roll: ${currentUserRole}` : ""}
                 </p>
               </div>
             )}
@@ -2470,8 +2516,14 @@ export default function FalkB2BPortalPage() {
             {profileMenuOpen && (
               <div className="absolute right-0 top-11 z-30 w-64 rounded-2xl bg-[#FAF7F0] border border-[#DFD5C3] shadow-xl p-2 text-xs space-y-1">
                 <div className="px-3 py-1.5 text-[#5D685A] border-b border-[#EAE2D3]">
-                  {orgName} · Roll: <strong>{currentUserRole}</strong>
-                  {supabaseAuth.email ? ` (${supabaseAuth.email})` : ""}
+                  {supabaseAuth.email ? (
+                    <>
+                      Inloggad som <strong>{supabaseAuth.email}</strong>
+                      {orgName ? ` · ${orgName}` : ""}
+                    </>
+                  ) : (
+                    <>Inte inloggad i Supabase</>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -2493,6 +2545,40 @@ export default function FalkB2BPortalPage() {
                 >
                   Portalinställningar &amp; logg
                 </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setProfileMenuOpen(false);
+                    try {
+                      await supabase.auth.signOut();
+                    } catch {
+                      // Ignorera signOut-fel och rensa lokal state
+                    }
+                    try {
+                      window.localStorage.removeItem(STORAGE_KEY);
+                    } catch {
+                      // Ignorera lagringsfel
+                    }
+                    setOrgName("");
+                    setSurveys([]);
+                    setConversations([]);
+                    setActions([]);
+                    setInviteCodes([]);
+                    setMembers([]);
+                    setAuditLogs([]);
+                    setSupabaseAuth({
+                      userId: null,
+                      email: null,
+                      hasActiveSeat: false,
+                      orgMemberFound: false,
+                      syncStatus: "Initierar",
+                    });
+                    window.location.assign("/");
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FBEAE3] text-[#8A2E12] font-medium border-t border-[#EAE2D3] mt-1 pt-2"
+                >
+                  Logga ut
+                </button>
               </div>
             )}
           </div>
@@ -2500,7 +2586,11 @@ export default function FalkB2BPortalPage() {
 
         <div className="mt-2 flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <p className="text-sm text-[#4A5547]">Välkommen tillbaka, Jessica</p>
+            <p className="text-sm text-[#4A5547]">
+              {supabaseAuth.email
+                ? `Inloggad som ${supabaseAuth.email}${orgName ? ` · ${orgName}` : ""}`
+                : "Ingen aktiv session eller registrerad organisation"}
+            </p>
             <h1 className="mt-1 font-serif text-2xl sm:text-[32px] leading-[1.18] font-normal text-[#1B221A] max-w-2xl">
               Insikter som skapar tryggare människor och starkare arbetsmiljöer.
             </h1>

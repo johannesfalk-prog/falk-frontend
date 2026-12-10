@@ -598,15 +598,54 @@ const [cardContext, setCardContext] = useState<{
       }
     }
 
+    // Kontrollera aktivt organisationsmedlemskap i organization_members / org_members
+    let hasOrgMembership = isOrgAdmin;
+    if (!hasOrgMembership) {
+      try {
+        const { data: memberRows } = await supabase
+          .from('organization_members')
+          .select('id, status')
+          .eq('user_id', user.id)
+          .limit(5);
+        if (Array.isArray(memberRows) && memberRows.length > 0) {
+          hasOrgMembership = memberRows.some((r) => {
+            const st = String((r as Record<string, unknown>)?.status || 'active').toLowerCase();
+            return st !== 'revoked' && st !== 'inactive' && st !== 'invited';
+          });
+        }
+      } catch {}
+    }
+    if (!hasOrgMembership) {
+      try {
+        const { data: altMemberRows } = await supabase
+          .from('org_members')
+          .select('id, status')
+          .eq('user_id', user.id)
+          .limit(5);
+        if (Array.isArray(altMemberRows) && altMemberRows.length > 0) {
+          hasOrgMembership = altMemberRows.some((r) => {
+            const st = String((r as Record<string, unknown>)?.status || 'active').toLowerCase();
+            return st !== 'revoked' && st !== 'inactive' && st !== 'invited';
+          });
+        }
+      } catch {}
+    }
+
     // Kontrollera om användaren har ett aktivt B2B-organisationssäte
     const { data: hasB2bSeat } = await supabase.rpc('user_has_active_b2b_seat', {
       p_user_id: user.id,
     });
-    const activeB2bSeat = hasB2bSeat === true;
+    const activeB2bSeat = hasB2bSeat === true || hasOrgMembership;
     setHasB2bAccess(activeB2bSeat);
     if (activeB2bSeat && !effectiveIsPremium) {
       effectiveIsPremium = true;
       setIsPremium(true);
+      try {
+        await supabase
+          .from('user_profiles')
+          .update({ is_premium: true })
+          .eq('user_id', user.id);
+      } catch {}
     }
 
     // Automatisk inlösen av väntande rabattkod efter e-postaktivering
