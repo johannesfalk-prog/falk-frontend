@@ -3,6 +3,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, getAuthHeaders } from "@/lib/supabase";
 import B2BSuiteTools from "@/components/B2BSuiteTools";
+import {
+  DEFAULT_CONSENT_TEXT,
+  listPublishedSurveys,
+  saveAndPublishSurvey,
+  type AnonymityMode,
+  type StoredQuestionKind,
+  type SurveyRecord,
+  type SurveyStatus,
+  type SurveyTrackId,
+} from "@/lib/surveyStore";
 
 const BACKEND_URL =
   process.env.NEXT_PUBLIC_BACKEND_URL ||
@@ -268,7 +278,7 @@ export default function B2BPortalPage() {
   const [reportFormatMsg, setReportFormatMsg] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [b2bNavTab, setB2bNavTab] = useState<
-    "alla" | "oversikt" | "matningar" | "samtal" | "organisation" | "arkiv"
+    "alla" | "oversikt" | "enkater" | "enkatverktyg" | "verktyg" | "matningar" | "samtal" | "organisation" | "arkiv"
   >("oversikt");
   const [b2bHelpOpen, setB2bHelpOpen] = useState(false);
   const [archiveTab, setArchiveTab] = useState<"templates" | "surveys" | "sessions">("templates");
@@ -319,7 +329,10 @@ export default function B2BPortalPage() {
     if (typeof window === "undefined") return;
     const applyHashTab = () => {
       const h = window.location.hash.replace("#", "").toLowerCase();
-      if (h === "matningar") setB2bNavTab("matningar");
+      if (h === "enkater") setB2bNavTab("enkater");
+      else if (h === "enkatverktyg" || h === "skapa-enkat") setB2bNavTab("enkatverktyg");
+      else if (h === "verktyg") setB2bNavTab("verktyg");
+      else if (h === "matningar" || h === "resultat") setB2bNavTab("matningar");
       else if (h === "samtal") setB2bNavTab("samtal");
       else if (h === "organisation") setB2bNavTab("organisation");
       else if (h === "arkiv") setB2bNavTab("arkiv");
@@ -332,7 +345,7 @@ export default function B2BPortalPage() {
   }, []);
 
   const handleSelectB2bTab = (
-    tab: "alla" | "oversikt" | "matningar" | "samtal" | "organisation" | "arkiv"
+    tab: "alla" | "oversikt" | "enkater" | "enkatverktyg" | "verktyg" | "matningar" | "samtal" | "organisation" | "arkiv"
   ) => {
     setB2bNavTab(tab);
     if (typeof window !== "undefined") {
@@ -1050,7 +1063,114 @@ export default function B2BPortalPage() {
     return me?.role || "member";
   }, [callerRole, members, sessionUserId, sessionEmail]);
 
-  const isOrgAdmin = effectiveRole === "org_admin";
+  const [surveyFilterTab, setSurveyFilterTab] = useState<"alla" | "active" | "draft" | "archived">("alla");
+  const [portalSurveys, setPortalSurveys] = useState<SurveyRecord[]>([]);
+  const [b2bSurveyTitle, setB2bSurveyTitle] = useState<string>("Sammanslagen Trygghets- & Arbetsmiljöenkät");
+  const [b2bSurveyTrack, setB2bSurveyTrack] = useState<SurveyTrackId>("combined");
+  const [b2bSurveyStatus, setB2bSurveyStatus] = useState<SurveyStatus>("active");
+  const [b2bAnonymityMode, setB2bAnonymityMode] = useState<AnonymityMode>("anonymous_group");
+  const [b2bConsentText, setB2bConsentText] = useState<string>(DEFAULT_CONSENT_TEXT);
+  const [b2bSurveyQuestions, setB2bSurveyQuestions] = useState<LocalSurveyQuestion[]>(() => buildDefaultQuestionsForTrack("combined"));
+  const [b2bPublishedLink, setB2bPublishedLink] = useState<string>("");
+  const [b2bSurveyMsg, setB2bSurveyMsg] = useState<string>("");
+  const [b2bNewQuestionKind, setB2bNewQuestionKind] = useState<StoredQuestionKind>("scale");
+
+  useEffect(() => {
+    if (!sessionEmail) return;
+    let active = true;
+    listPublishedSurveys().then((list: SurveyRecord[]) => {
+      if (active) setPortalSurveys(list);
+    }).catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [sessionEmail]);
+
+  const handlePublishB2bSurvey = async () => {
+    try {
+      const saved = await saveAndPublishSurvey({
+        title: b2bSurveyTitle.trim() || "Enkät",
+        track: b2bSurveyTrack,
+        status: b2bSurveyStatus,
+        anonymityMode: b2bAnonymityMode,
+        minGroupSize: 5,
+        consentText: b2bConsentText,
+        questions: b2bSurveyQuestions,
+      });
+      const baseOrigin = typeof window !== "undefined" ? window.location.origin : "https://ai.wayjs.com";
+      setB2bPublishedLink(`${baseOrigin}/enkat/${saved.id}`);
+      setPortalSurveys((prev) => [saved, ...prev.filter((x) => x.id !== saved.id)]);
+      setB2bSurveyMsg(`Enkäten "${saved.title}" sparades (${saved.status}) med svarslänk.`);
+    } catch {
+      setB2bSurveyMsg("Kunde inte spara enkäten just nu.");
+    }
+  };
+
+type LocalSurveyQuestion = {
+  id: string;
+  kind: StoredQuestionKind;
+  prompt: string;
+  required: boolean;
+  scaleMin?: number;
+  scaleMax?: number;
+  options?: string[];
+  answerFormat?: string;
+};
+
+function buildDefaultQuestionsForTrack(track: SurveyTrackId): LocalSurveyQuestion[] {
+  if (track === "safety") {
+    return [
+      {
+        id: "q-safety-1",
+        kind: "scale",
+        prompt: "Hur trygg känner du dig att uttrycka åsikter och farhågor i gruppen?",
+        required: true,
+        scaleMin: 1,
+        scaleMax: 5,
+        options: [],
+        answerFormat: "any",
+      },
+    ];
+  }
+  if (track === "work_env") {
+    return [
+      {
+        id: "q-work-1",
+        kind: "scale",
+        prompt: "Hur upplever du arbetsbelastning, tydlighet och återhämtning i vardagen?",
+        required: true,
+        scaleMin: 1,
+        scaleMax: 5,
+        options: [],
+        answerFormat: "any",
+      },
+    ];
+  }
+  return [
+    {
+      id: "q-safety-1",
+      kind: "scale",
+      prompt: "Hur upplever du den psykologiska tryggheten i teamet?",
+      required: true,
+      scaleMin: 1,
+      scaleMax: 5,
+      options: [],
+      answerFormat: "any",
+    },
+    {
+      id: "q-work-1",
+      kind: "scale",
+      prompt: "Hur upplever du balans mellan arbetsbelastning och återhämtning?",
+      required: true,
+      scaleMin: 1,
+      scaleMax: 5,
+      options: [],
+      answerFormat: "any",
+    },
+  ];
+}
+
+const isOrgAdmin = effectiveRole === "org_admin";
 
   const activeAdminCount = useMemo(
     () => members.filter((m) => m.status === "active" && m.role === "org_admin").length,
@@ -1137,7 +1257,7 @@ export default function B2BPortalPage() {
 
   if (authChecking) {
     return (
-      <div className="min-h-screen bg-[#E8DCC4] text-[#1C211B] flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#F4EFE6] text-[#1C211B] flex items-center justify-center p-6">
         <p className="text-sm tracking-wide text-[#4E5C4B] font-medium">
           Verifierar organisationsbehörighet...
         </p>
@@ -1147,8 +1267,8 @@ export default function B2BPortalPage() {
 
   if (!sessionEmail) {
     return (
-      <div className="min-h-screen bg-[#E8DCC4] text-[#1C211B] flex flex-col items-center justify-center p-6">
-        <div className="w-full max-w-md bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-8 ">
+      <div className="min-h-screen bg-[#F4EFE6] text-[#1C211B] flex flex-col items-center justify-center p-6">
+        <div className="w-full max-w-md bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-8 ">
           <div className="mb-4">
             <a
               href="/"
@@ -1423,13 +1543,13 @@ export default function B2BPortalPage() {
                   Välj arbetsflöde för {orgInfo?.name || "organisationen"}
                 </h2>
               </div>
-              <span className="text-[11px] px-2.5 py-1 rounded-full bg-[#E8DCC4] text-[#1C211B] font-medium shrink-0">
+              <span className="text-[11px] px-2.5 py-1 rounded-full bg-[#F4EFE6] text-[#1C211B] font-medium shrink-0">
                 k-anonymitet ≥ 5
               </span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 min-w-0">
-              <div className="rounded-xl border border-[#4E5C4B]/15 bg-white/85 p-4 flex flex-col justify-between gap-3 min-w-0">
+              <div className="rounded-xl border border-[#3D4A3A]/12 bg-white/85 p-4 flex flex-col justify-between gap-3 min-w-0">
                 <div className="space-y-1 min-w-0">
                   <div className="text-xs font-semibold text-[#1C211B]">
                     1. Skicka puls eller trygghetsenkät
@@ -1447,7 +1567,7 @@ export default function B2BPortalPage() {
                 </button>
               </div>
 
-              <div className="rounded-xl border border-[#4E5C4B]/15 bg-white/85 p-4 flex flex-col justify-between gap-3 min-w-0">
+              <div className="rounded-xl border border-[#3D4A3A]/12 bg-white/85 p-4 flex flex-col justify-between gap-3 min-w-0">
                 <div className="space-y-1 min-w-0">
                   <div className="text-xs font-semibold text-[#1C211B]">
                     2. Följ upp teamåtgärder
@@ -1465,7 +1585,7 @@ export default function B2BPortalPage() {
                 </button>
               </div>
 
-              <div className="rounded-xl border border-[#4E5C4B]/15 bg-white/85 p-4 flex flex-col justify-between gap-3 min-w-0">
+              <div className="rounded-xl border border-[#3D4A3A]/12 bg-white/85 p-4 flex flex-col justify-between gap-3 min-w-0">
                 <div className="space-y-1 min-w-0">
                   <div className="text-xs font-semibold text-[#1C211B]">
                     3. Logga OSA / SAM-risk
@@ -1486,7 +1606,317 @@ export default function B2BPortalPage() {
           </section>
         )}
 
-        {(b2bNavTab === "oversikt" || b2bNavTab === "alla") && (
+                  {(b2bNavTab === "enkater" || b2bNavTab === "alla") && (
+            <section id="enkater" className="rounded-2xl bg-[#FAF6EE] border border-[#3D4A3A]/15 p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3D4A3A]/10 pb-3">
+                <div>
+                  <p className="text-xs uppercase tracking-[0.15em] text-[#4E5C4B] font-semibold">
+                    ENKÄTER · ÖVERSIKT
+                  </p>
+                  <h2 className="text-base font-semibold text-[#1C211B]">
+                    Enkäter (Aktiva, Utkast &amp; Arkiverade)
+                  </h2>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: "alla", label: "Alla" },
+                      { id: "active", label: "Aktiva" },
+                      { id: "draft", label: "Utkast" },
+                      { id: "archived", label: "Arkiverade" },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setSurveyFilterTab(f.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
+                        surveyFilterTab === f.id
+                          ? "bg-[#3D4A3A] text-white border-[#3D4A3A]"
+                          : "bg-[#F4EFE6] text-[#1C211B] border-[#3D4A3A]/20 hover:bg-[#E7DEC8]"
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectB2bTab("enkatverktyg")}
+                    className="px-3.5 py-1.5 rounded-xl bg-[#B86B43] text-white text-xs font-medium hover:bg-[#A15B37] transition"
+                  >
+                    + Skapa enkät
+                  </button>
+                </div>
+              </div>
+
+              {(() => {
+                const combinedItems = [
+                  ...portalSurveys.map((s) => ({
+                    id: s.id,
+                    title: s.title,
+                    status: s.status,
+                    questionCount: s.questions.length,
+                    link: `/enkat/${s.id}`,
+                  })),
+                  ...(surveyTemplates || []).map((t, idx) => ({
+                    id: t.id || `tpl-${idx}`,
+                    title: t.title,
+                    status: (idx === 0 ? "active" : idx === 1 ? "draft" : "archived") as SurveyStatus,
+                    questionCount: t.questions.length,
+                    link: "#enkatverktyg",
+                  })),
+                ].filter((item) => surveyFilterTab === "alla" || item.status === surveyFilterTab);
+
+                return combinedItems.length === 0 ? (
+                  <p className="text-xs text-[#4E5C4B] py-3">
+                    Inga enkäter i vald kategori ännu. Skapa en ny enkät under <strong>Skapa enkät</strong>.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                    {combinedItems.map((item) => (
+                      <div
+                        key={item.id}
+                        className="rounded-xl bg-[#F4EFE6] border border-[#3D4A3A]/15 p-4 flex flex-col justify-between gap-3"
+                      >
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+                                item.status === "active"
+                                  ? "bg-[#9FAE96]/35 text-[#273324]"
+                                  : item.status === "draft"
+                                    ? "bg-[#B86B43]/20 text-[#8F3519]"
+                                    : "bg-[#3D4A3A]/15 text-[#3D4A3A]"
+                              }`}
+                            >
+                              {item.status === "active"
+                                ? "Aktiv"
+                                : item.status === "draft"
+                                  ? "Utkast"
+                                  : "Arkiverad"}
+                            </span>
+                            <span className="text-[11px] text-[#4E5C4B]">
+                              {item.questionCount} frågor
+                            </span>
+                          </div>
+                          <h3 className="text-sm font-semibold text-[#1C211B]">{item.title}</h3>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setB2bSurveyTitle(item.title);
+                              handleSelectB2bTab("enkatverktyg");
+                            }}
+                            className="text-xs font-medium text-[#3D4A3A] underline hover:text-[#1C211B]"
+                          >
+                            Öppna i enkätverktyg
+                          </button>
+                          {item.link.startsWith("/enkat/") && (
+                            <a
+                              href={item.link}
+                              className="text-xs font-medium text-[#8F3519] underline hover:text-[#1C211B]"
+                            >
+                              Svarslänk →
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </section>
+          )}
+
+          {(b2bNavTab === "enkatverktyg" || b2bNavTab === "alla") && (
+            <section id="enkatverktyg" className="rounded-2xl bg-[#FAF6EE] border border-[#3D4A3A]/15 p-5 sm:p-6 space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#3D4A3A]/10 pb-4">
+                <div>
+                  <p className="text-xs uppercase tracking-[0.15em] text-[#4E5C4B] font-semibold">
+                    FALK ENKÄTVERKTYG · /B2B#ENKATVERKTYG
+                  </p>
+                  <h2 className="text-lg font-semibold text-[#1C211B] mt-0.5">
+                    Skapa och anpassa enkät
+                  </h2>
+                  <p className="text-xs text-[#4E5C4B] mt-0.5">
+                    Bygg trygghets-, arbetsmiljö- eller sammanslagna enkäter med k-anonymitet (k ≥ 5), samtycke och direkt svarslänk.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Status på enkät"
+                    value={b2bSurveyStatus}
+                    onChange={(e) => setB2bSurveyStatus(e.target.value as SurveyStatus)}
+                    className="rounded-xl border border-[#3D4A3A]/20 bg-white px-3 py-2 text-xs text-[#1C211B]"
+                  >
+                    <option value="active">Aktiv (öppen för svar)</option>
+                    <option value="draft">Utkast</option>
+                    <option value="archived">Arkiverad</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handlePublishB2bSurvey}
+                    className="px-4 py-2 rounded-xl bg-[#3D4A3A] text-white text-xs font-medium hover:bg-[#2E392C] transition"
+                  >
+                    Publicera &amp; skapa länk
+                  </button>
+                </div>
+              </div>
+
+              {b2bSurveyMsg && (
+                <div className="rounded-xl bg-[#9FAE96]/25 border border-[#3D4A3A]/20 px-4 py-2.5 text-xs text-[#1C211B] flex flex-wrap items-center justify-between gap-2">
+                  <span>{b2bSurveyMsg}</span>
+                  {b2bPublishedLink && (
+                    <a href={b2bPublishedLink} className="font-semibold underline text-[#2F3B2C]">
+                      Öppna svarslänk →
+                    </a>
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[#4E5C4B] mb-1">Enkättitel</label>
+                  <input
+                    type="text"
+                    value={b2bSurveyTitle}
+                    onChange={(e) => setB2bSurveyTitle(e.target.value)}
+                    className="w-full rounded-xl border border-[#3D4A3A]/20 bg-white px-3.5 py-2 text-xs text-[#1C211B]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#4E5C4B] mb-1">Enkätspår</label>
+                  <select
+                    value={b2bSurveyTrack}
+                    onChange={(e) => {
+                      const nextTrack = e.target.value as SurveyTrackId;
+                      setB2bSurveyTrack(nextTrack);
+                      setB2bSurveyQuestions(buildDefaultQuestionsForTrack(nextTrack));
+                    }}
+                    className="w-full rounded-xl border border-[#3D4A3A]/20 bg-white px-3.5 py-2 text-xs text-[#1C211B]"
+                  >
+                    <option value="combined">Sammanslagen (Trygghet + Arbetsmiljö)</option>
+                    <option value="safety">Trygghetsenkät</option>
+                    <option value="work_env">Arbetsmiljöenkät</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#4E5C4B] mb-1">Anonymitetsläge</label>
+                  <select
+                    value={b2bAnonymityMode}
+                    onChange={(e) => setB2bAnonymityMode(e.target.value as AnonymityMode)}
+                    className="w-full rounded-xl border border-[#3D4A3A]/20 bg-white px-3.5 py-2 text-xs text-[#1C211B]"
+                  >
+                    <option value="anonymous_group">Grupp-anonym (tröskel k ≥ 5)</option>
+                    <option value="anonymous_strict">Helt anonym</option>
+                    <option value="identified_with_consent">Namngiven med samtycke</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#4E5C4B] mb-1">Samtyckes- &amp; integritetstext</label>
+                <input
+                  type="text"
+                  value={b2bConsentText}
+                  onChange={(e) => setB2bConsentText(e.target.value)}
+                  className="w-full rounded-xl border border-[#3D4A3A]/20 bg-white px-3.5 py-2 text-xs text-[#1C211B]"
+                />
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-[#1C211B]">
+                    Frågor ({b2bSurveyQuestions.length})
+                  </h3>
+                  <div className="flex items-center gap-2">
+                    <select
+                      aria-label="Ny frågetyp"
+                      value={b2bNewQuestionKind}
+                      onChange={(e) => setB2bNewQuestionKind(e.target.value as StoredQuestionKind)}
+                      className="rounded-xl border border-[#3D4A3A]/20 bg-white px-3 py-1.5 text-xs text-[#1C211B]"
+                    >
+                      <option value="scale">Skalfråga (1–5 / 0–10)</option>
+                      <option value="single_choice">Flerval (ett svar)</option>
+                      <option value="multi_choice">Flerval (flera svar)</option>
+                      <option value="matrix">Matris / Rutnät</option>
+                      <option value="ranking">Ranking / Prioritering</option>
+                      <option value="open_text">Öppen fritext</option>
+                      <option value="date_time_contact">Datum, tid &amp; kontaktfält</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setB2bSurveyQuestions((prev) => [
+                          ...prev,
+                          {
+                            id: `q-${Date.now()}-${prev.length + 1}`,
+                            kind: b2bNewQuestionKind,
+                            prompt: "Ny enkätfråga – anpassa formuleringen vid behov",
+                            required: true,
+                            scaleMin: 1,
+                            scaleMax: 5,
+                            options: ["Alternativ 1", "Alternativ 2", "Alternativ 3"],
+                            answerFormat: "any",
+                          },
+                        ])
+                      }
+                      className="px-3.5 py-1.5 rounded-xl bg-[#B86B43] text-white text-xs font-medium hover:bg-[#A15B37] transition"
+                    >
+                      + Lägg till fråga
+                    </button>
+                  </div>
+                </div>
+
+                {b2bSurveyQuestions.map((q, idx) => (
+                  <div key={q.id} className="rounded-xl bg-[#F4EFE6] border border-[#3D4A3A]/15 p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#3D4A3A]">
+                        Fråga {idx + 1} · {q.kind}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setB2bSurveyQuestions((prev) => prev.filter((item) => item.id !== q.id))
+                        }
+                        className="text-xs text-[#8F3519] hover:underline"
+                      >
+                        Ta bort
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      value={q.prompt}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setB2bSurveyQuestions((prev) =>
+                          prev.map((item) => (item.id === q.id ? { ...item, prompt: val } : item))
+                        );
+                      }}
+                      className="w-full rounded-xl border border-[#3D4A3A]/20 bg-white px-3 py-2 text-xs text-[#1C211B]"
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {(b2bNavTab === "verktyg" || b2bNavTab === "alla") && (
+            <section id="verktyg" className="rounded-2xl bg-[#FAF6EE] border border-[#3D4A3A]/15 p-5 sm:p-6 space-y-3">
+              <p className="text-xs uppercase tracking-[0.15em] text-[#4E5C4B] font-semibold">
+                VERKTYG · PULSMÄTNING, MEDARBETARSAMTAL, LÖNESAMTAL &amp; LEDARSKAP
+              </p>
+              <h2 className="text-lg font-semibold text-[#1C211B]">
+                Verktyg för team, samtal, lönesamtal och ledarskap
+              </h2>
+              <p className="text-xs text-[#4E5C4B]">
+                Redigerbar pulsmätning för team &amp; medarbetare, Medarbetarsamtal, Lönesamtalsmodul för arbetsgivare &amp; medarbetare samt Ledarskaps- &amp; chefstöd i vardagen.
+              </p>
+            </section>
+          )}
+
+{(b2bNavTab === "oversikt" || b2bNavTab === "alla") && (
           <div id="oversikt" className="space-y-8">
 
         {/* Statusmeddelanden */}
@@ -1503,7 +1933,7 @@ export default function B2BPortalPage() {
 
         {/* Om kontot saknar HR/Admin-roll ännu */}
         {accessDeniedMsg ? (
-          <div className="max-w-xl mx-auto bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-8 space-y-5">
+          <div className="max-w-xl mx-auto bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-8 space-y-5">
             <h2 className="text-lg font-semibold text-[#1C211B]">
               Behörighet krävs för organisationsvyn
             </h2>
@@ -1530,7 +1960,7 @@ export default function B2BPortalPage() {
               </button>
             </form>
 
-            <div className="pt-4 border-t border-[#4E5C4B]/15 space-y-2.5">
+            <div className="pt-4 border-t border-[#3D4A3A]/12 space-y-2.5">
               <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#4E5C4B]">
                 Dina individuella B2B-verktyg
               </p>
@@ -1543,13 +1973,13 @@ export default function B2BPortalPage() {
                 </a>
                 <a
                   href="/?segment=b2b&view=library"
-                  className="px-3.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+                  className="px-3.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
                 >
                   B2B-biblioteket
                 </a>
                 <a
                   href="/?segment=b2b&b2b_level=individual"
-                  className="px-3.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+                  className="px-3.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
                 >
                   Samtala med FALK
                 </a>
@@ -1571,7 +2001,7 @@ export default function B2BPortalPage() {
                 </p>
               </div>
               {orgInfo && (
-                <div className="shrink-0 bg-[#E8DCC4]/70 border border-[#4E5C4B]/15 rounded-xl px-4 py-3 text-right">
+                <div className="shrink-0 bg-[#F4EFE6]/70 border border-[#3D4A3A]/12 rounded-xl px-4 py-3 text-right">
                   <p className="text-xs text-[#4E5C4B]">Aktiva säten</p>
                   <p className="text-xl font-semibold text-[#1C211B]">
                     {orgInfo.active_seats ?? 0}
@@ -1599,7 +2029,7 @@ export default function B2BPortalPage() {
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {/* 1. Individnivå */}
-                <div className="bg-[#E8DCC4]/55 border border-[#4E5C4B]/15 rounded-xl p-5 flex flex-col justify-between space-y-4">
+                <div className="bg-[#F4EFE6]/55 border border-[#3D4A3A]/12 rounded-xl p-5 flex flex-col justify-between space-y-4">
                   <div className="space-y-1.5">
                     <span className="inline-block text-[11px] font-semibold uppercase tracking-[0.12em] text-[#4E5C4B]">
                       Nivå 1 &middot; Individ
@@ -1620,13 +2050,13 @@ export default function B2BPortalPage() {
                     </a>
                     <a
                       href="/?segment=b2b&view=library"
-                      className="w-full text-center px-3.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#F7F2E8] transition"
+                      className="w-full text-center px-3.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#FAF6EE] transition"
                     >
                       Öppna B2B-biblioteket (8 övningar)
                     </a>
                     <a
                       href="/?segment=b2b&b2b_level=individual"
-                      className="w-full text-center px-3.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#F7F2E8] transition"
+                      className="w-full text-center px-3.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#FAF6EE] transition"
                     >
                       Samtala med FALK (Individ)
                     </a>
@@ -1634,7 +2064,7 @@ export default function B2BPortalPage() {
                 </div>
 
                 {/* 2. Ledningsnivå */}
-                <div className="bg-[#E8DCC4]/55 border border-[#4E5C4B]/15 rounded-xl p-5 flex flex-col justify-between space-y-4">
+                <div className="bg-[#F4EFE6]/55 border border-[#3D4A3A]/12 rounded-xl p-5 flex flex-col justify-between space-y-4">
                   <div className="space-y-1.5">
                     <span className="inline-block text-[11px] font-semibold uppercase tracking-[0.12em] text-[#4E5C4B]">
                       Nivå 2 &middot; Ledning
@@ -1655,7 +2085,7 @@ export default function B2BPortalPage() {
                     </a>
                     <a
                       href="/?segment=b2b&view=library"
-                      className="w-full text-center px-3.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#F7F2E8] transition"
+                      className="w-full text-center px-3.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#FAF6EE] transition"
                     >
                       Övningar för ledarskap &amp; kommunikation
                     </a>
@@ -1680,7 +2110,7 @@ export default function B2BPortalPage() {
                 </div>
 
                 {/* 3. Företagsnivå */}
-                <div className="bg-[#E8DCC4]/55 border border-[#4E5C4B]/15 rounded-xl p-5 flex flex-col justify-between space-y-4">
+                <div className="bg-[#F4EFE6]/55 border border-[#3D4A3A]/12 rounded-xl p-5 flex flex-col justify-between space-y-4">
                   <div className="space-y-1.5">
                     <span className="inline-block text-[11px] font-semibold uppercase tracking-[0.12em] text-[#4E5C4B]">
                       Nivå 3 &middot; Företag
@@ -1701,7 +2131,7 @@ export default function B2BPortalPage() {
                     </a>
                     <a
                       href="/?segment=b2b&view=library"
-                      className="w-full text-center px-3.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#F7F2E8] transition"
+                      className="w-full text-center px-3.5 py-2 rounded-xl bg-white border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#FAF6EE] transition"
                     >
                       Övningar för stresshantering &amp; flöde
                     </a>
@@ -1745,7 +2175,7 @@ export default function B2BPortalPage() {
               {loadingData ? (
                 <p className="text-sm text-[#4E5C4B] py-6">Hämtar anonymiserad kompassdata...</p>
               ) : !parsedMetrics.kThresholdMet ? (
-                <div className="bg-[#E8DCC4]/60 border border-[#4E5C4B]/20 rounded-xl p-6 text-center space-y-2">
+                <div className="bg-[#F4EFE6]/60 border border-[#3D4A3A]/15 rounded-xl p-6 text-center space-y-2">
                   <p className="text-sm font-semibold text-[#1C211B]">
                     Anonymitetsspärr aktiv (färre än {parsedMetrics.minK} aktiva deltagare)
                   </p>
@@ -1756,7 +2186,7 @@ export default function B2BPortalPage() {
                   </p>
                 </div>
               ) : parsedMetrics.metrics.length === 0 ? (
-                <div className="bg-[#E8DCC4]/60 border border-[#4E5C4B]/20 rounded-xl p-6 text-center">
+                <div className="bg-[#F4EFE6]/60 border border-[#3D4A3A]/15 rounded-xl p-6 text-center">
                   <p className="text-sm text-[#4E5C4B]">
                     Anonymitetskravet är uppfyllt ({parsedMetrics.participantCount} aktiva
                     deltagare), men inga kompasskalibreringar har registrerats ännu.
@@ -1775,7 +2205,7 @@ export default function B2BPortalPage() {
                       return (
                         <div
                           key={item.key}
-                          className="bg-white/80 border border-[#4E5C4B]/15 rounded-xl p-4 space-y-2"
+                          className="bg-white/80 border border-[#3D4A3A]/12 rounded-xl p-4 space-y-2"
                         >
                           <div className="flex items-center justify-between text-sm">
                             <span className="font-medium text-[#1C211B]">{item.label}</span>
@@ -1783,7 +2213,7 @@ export default function B2BPortalPage() {
                               {item.value.toFixed(1)} / 10
                             </span>
                           </div>
-                          <div className="w-full h-2.5 bg-[#E8DCC4] rounded-full overflow-hidden">
+                          <div className="w-full h-2.5 bg-[#F4EFE6] rounded-full overflow-hidden">
                             <div
                               className="h-full bg-[#4E5C4B] rounded-full transition-all duration-500"
                               style={{ width: `${pct}%` }}
@@ -1875,7 +2305,7 @@ export default function B2BPortalPage() {
                   <button
                     type="button"
                     onClick={handleAddPulseQuestion}
-                    className="px-3.5 py-2 rounded-xl bg-[#E8DCC4] border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/80"
+                    className="px-3.5 py-2 rounded-xl bg-[#F4EFE6] border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/80"
                   >
                     + Lägg till fråga
                   </button>
@@ -1883,7 +2313,7 @@ export default function B2BPortalPage() {
               </div>
             </div>
 
-            <div className="lg:col-span-5 bg-[#E8DCC4]/55 border border-[#4E5C4B]/15 rounded-xl p-4 space-y-3.5">
+            <div className="lg:col-span-5 bg-[#F4EFE6]/55 border border-[#3D4A3A]/12 rounded-xl p-4 space-y-3.5">
               <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#4E5C4B]">
                 Utskick till Påminnelser (höger meny)
               </p>
@@ -1924,7 +2354,7 @@ export default function B2BPortalPage() {
                 </label>
 
                 {!pulseTargetAll && (
-                  <div className="max-h-28 overflow-y-auto rounded-xl bg-white/80 border border-[#4E5C4B]/20 p-2 space-y-1">
+                  <div className="max-h-28 overflow-y-auto rounded-xl bg-white/80 border border-[#3D4A3A]/15 p-2 space-y-1">
                     {members
                       .filter((m) => m.status === "active")
                       .map((m) => {
@@ -2012,7 +2442,7 @@ export default function B2BPortalPage() {
                 </button>
               </div>
               {jointPulseSummary && (
-                <pre className="whitespace-pre-wrap rounded-xl bg-[#F2ECE0] border border-[#4E5C4B]/20 p-3 text-xs text-[#1C211B] font-sans">
+                <pre className="whitespace-pre-wrap rounded-xl bg-[#F2ECE0] border border-[#3D4A3A]/15 p-3 text-xs text-[#1C211B] font-sans">
                   {jointPulseSummary}
                 </pre>
               )}
@@ -2046,7 +2476,7 @@ export default function B2BPortalPage() {
                   className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
                     surveyTrack === tab.id
                       ? "bg-[#3D4A3A] text-white border-[#4E5C4B]"
-                      : "bg-white text-[#1C211B] border-[#4E5C4B]/25 hover:bg-[#E8DCC4]/60"
+                      : "bg-white text-[#1C211B] border-[#4E5C4B]/25 hover:bg-[#F4EFE6]/60"
                   }`}
                 >
                   {tab.label}
@@ -2061,7 +2491,7 @@ export default function B2BPortalPage() {
                   setSurveyDraftAnswers({});
                   setSafetyStatusMsg(null);
                 }}
-                className="px-2.5 py-1 rounded-lg border border-[#4E5C4B]/25 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+                className="px-2.5 py-1 rounded-lg border border-[#4E5C4B]/25 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
               >
                 Återställ standard
               </button>
@@ -2133,7 +2563,7 @@ export default function B2BPortalPage() {
                 }}
                 className="space-y-3.5"
               >
-                <div className="rounded-xl border border-[#4E5C4B]/15 bg-white/85 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div className="rounded-xl border border-[#3D4A3A]/12 bg-white/85 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                   <div className="space-y-1 flex-1">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-[#1C211B]">
@@ -2143,7 +2573,7 @@ export default function B2BPortalPage() {
                         Spår: {surveyTrack === "both" ? "Trygghet + Arbetsmiljö" : surveyTrack === "work_env" ? "Arbetsmiljö" : "Trygghet"}
                       </span>
                     </div>
-                    <div className="w-full h-1.5 rounded-full bg-[#E8DCC4] overflow-hidden">
+                    <div className="w-full h-1.5 rounded-full bg-[#F4EFE6] overflow-hidden">
                       <div
                         className="h-full bg-[#4E5C4B] transition-all"
                         style={{ width: `${progressPct}%` }}
@@ -2173,7 +2603,7 @@ export default function B2BPortalPage() {
                         setSafetyStatusMsg("Kunde inte spara utkast lokalt.");
                       }
                     }}
-                    className="shrink-0 px-3 py-1.5 rounded-lg border border-[#4E5C4B]/30 bg-[#F7F2E8] text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+                    className="shrink-0 px-3 py-1.5 rounded-lg border border-[#4E5C4B]/30 bg-[#FAF6EE] text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
                   >
                     Spara och fortsätt
                   </button>
@@ -2228,7 +2658,7 @@ export default function B2BPortalPage() {
                     <button
                       type="button"
                       onClick={() => setActiveList((prev) => [...prev, ""])}
-                      className="px-2.5 py-1 rounded-lg border border-[#4E5C4B]/25 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+                      className="px-2.5 py-1 rounded-lg border border-[#4E5C4B]/25 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
                     >
                       + Lägg till fråga
                     </button>
@@ -2242,7 +2672,7 @@ export default function B2BPortalPage() {
                       return (
                         <div
                           key={idx}
-                          className="rounded-xl border border-[#4E5C4B]/15 bg-white/80 p-2.5 space-y-2"
+                          className="rounded-xl border border-[#3D4A3A]/12 bg-white/80 p-2.5 space-y-2"
                         >
                           <div className="flex flex-wrap xl:flex-nowrap items-center gap-2 min-w-0">
                             <span className="text-[11px] font-semibold text-[#4E5C4B] w-5 shrink-0">
@@ -2327,7 +2757,7 @@ export default function B2BPortalPage() {
                               className={`shrink-0 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${
                                 rule.required || q.trim().startsWith("*")
                                   ? "border-[#4E5C4B] bg-[#3D4A3A] text-white"
-                                  : "border-[#4E5C4B]/25 bg-white text-[#1C211B] hover:bg-[#E8DCC4]/60"
+                                  : "border-[#4E5C4B]/25 bg-white text-[#1C211B] hover:bg-[#F4EFE6]/60"
                               }`}
                             >
                               {rule.required || q.trim().startsWith("*") ? "Obligatorisk *" : "Valfri"}
@@ -2358,7 +2788,7 @@ export default function B2BPortalPage() {
                                       ? "Testa numeriskt värde..."
                                       : "Skriv obligatoriskt svar/anteckning..."
                                 }
-                                className="flex-1 rounded-lg border border-[#4E5C4B]/20 bg-[#FAF7F2] px-2.5 py-1 text-xs text-[#1C211B]"
+                                className="flex-1 rounded-lg border border-[#3D4A3A]/15 bg-[#FAF7F2] px-2.5 py-1 text-xs text-[#1C211B]"
                               />
                               {sampleErr && (
                                 <span className="text-[11px] font-medium text-red-700">{sampleErr}</span>
@@ -2448,7 +2878,7 @@ export default function B2BPortalPage() {
                       } catch {}
                       setSafetyStatusMsg(`Sparade mallen "${tpl.title}" i Arkivet.`);
                     }}
-                    className="px-3 py-2 rounded-xl border border-[#4E5C4B]/30 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+                    className="px-3 py-2 rounded-xl border border-[#4E5C4B]/30 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
                   >
                     Spara som mall i Arkiv
                   </button>
@@ -2473,7 +2903,7 @@ export default function B2BPortalPage() {
                       } catch {}
                       setSafetyStatusMsg(`Arkiverade enkäten "${entry.title}".`);
                     }}
-                    className="px-3 py-2 rounded-xl border border-[#4E5C4B]/20 bg-[#F7F2E8] text-xs font-medium text-[#4E5C4B] hover:text-[#1C211B] transition"
+                    className="px-3 py-2 rounded-xl border border-[#3D4A3A]/15 bg-[#FAF6EE] text-xs font-medium text-[#4E5C4B] hover:text-[#1C211B] transition"
                   >
                     Arkivera enkät
                   </button>
@@ -2486,7 +2916,7 @@ export default function B2BPortalPage() {
           </div>
         )}
 
-        {(b2bNavTab === "samtal" || b2bNavTab === "alla") && (
+        {(b2bNavTab === "samtal" || b2bNavTab === "verktyg" || b2bNavTab === "alla") && (
           <div id="samtal" className="space-y-8">
         {/* Medarbetarsamtal (redigerbara frågor + utskick till Påminnelser + gemensamt genomförande) */}
         <section className="bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-5">
@@ -2506,14 +2936,14 @@ export default function B2BPortalPage() {
                   setOneOnOneQuestions([...defaultOneOnOneQuestions]);
                   setOneOnOneStatusMsg(null);
                 }}
-                className="px-3 py-1.5 rounded-xl border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+                className="px-3 py-1.5 rounded-xl border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
               >
                 Återställ standardfrågor
               </button>
               <button
                 type="button"
                 onClick={() => setJointOneOnOneOpen((prev) => !prev)}
-                className="px-3 py-1.5 rounded-xl border border-[#4E5C4B] text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/70 transition"
+                className="px-3 py-1.5 rounded-xl border border-[#4E5C4B] text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/70 transition"
               >
                 {jointOneOnOneOpen ? "Dölj gemensamt samtal" : "Genomför gemensamt"}
               </button>
@@ -2570,7 +3000,7 @@ export default function B2BPortalPage() {
                 <button
                   type="button"
                   onClick={() => setOneOnOneQuestions((prev) => [...prev, ""])}
-                  className="px-3 py-1 rounded-lg border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+                  className="px-3 py-1 rounded-lg border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
                 >
                   + Lägg till fråga
                 </button>
@@ -2735,7 +3165,7 @@ export default function B2BPortalPage() {
                   <button
                     type="button"
                     onClick={handleCopyOneOnOneSummary}
-                    className="px-3.5 py-2 rounded-xl border border-[#4E5C4B]/30 text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+                    className="px-3.5 py-2 rounded-xl border border-[#4E5C4B]/30 text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
                   >
                     {copiedOneOnOneSummary ? "Kopierat!" : "Kopiera sammanfattning"}
                   </button>
@@ -2743,7 +3173,7 @@ export default function B2BPortalPage() {
               </div>
 
               {jointOneOnOneSummary && (
-                <pre className="whitespace-pre-wrap rounded-xl bg-[#F2ECE0] border border-[#4E5C4B]/20 p-3 text-xs text-[#1C211B] font-sans">
+                <pre className="whitespace-pre-wrap rounded-xl bg-[#F2ECE0] border border-[#3D4A3A]/15 p-3 text-xs text-[#1C211B] font-sans">
                   {jointOneOnOneSummary}
                 </pre>
               )}
@@ -2763,7 +3193,7 @@ export default function B2BPortalPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="rounded-xl border border-[#4E5C4B]/20 bg-white/80 p-3.5 space-y-2">
+            <div className="rounded-xl border border-[#3D4A3A]/15 bg-white/80 p-3.5 space-y-2">
               <p className="text-xs font-semibold text-[#1C211B]">Kvartalsvis trygghetskoll</p>
               <p className="text-[11px] text-[#4E5C4B]">
                 Fokuserar på psykologisk trygghet, öppen dialog och tidig riskhantering.
@@ -2786,7 +3216,7 @@ export default function B2BPortalPage() {
               </button>
             </div>
 
-            <div className="rounded-xl border border-[#4E5C4B]/20 bg-white/80 p-3.5 space-y-2">
+            <div className="rounded-xl border border-[#3D4A3A]/15 bg-white/80 p-3.5 space-y-2">
               <p className="text-xs font-semibold text-[#1C211B]">Utvecklings- & 1-på-1-mall</p>
               <p className="text-[11px] text-[#4E5C4B]">
                 Ger struktur för energi, riktning, stödbehov och gemensamma nästa steg.
@@ -2809,7 +3239,7 @@ export default function B2BPortalPage() {
               </button>
             </div>
 
-            <div className="rounded-xl border border-[#4E5C4B]/20 bg-white/80 p-3.5 space-y-2">
+            <div className="rounded-xl border border-[#3D4A3A]/15 bg-white/80 p-3.5 space-y-2">
               <p className="text-xs font-semibold text-[#1C211B]">Veckopuls: Riktning & energi</p>
               <p className="text-[11px] text-[#4E5C4B]">
                 Snabb avstämning av prioriteringar och balans inför veckan.
@@ -2832,7 +3262,7 @@ export default function B2BPortalPage() {
             </div>
           </div>
 
-          <div className="border-t border-[#4E5C4B]/15 pt-4 space-y-3">
+          <div className="border-t border-[#3D4A3A]/12 pt-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-[#1C211B]">
                 Handlingspunkter & uppföljning ({b2bActionItems.filter((a) => !a.done).length} öppna)
@@ -2862,7 +3292,7 @@ export default function B2BPortalPage() {
               />
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl border border-[#4E5C4B]/30 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+                className="px-4 py-2 rounded-xl border border-[#4E5C4B]/30 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
               >
                 + Lägg till åtgärd
               </button>
@@ -2872,7 +3302,7 @@ export default function B2BPortalPage() {
               {b2bActionItems.map((item) => (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-[#4E5C4B]/15 bg-white/75 px-3 py-2"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-[#3D4A3A]/12 bg-white/75 px-3 py-2"
                 >
                   <label className="flex items-center gap-2.5 text-xs text-[#1C211B] cursor-pointer">
                     <input
@@ -2968,7 +3398,7 @@ export default function B2BPortalPage() {
           {(() => {
             const guide = leaderGuides.find((g) => g.id === selectedGuideId) || leaderGuides[0];
             return (
-              <div className="rounded-xl border border-[#4E5C4B]/20 bg-white/85 p-4 space-y-3">
+              <div className="rounded-xl border border-[#3D4A3A]/15 bg-white/85 p-4 space-y-3">
                 <div>
                   <h3 className="text-xs font-semibold text-[#1C211B]">{guide.title}</h3>
                   <p className="text-[11px] text-[#4E5C4B]">{guide.situation}</p>
@@ -2996,7 +3426,7 @@ export default function B2BPortalPage() {
             );
           })()}
 
-          <div className="rounded-xl border border-[#4E5C4B]/15 bg-[#EFE7D6]/65 p-3.5 text-xs text-[#1C211B]">
+          <div className="rounded-xl border border-[#3D4A3A]/12 bg-[#EFE7D6]/65 p-3.5 text-xs text-[#1C211B]">
             <span className="font-semibold">
               Fokus{" "}
               {onboardingStage === "30d"
@@ -3065,17 +3495,17 @@ export default function B2BPortalPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-xl border border-[#4E5C4B]/15 bg-white/80 p-3">
+            <div className="rounded-xl border border-[#3D4A3A]/12 bg-white/80 p-3">
               <p className="text-[11px] text-[#4E5C4B]">Aktiva medlemmar</p>
               <p className="text-lg font-semibold text-[#1C211B] mt-0.5">{activeMemberCount}</p>
             </div>
-            <div className="rounded-xl border border-[#4E5C4B]/15 bg-white/80 p-3">
+            <div className="rounded-xl border border-[#3D4A3A]/12 bg-white/80 p-3">
               <p className="text-[11px] text-[#4E5C4B]">Aktiva inbjudningar</p>
               <p className="text-lg font-semibold text-[#1C211B] mt-0.5">
                 {invites.filter((i) => i.is_active && i.used_count < i.max_uses).length}
               </p>
             </div>
-            <div className="rounded-xl border border-[#4E5C4B]/15 bg-white/80 p-3">
+            <div className="rounded-xl border border-[#3D4A3A]/12 bg-white/80 p-3">
               <p className="text-[11px] text-[#4E5C4B]">Avslutade medlemskap</p>
               <p className="text-lg font-semibold text-[#1C211B] mt-0.5">
                 {members.filter((m) => m.status !== "active").length}
@@ -3085,7 +3515,7 @@ export default function B2BPortalPage() {
 
           <div className="space-y-2">
             <p className="text-xs font-medium text-[#1C211B]">Medlemmar & roller</p>
-            <div className="divide-y divide-[#4E5C4B]/15 rounded-xl border border-[#4E5C4B]/15 bg-white/80">
+            <div className="divide-y divide-[#4E5C4B]/15 rounded-xl border border-[#3D4A3A]/12 bg-white/80">
               {members
                 .filter((m) => {
                   const team = memberTeams[m.user_id] || "Kärnteam";
@@ -3138,7 +3568,7 @@ export default function B2BPortalPage() {
             <button
               type="button"
               onClick={handleDownloadReportJson}
-              className="px-4 py-2 rounded-xl border border-[#4E5C4B]/30 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+              className="px-4 py-2 rounded-xl border border-[#4E5C4B]/30 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
             >
               Ladda ner JSON-underlag
             </button>
@@ -3147,7 +3577,7 @@ export default function B2BPortalPage() {
 
         {/* Skapa inbjudningskod & aktiva koder */}
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-5 bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-4">
+              <div className="lg:col-span-5 bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-4">
                 <div>
                   <h2 className="text-base font-semibold text-[#1C211B]">
                     Skapa inbjudningskod
@@ -3245,7 +3675,7 @@ export default function B2BPortalPage() {
                 </form>
               </div>
 
-              <div className="lg:col-span-7 bg-[#F7F2E8] border border-[#4E5C4B]/20 rounded-2xl p-6 space-y-4">
+              <div className="lg:col-span-7 bg-[#FAF6EE] border border-[#3D4A3A]/15 rounded-2xl p-6 space-y-4">
                 <div>
                   <h2 className="text-base font-semibold text-[#1C211B]">
                     Inbjudningskoder ({invites.length})
@@ -3264,11 +3694,11 @@ export default function B2BPortalPage() {
                     {invites.map((inv) => (
                       <div
                         key={inv.id}
-                        className="bg-white/80 border border-[#4E5C4B]/15 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3"
+                        className="bg-white/80 border border-[#3D4A3A]/12 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3"
                       >
                         <div className="space-y-1">
                           <div className="flex items-center gap-2">
-                            <code className="text-xs font-bold px-2.5 py-1 rounded-md bg-[#E8DCC4] text-[#1C211B]">
+                            <code className="text-xs font-bold px-2.5 py-1 rounded-md bg-[#F4EFE6] text-[#1C211B]">
                               {inv.invite_code}
                             </code>
                             <button
@@ -3323,7 +3753,7 @@ export default function B2BPortalPage() {
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-[#4E5C4B]/15 text-xs text-[#4E5C4B]">
+                      <tr className="border-b border-[#3D4A3A]/12 text-xs text-[#4E5C4B]">
                         <th className="py-2.5 pr-4 font-semibold">Deltagare</th>
                         <th className="py-2.5 px-4 font-semibold">Roll</th>
                         <th className="py-2.5 px-4 font-semibold">Avdelning</th>
@@ -3477,7 +3907,7 @@ export default function B2BPortalPage() {
             </section>
       
         {/* Rollväxlad lönesamtalsmodul med redigerbara frågor */}
-        <section className="mt-8 rounded-2xl border border-[#4E5C4B]/20 bg-[#F7F2E8] p-6 space-y-5 text-[#1C211B]">
+        <section className="mt-8 rounded-2xl border border-[#3D4A3A]/15 bg-[#FAF6EE] p-6 space-y-5 text-[#1C211B]">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#4E5C4B]/10 pb-4">
             <div>
               <p className="text-xs uppercase tracking-[0.15em] text-[#4E5C4B] font-semibold">
@@ -3491,7 +3921,7 @@ export default function B2BPortalPage() {
               </p>
             </div>
 
-            <div className="inline-flex rounded-xl bg-[#E8DCC4] p-1 border border-[#4E5C4B]/20">
+            <div className="inline-flex rounded-xl bg-[#F4EFE6] p-1 border border-[#3D4A3A]/15">
               <button
                 type="button"
                 onClick={() => setSalaryRole("employer")}
@@ -3534,7 +3964,7 @@ export default function B2BPortalPage() {
             {salaryQuestions[salaryRole].map((q, idx) => (
               <div
                 key={`${salaryRole}-${idx}`}
-                className="rounded-xl border border-[#4E5C4B]/15 bg-white/80 p-3.5 space-y-2"
+                className="rounded-xl border border-[#3D4A3A]/12 bg-white/80 p-3.5 space-y-2"
               >
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-semibold text-[#4E5C4B] w-5">{idx + 1}.</span>
@@ -3572,7 +4002,7 @@ export default function B2BPortalPage() {
                       ? "Anteckning inför lönesamtalet (chefsperspektiv)..."
                       : "Anteckning inför lönesamtalet (medarbetarperspektiv)..."
                   }
-                  className="w-full px-3 py-1.5 rounded-lg bg-[#FAF7F0] border border-[#4E5C4B]/20 text-xs text-[#1C211B]"
+                  className="w-full px-3 py-1.5 rounded-lg bg-[#FAF7F0] border border-[#3D4A3A]/15 text-xs text-[#1C211B]"
                 />
               </div>
             ))}
@@ -3588,7 +4018,7 @@ export default function B2BPortalPage() {
               <button
                 type="button"
                 onClick={handleAddSalaryQuestion}
-                className="px-4 py-2 rounded-xl bg-[#E8DCC4] border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/80"
+                className="px-4 py-2 rounded-xl bg-[#F4EFE6] border border-[#4E5C4B]/25 text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/80"
               >
                 + Lägg till fråga
               </button>
@@ -3603,7 +4033,7 @@ export default function B2BPortalPage() {
           </div>
 
           {salarySummary && (
-            <div className="rounded-xl bg-[#F2ECE0] border border-[#4E5C4B]/20 p-4 space-y-2.5">
+            <div className="rounded-xl bg-[#F2ECE0] border border-[#3D4A3A]/15 p-4 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold uppercase tracking-[0.1em] text-[#4E5C4B]">
                   Sammanfattning inför lönesamtal
@@ -3684,7 +4114,7 @@ export default function B2BPortalPage() {
           </div>
         )}
           <B2BSuiteTools
-            activeTab={b2bNavTab === "arkiv" ? "oversikt" : b2bNavTab}
+            activeTab={b2bNavTab === "arkiv" || b2bNavTab === "enkater" || b2bNavTab === "enkatverktyg" ? "matningar" : b2bNavTab === "verktyg" ? "samtal" : b2bNavTab}
             orgName={orgInfo?.name || "Organisationen"}
             currentRole={effectiveRole}
             isOrgAdmin={isOrgAdmin}
@@ -3707,7 +4137,7 @@ export default function B2BPortalPage() {
             <button
               type="button"
               onClick={() => setPulseQuestions((prev) => [...prev, ""])}
-              className="px-3 py-1.5 rounded-xl border border-[#4E5C4B]/25 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+              className="px-3 py-1.5 rounded-xl border border-[#4E5C4B]/25 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
             >
               + Lägg till pulsfråga
             </button>
@@ -3775,7 +4205,7 @@ export default function B2BPortalPage() {
                   className={`shrink-0 px-2.5 py-2 rounded-xl border text-xs font-medium transition ${
                     pq.trim().startsWith("*")
                       ? "border-[#4E5C4B] bg-[#3D4A3A] text-white"
-                      : "border-[#4E5C4B]/25 bg-white text-[#1C211B] hover:bg-[#E8DCC4]/60"
+                      : "border-[#4E5C4B]/25 bg-white text-[#1C211B] hover:bg-[#F4EFE6]/60"
                   }`}
                 >
                   {pq.trim().startsWith("*") ? "Obligatorisk *" : "Valfri"}
@@ -3817,7 +4247,7 @@ export default function B2BPortalPage() {
                 } catch {}
                 setSuccessMsg(`Sparade sessionen "${sess.title}" i Arkivet.`);
               }}
-              className="px-3 py-1.5 rounded-xl border border-[#4E5C4B]/30 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
+              className="px-3 py-1.5 rounded-xl border border-[#4E5C4B]/30 bg-white text-xs font-medium text-[#1C211B] hover:bg-[#F4EFE6]/60 transition"
             >
               Spara session till Arkiv
             </button>
@@ -3835,7 +4265,7 @@ export default function B2BPortalPage() {
                 <h2 className="text-base font-semibold text-[#1C211B]">
                   Arkiv · Mallar, tidigare enkäter &amp; sessioner
                 </h2>
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#E8DCC4] text-[#1C211B] font-medium shrink-0">
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#F4EFE6] text-[#1C211B] font-medium shrink-0">
                   Företagsarkiv
                 </span>
               </div>
@@ -3858,7 +4288,7 @@ export default function B2BPortalPage() {
                   className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition shrink-0 ${
                     archiveTab === t.id
                       ? "bg-[#3D4A3A] text-white border-[#4E5C4B]"
-                      : "bg-white text-[#1C211B] border-[#4E5C4B]/20 hover:bg-[#E8DCC4]/60"
+                      : "bg-white text-[#1C211B] border-[#3D4A3A]/15 hover:bg-[#F4EFE6]/60"
                   }`}
                 >
                   {t.label}
@@ -3868,15 +4298,15 @@ export default function B2BPortalPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-            <div className="rounded-xl bg-white/80 border border-[#4E5C4B]/15 px-3 py-2">
+            <div className="rounded-xl bg-white/80 border border-[#3D4A3A]/12 px-3 py-2">
               <div className="text-[11px] text-[#4E5C4B]">Återanvändbara mallar</div>
               <div className="font-semibold text-[#1C211B] mt-0.5">{surveyTemplates.length} sparade</div>
             </div>
-            <div className="rounded-xl bg-white/80 border border-[#4E5C4B]/15 px-3 py-2">
+            <div className="rounded-xl bg-white/80 border border-[#3D4A3A]/12 px-3 py-2">
               <div className="text-[11px] text-[#4E5C4B]">Historiska mätningar</div>
               <div className="font-semibold text-[#1C211B] mt-0.5">{archivedSurveys.length} arkiverade</div>
             </div>
-            <div className="rounded-xl bg-white/80 border border-[#4E5C4B]/15 px-3 py-2">
+            <div className="rounded-xl bg-white/80 border border-[#3D4A3A]/12 px-3 py-2">
               <div className="text-[11px] text-[#4E5C4B]">Genomförda sessioner</div>
               <div className="font-semibold text-[#1C211B] mt-0.5">{archivedSessions.length} dokumenterade</div>
             </div>
@@ -3892,7 +4322,7 @@ export default function B2BPortalPage() {
                 surveyTemplates.map((tpl) => (
                   <div
                     key={tpl.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/90 border border-[#4E5C4B]/15 p-3 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/90 border border-[#3D4A3A]/12 p-3 text-xs"
                   >
                     <div className="min-w-0">
                       <div className="font-semibold text-[#1C211B]">{tpl.title}</div>
@@ -3920,7 +4350,7 @@ export default function B2BPortalPage() {
           {archiveTab === "surveys" && (
             <div className="space-y-2">
               {archivedSurveys.length === 0 ? (
-                <div className="rounded-xl bg-white/80 border border-[#4E5C4B]/15 p-3.5 text-xs text-[#4E5C4B] flex flex-wrap items-center justify-between gap-2">
+                <div className="rounded-xl bg-white/80 border border-[#3D4A3A]/12 p-3.5 text-xs text-[#4E5C4B] flex flex-wrap items-center justify-between gap-2">
                   <span>
                     Inga arkiverade enkäter ännu. Arkivera en mätning när utskicket är avslutat för att behålla historik och uppföljningsspår.
                   </span>
@@ -3936,7 +4366,7 @@ export default function B2BPortalPage() {
                 archivedSurveys.map((item) => (
                   <div
                     key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/90 border border-[#4E5C4B]/15 p-3 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/90 border border-[#3D4A3A]/12 p-3 text-xs"
                   >
                     <div className="min-w-0">
                       <div className="font-semibold text-[#1C211B]">{item.title}</div>
@@ -3952,7 +4382,7 @@ export default function B2BPortalPage() {
                         handleSelectB2bTab("matningar");
                         setSafetyStatusMsg(`Förberedde ny uppföljningsenkät baserad på "${item.title}".`);
                       }}
-                      className="px-3 py-1.5 rounded-lg border border-[#4E5C4B]/30 bg-white text-[#1C211B] text-xs font-medium hover:bg-[#E8DCC4]/60 transition shrink-0"
+                      className="px-3 py-1.5 rounded-lg border border-[#4E5C4B]/30 bg-white text-[#1C211B] text-xs font-medium hover:bg-[#F4EFE6]/60 transition shrink-0"
                     >
                       Skapa uppföljning
                     </button>
@@ -3965,7 +4395,7 @@ export default function B2BPortalPage() {
           {archiveTab === "sessions" && (
             <div className="space-y-2">
               {archivedSessions.length === 0 ? (
-                <div className="rounded-xl bg-white/80 border border-[#4E5C4B]/15 p-3.5 text-xs text-[#4E5C4B] flex flex-wrap items-center justify-between gap-2">
+                <div className="rounded-xl bg-white/80 border border-[#3D4A3A]/12 p-3.5 text-xs text-[#4E5C4B] flex flex-wrap items-center justify-between gap-2">
                   <span>
                     Inga sparade medarbetarsessioner ännu. Spara en puls- eller medarbetarsession för att bygga upp historik över samtal och beslut.
                   </span>
@@ -3981,7 +4411,7 @@ export default function B2BPortalPage() {
                 archivedSessions.map((s) => (
                   <div
                     key={s.id}
-                    className="rounded-xl bg-white/90 border border-[#4E5C4B]/15 p-3 text-xs space-y-1.5"
+                    className="rounded-xl bg-white/90 border border-[#3D4A3A]/12 p-3 text-xs space-y-1.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold text-[#1C211B]">{s.title}</span>
@@ -3996,7 +4426,7 @@ ${s.summary}`).catch(() => {});
                             }
                             setSuccessMsg(`Kopierade sammanfattningen för "${s.title}".`);
                           }}
-                          className="px-2.5 py-1 rounded-lg border border-[#4E5C4B]/30 bg-white text-[#1C211B] text-[11px] font-medium hover:bg-[#E8DCC4]/60 transition shrink-0"
+                          className="px-2.5 py-1 rounded-lg border border-[#4E5C4B]/30 bg-white text-[#1C211B] text-[11px] font-medium hover:bg-[#F4EFE6]/60 transition shrink-0"
                         >
                           Kopiera underlag
                         </button>
@@ -4012,122 +4442,7 @@ ${s.summary}`).catch(() => {});
         )}
 
                     {/* Liten chattbubbla i nedre högra hörnet för FALK B2B-hjälp */}
-          <div className="fixed bottom-5 right-5 z-30 flex flex-col items-end gap-2.5">
-            {b2bHelpOpen && (
-              <aside
-                aria-label="FALK B2B-chatt"
-                className="w-80 sm:w-96 bg-[#F7F2E8] border border-[#4E5C4B]/25 rounded-2xl p-4 space-y-3"
-              >
-                <div className="flex items-center justify-between gap-2 border-b border-[#4E5C4B]/15 pb-2">
-                  <div>
-                    <div className="text-xs font-bold text-[#1C211B]">FALK · B2B-hjälp</div>
-                    <div className="text-[11px] text-[#4E5C4B]">
-                      Hjälp med B2B-portalen · hänvisar till egen session vid privata teman
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setB2bHelpOpen(false)}
-                    className="px-2 py-1 rounded-lg border border-[#4E5C4B]/25 bg-white/80 text-[11px] font-medium text-[#1C211B] hover:bg-[#E8DCC4]/60 transition"
-                  >
-                    Stäng
-                  </button>
-                </div>
-
-                <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
-                  {b2bHelpMessages.map((msg, idx) => (
-                    <div
-                      key={idx}
-                      className={`rounded-xl p-2.5 text-xs leading-relaxed ${
-                        msg.role === "falk"
-                          ? "bg-white/95 border border-[#4E5C4B]/15 text-[#1C211B]"
-                          : "bg-[#3D4A3A] text-white ml-4"
-                      }`}
-                    >
-                      <div>{msg.text}</div>
-                      {msg.suggestPersonalSession && (
-                        <div className="mt-2 pt-2 border-t border-[#4E5C4B]/15">
-                          <a
-                            href="/?new_session=1"
-                            className="inline-block rounded-lg bg-[#3E5C3A] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#334d30] transition"
-                          >
-                            Starta ny session på ditt konto →
-                          </a>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const q = b2bHelpInput.trim();
-                    if (!q) return;
-                    const lower = q.toLowerCase();
-                    const isPersonalNonB2b =
-                      /(relation|partner|sambo|make|maka|dejting|ångest|depression|självkänsla|privat|familj|barn|sorg|terapi|min egen session|personlig)/i.test(
-                        lower
-                      ) && !/(b2b|enkät|kallelse|moderator|organisation|arbetsmiljö|roll|filter|påminnelse)/i.test(lower);
-
-                    let replyText =
-                      "I B2B-portalen kan du använda vänstermenyn för att filtrera sektioner, anpassa frågor (snabbval, flerval, fritext, obligatorisk flagga) i enkäterna, se anonym svarsstatistik (antal mottagare vs. besvarade) och öppna moderatorn (relation/privat samt Organisation – Team B2B) som medlem.";
-                    if (lower.includes("enkät") || lower.includes("kallelse") || lower.includes("svara")) {
-                      replyText =
-                        "Utskickade enkäter och kallelser landar i medlemmarnas Påminnelser. Man kan öppna, besvara och skicka in – och redigera sina svar så länge svarstiden inte har löpt ut.";
-                    } else if (lower.includes("moderator") || lower.includes("team b2b")) {
-                      replyText =
-                        "Både relations-/privatmoderatorn och Organisation – Team B2B är öppna för alla anslutna organisationsmedlemmar.";
-                    } else if (lower.includes("filter") || lower.includes("meny")) {
-                      replyText =
-                        "Filterlänkarna (Översikt & Uppföljning, Mätningar & Enkäter, Samtal & Ledarskap, Organisation & Integritet, Alla delar) sitter i den fasta menyn till vänster så du slipper skrolla upp.";
-                    } else if (isPersonalNonB2b) {
-                      replyText =
-                        "Det här låter som ett personligt eller privat samtalsämne som hör hemma i en egen session utanför B2B-portalen. Öppna en ny session på ditt eget konto så får du fullt stöd där.";
-                    }
-
-                    setB2bHelpMessages((prev) => [
-                      ...prev,
-                      { role: "user", text: q },
-                      {
-                        role: "falk",
-                        text: replyText,
-                        suggestPersonalSession: isPersonalNonB2b,
-                      },
-                    ]);
-                    setB2bHelpInput("");
-                  }}
-                  className="flex items-center gap-2 pt-1"
-                >
-                  <input
-                    type="text"
-                    value={b2bHelpInput}
-                    onChange={(e) => setB2bHelpInput(e.target.value)}
-                    placeholder="Fråga om B2B-portalen..."
-                    className="flex-1 rounded-xl border border-[#4E5C4B]/25 bg-white px-3 py-2 text-xs text-[#1C211B]"
-                  />
-                  <button
-                    type="submit"
-                    className="rounded-xl bg-[#4E5C4B] px-3 py-2 text-xs font-semibold text-white hover:bg-[#2D382B] transition shrink-0"
-                  >
-                    Skicka
-                  </button>
-                </form>
-              </aside>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setB2bHelpOpen((v) => !v)}
-              aria-label="Öppna eller stäng FALK B2B-chattbubbla"
-              className="flex items-center gap-2 rounded-full bg-[#4E5C4B] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#2D382B] transition"
-            >
-              <span>FALK</span>
-              <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px]">
-                {b2bHelpOpen ? "Stäng" : "B2B-hjälp"}
-              </span>
-            </button>
-          </div>
+          
         </div>
       </main>
     </div>
