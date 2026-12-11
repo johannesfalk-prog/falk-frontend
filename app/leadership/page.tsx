@@ -1741,6 +1741,15 @@ export default function WayjsLeadershipPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const [selectedTicketKey, setSelectedTicketKey] = useState<string | null>(null);
+  const [activePortalTab, setActivePortalTab] = useState<'oversikt' | 'organisationer' | 'feedback' | 'konsultation'>('oversikt');
+  const [cohortSearch, setCohortSearch] = useState('');
+  const [comparePrevYear, setComparePrevYear] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [authFormError, setAuthFormError] = useState<string | null>(null);
+  const [requiresLoginModule, setRequiresLoginModule] = useState(false);
 
   const loadLeadershipData = useCallback(async (token: string, selectedDays: number) => {
     setLoading(true);
@@ -1776,8 +1785,10 @@ export default function WayjsLeadershipPage() {
       );
       setLoopSummary(data.loop_summary && typeof data.loop_summary === 'object' ? data.loop_summary : null);
       setPrivacyMeta(data.privacy && typeof data.privacy === 'object' ? data.privacy : null);
-    } catch {
-      setErrorMsg('Nätverksfel vid hämtning av ledningsdata.');
+      setLastSyncedAt(new Date().toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    } catch (err) {
+      const detail = err instanceof Error && err.message ? ` (${err.message})` : '';
+      setErrorMsg(`Nätverksfel vid hämtning av ledningsdata mot ${BACKEND_BASE}${detail}.`);
     } finally {
       setLoading(false);
     }
@@ -1807,17 +1818,24 @@ export default function WayjsLeadershipPage() {
         }
 
         if (!user || !token) {
-          if (active) router.replace('/');
+          if (active) {
+            setRequiresLoginModule(true);
+            setLoading(false);
+          }
           return;
         }
 
         if (active) {
+          setRequiresLoginModule(false);
           setUserId(user.id);
           setAccessToken(token);
           await loadLeadershipData(token, days);
         }
       } catch {
-        if (active) router.replace('/');
+        if (active) {
+          setRequiresLoginModule(true);
+          setLoading(false);
+        }
       }
     }
 
@@ -1836,6 +1854,99 @@ export default function WayjsLeadershipPage() {
     );
   }
 
+  if (!authorized && requiresLoginModule) {
+    return (
+      <div className="min-h-screen bg-[radial-gradient(circle_at_top_right,#FBF8F1_0%,#F3EDE0_48%,#E9DFCC_100%)] text-[#1F241D] px-4 py-10 flex items-center justify-center">
+        <div className="w-full max-w-lg rounded-2xl border border-[#D8CEBA] bg-[#F5EFE3] p-6 sm:p-7 shadow-sm space-y-5">
+          <div className="space-y-1">
+            <p className="text-[11px] uppercase tracking-[0.14em] text-[#5B6756]">Wayjs Ledningsportal</p>
+            <h1 className="font-serif text-2xl text-[#1F241D]">Logga in</h1>
+            <p className="text-xs text-[#3F4A3C]">
+              Åtkomst kontrolleras mot Wayjs ledningsbehörighet.
+            </p>
+          </div>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setAuthFormError(null);
+              setAuthSubmitting(true);
+              try {
+                const { data, error } = await supabase.auth.signInWithPassword({
+                  email: authEmail.trim(),
+                  password: authPassword,
+                });
+                if (error || !data.session?.access_token || !data.session?.user) {
+                  setAuthFormError(error?.message || 'Kunde inte logga in med angivna uppgifter.');
+                  setAuthSubmitting(false);
+                  return;
+                }
+                setRequiresLoginModule(false);
+                setUserId(data.session.user.id);
+                setAccessToken(data.session.access_token);
+                await loadLeadershipData(data.session.access_token, days);
+              } catch {
+                setAuthFormError('Nätverksfel vid inloggning.');
+              } finally {
+                setAuthSubmitting(false);
+              }
+            }}
+            className="space-y-3.5"
+          >
+            <div>
+              <label htmlFor="leadership-login-email" className="block text-xs font-medium text-[#1F241D] mb-1">
+                E-postadress
+              </label>
+              <input
+                id="leadership-login-email"
+                type="email"
+                required
+                autoComplete="email"
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                placeholder="namn@wayjs.com"
+                className="w-full rounded-xl border border-[#D8CEBA] bg-white/90 px-3.5 py-2 text-sm text-[#1F241D] focus:outline-none focus:ring-2 focus:ring-[#3B4A37]/30"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="leadership-login-password" className="block text-xs font-medium text-[#1F241D] mb-1">
+                Lösenord
+              </label>
+              <input
+                id="leadership-login-password"
+                type="password"
+                required
+                autoComplete="current-password"
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full rounded-xl border border-[#D8CEBA] bg-white/90 px-3.5 py-2 text-sm text-[#1F241D] focus:outline-none focus:ring-2 focus:ring-[#3B4A37]/30"
+              />
+            </div>
+
+            {(authFormError || errorMsg) && (
+              <div className="rounded-xl bg-[#FBEAE3] border border-[#E5B8A5] px-3.5 py-2.5 text-xs text-[#7E3416]">
+                {authFormError || errorMsg}
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <button
+                type="submit"
+                disabled={authSubmitting}
+                className="rounded-xl bg-[#3B4A37] hover:bg-[#2F3C2C] disabled:opacity-60 text-[#F5F1E8] px-4 py-2 text-xs font-semibold transition cursor-pointer"
+              >
+                {authSubmitting ? 'Loggar in...' : 'Logga in'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+const activePeriodLabel = days === 365 ? '1 år' : `${days} dagar`;
   const a1 = stats?.a1_value_and_utility || {};
   const a2 = stats?.a2_flow_and_dropoff || {};
   const a3 = stats?.a3_trends_and_feedback || {};
@@ -1850,275 +1961,674 @@ export default function WayjsLeadershipPage() {
         Number(p.calibrations_count || 0)
     )
   );
-
+  const activeCurr = Number(a1.active_users_period ?? 0);
+  const activePrev = Number(a1.active_users_prev_period ?? 0);
+  const activeDelta = activeCurr - activePrev;
+  const returningUsers = Number(a1.returning_users_period ?? 0);
+  const returnRatePct = activeCurr > 0 ? Math.min(100, Math.round((returningUsers / activeCurr) * 100)) : 0;
+  const utilitySignalsPeriod =
+    Number(a1.insights?.insights_period ?? 0) +
+    Number(a1.calibrations?.calibrations_period ?? 0) +
+    Number(a1.goals?.goals_period ?? 0);
+  const signalsPerActiveUser = activeCurr > 0 ? (utilitySignalsPeriod / activeCurr).toFixed(1) : '0.0';
+  const totalConvsPeriod = Number(a2.conversations_period ?? 0);
+  const shortConvsPeriod = Number(a2.short_conversations_le_2_msgs ?? 0);
+  const shortConvSharePct = totalConvsPeriod > 0 ? Math.round((shortConvsPeriod / totalConvsPeriod) * 100) : 0;
   return (
-    <div className="min-h-screen bg-[#E8DCC4] text-[#1F241D] px-6 py-8">
-      <div className="max-w-6xl mx-auto space-y-8">
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1F241D]/15 pb-5">
-          <div>
-            <p className="text-xs uppercase tracking-widest opacity-65">Wayjs Ledningsstyrning</p>
-            <h1 className="text-2xl font-semibold">FALK Effekt, Statistik & Förbättringsåtgärder</h1>
-          </div>
-          <div className="flex items-center gap-3">
-            <select
-              aria-label="Tidsperiod"
-              value={days}
-              onChange={(e) => setDays(Number(e.target.value))}
-              className="rounded-lg border border-[#1F241D]/25 bg-white/70 px-3 py-1.5 text-sm"
-            >
-              <option value={7}>Senaste 7 dagarna</option>
-              <option value={30}>Senaste 30 dagarna</option>
-              <option value={90}>Senaste 90 dagarna</option>
-            </select>
-            <button
-              type="button"
-              onClick={() => router.push('/')}
-              className="rounded-lg border border-[#1F241D]/25 px-3 py-1.5 text-sm hover:bg-black/5"
-            >
-              Tillbaka till FALK
-            </button>
-          </div>
-        </header>
-
-        {errorMsg && (
-          <div className="rounded-xl border border-red-800/30 bg-red-900/10 p-4 text-sm">
-            {errorMsg}
-          </div>
-        )}
-
-        <section className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="rounded-xl border border-[#1F241D]/15 bg-white/60 p-4">
-            <p className="text-xs opacity-70">Aktiva användare (A1)</p>
-            <p className="text-2xl font-semibold mt-1">{a1.active_users_period ?? 0}</p>
-            <p className="text-xs opacity-65 mt-1">
-              Föregående period: {a1.active_users_prev_period ?? 0} • Återkommande:{' '}
-              {a1.returning_users_period ?? 0}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-[#1F241D]/15 bg-white/60 p-4">
-            <p className="text-xs opacity-70">Mål & Framsteg (A1)</p>
-            <p className="text-2xl font-semibold mt-1">{a1.goals?.goals_period ?? 0} nya</p>
-            <p className="text-xs opacity-65 mt-1">
-              Snittframsteg: {a1.goals?.avg_progress ?? 0}% • Slutförda: {a1.goals?.completed_goals ?? 0}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-[#1F241D]/15 bg-white/60 p-4">
-            <p className="text-xs opacity-70">Insikter & Kompass (A1)</p>
-            <p className="text-2xl font-semibold mt-1">
-              {(a1.insights?.insights_period ?? 0) + (a1.calibrations?.calibrations_period ?? 0)}
-            </p>
-            <p className="text-xs opacity-65 mt-1">
-              Insikter: {a1.insights?.insights_period ?? 0} • Kalibreringar:{' '}
-              {a1.calibrations?.calibrations_period ?? 0}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-[#1F241D]/15 bg-white/60 p-4">
-            <p className="text-xs opacity-70">Samtal & Drop-off (A2)</p>
-            <p className="text-2xl font-semibold mt-1">{a2.conversations_period ?? 0} samtal</p>
-            <p className="text-xs opacity-65 mt-1">
-              Snitt: {a2.avg_messages_per_conversation ?? 0} medd • Korta (≤2):{' '}
-              {a2.short_conversations_le_2_msgs ?? 0}
-            </p>
-          </div>
-        </section>
-
-        <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="rounded-xl border border-[#1F241D]/15 bg-white/60 p-5 space-y-3">
-            <h2 className="text-base font-semibold">Daglig samtalsaktivitet (A2 / A3)</h2>
-            <p className="text-xs opacity-70">Antal meddelanden per dag över vald period.</p>
-            <div className="h-44 flex items-end gap-1 pt-3 overflow-x-auto">
-              {series.map((pt) => {
-                const hPct = Math.max(4, Math.round((Number(pt.messages_count || 0) / maxMsgs) * 100));
-                return (
-                  <div
-                    key={pt.day}
-                    title={`${pt.day}: ${pt.messages_count} meddelanden, ${pt.conversations_count} samtal`}
-                    className="flex-1 min-w-[6px] flex flex-col items-center justify-end h-full"
-                  >
-                    <div
-                      style={{ height: `${hPct}%` }}
-                      className="w-full rounded-t bg-[#1F241D]/80"
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-[#1F241D]/15 bg-white/60 p-5 space-y-3">
-            <h2 className="text-base font-semibold">Daglig nytta: Mål, Insikter & Kalibrering (A1 / A3)</h2>
-            <p className="text-xs opacity-70">
-              Nya mål + insikter + kompasskalibreringar per dag.
-            </p>
-            <div className="h-44 flex items-end gap-1 pt-3 overflow-x-auto">
-              {series.map((pt) => {
-                const totalOut =
-                  Number(pt.goals_created_count || 0) +
-                  Number(pt.insights_created_count || 0) +
-                  Number(pt.calibrations_count || 0);
-                const hPct = Math.max(4, Math.round((totalOut / maxOutcomes) * 100));
-                return (
-                  <div
-                    key={pt.day}
-                    title={`${pt.day}: ${totalOut} nyttosignaler (mål ${pt.goals_created_count}, insikter ${pt.insights_created_count}, kalibrering ${pt.calibrations_count})`}
-                    className="flex-1 min-w-[6px] flex flex-col items-center justify-end h-full"
-                  >
-                    <div
-                      style={{ height: `${hPct}%` }}
-                      className="w-full rounded-t bg-[#3B5B45]"
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        <section className="rounded-xl border border-[#1F241D]/15 bg-white/65 p-5 space-y-4">
-          <h2 className="text-base font-semibold">Konkreta förbättringsförslag på åtgärder</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {recommendations.map((rec) => (
-              <div
-                key={rec.id}
-                className="rounded-lg border border-[#1F241D]/15 bg-[#E8DCC4]/45 p-4 space-y-1.5"
-              >
-                <div className="flex items-center justify-between text-xs opacity-75">
-                  <span>{rec.area}</span>
-                  <span className="uppercase font-medium">Prioritet: {rec.priority}</span>
-                </div>
-                <h3 className="font-semibold text-sm">{rec.title}</h3>
-                <p className="text-xs opacity-85">Observation: {rec.observation}</p>
-                <p className="text-xs font-medium">Åtgärd: {rec.recommended_action}</p>
+    <div className="w-full min-h-screen max-w-none m-0 p-0 overflow-x-clip">
+      <div className="w-full min-h-screen flex flex-col lg:flex-row bg-[#F2ECE1] text-[#1D241C]">
+          {/* B2B-inspirerad vänster sidopanel för Wayjs ledning */}
+          <aside className="w-full lg:w-[248px] shrink-0 bg-gradient-to-b from-[#42523D] via-[#3B4A37] to-[#2F3C2C] text-[#E6E2D8] flex flex-col justify-between p-5 shadow-[4px_0_24px_-12px_rgba(24,32,22,0.35)]">
+            <div className="space-y-6">
+              <div>
+                <p className="text-[11px] uppercase tracking-[0.14em] text-[#C8D0C2]">Wayjs Ledningsportal</p>
+                <p className="mt-1 font-serif text-lg text-white leading-snug">FALK Effekt &amp; Utvärdering</p>
+                <p className="mt-1 text-xs text-[#C8D0C2]">Endast behörig ledning</p>
               </div>
-            ))}
-          </div>
-        </section>
 
-        <section
-          aria-label="Senaste fritextfeedback till ledningen – ärendesystem"
-          className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
-        >
-          {/* Vänster: Senaste fritextfeedback till ledningen */}
-          <div className="lg:col-span-7 rounded-xl border border-[#1F241D]/15 bg-white/65 p-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold">Senaste fritextfeedback till ledningen</h2>
-              <span className="text-xs font-medium opacity-75">
-                {feedbackList.length} {feedbackList.length === 1 ? 'post' : 'poster'}
-              </span>
-            </div>
-
-            <div className="space-y-2.5 max-h-[28rem] overflow-y-auto pr-1">
-              {feedbackList.length === 0 ? (
-                <p className="text-xs opacity-70">Ingen fritextfeedback registrerad ännu.</p>
-              ) : (
-                feedbackList.map((item, idx) => {
-                  const ticketKey = item.id || `${idx}`;
-                  const isOpen = selectedTicketKey === ticketKey;
-                  const summaryText = item.feedback_text || item.comment || '';
+              <nav aria-label="Ledningsportalens vyer" className="space-y-1">
+                {[
+                  { key: 'oversikt', label: 'Översikt & Effektbevis' },
+                  { key: 'organisationer', label: 'Organisationer & Jämförelse' },
+                  { key: 'feedback', label: 'Feedback & Åtgärder' },
+                  { key: 'konsultation', label: 'Konsultation & Mervärde' },
+                ].map((tab) => {
+                  const active = activePortalTab === tab.key;
                   return (
-                    <div
-                      key={ticketKey}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => setSelectedTicketKey(isOpen ? null : ticketKey)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setSelectedTicketKey(isOpen ? null : ticketKey);
-                        }
-                      }}
-                      className={`rounded-lg border transition p-3 space-y-1.5 cursor-pointer ${
-                        isOpen
-                          ? 'border-[#4E5C4B] bg-[#E8DCC4]/75'
-                          : 'border-[#1F241D]/15 bg-[#E8DCC4]/40 hover:bg-[#E8DCC4]/65'
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setActivePortalTab(tab.key as typeof activePortalTab)}
+                      className={`w-full text-left px-3.5 py-2.5 rounded-xl text-[13.5px] transition cursor-pointer ${
+                        active
+                          ? 'bg-gradient-to-r from-[#65765E] to-[#586852] text-white font-medium ring-1 ring-inset ring-white/15'
+                          : 'text-[#DCE2D6] hover:bg-[#495944]/85 hover:text-white'
                       }`}
                     >
-                      <div className="flex items-center justify-between text-[11px] opacity-70">
-                        <span>
-                          Betyg:{' '}
-                          {item.rating === 'up'
-                            ? 'Positiv'
-                            : item.rating === 'down'
-                              ? 'Förbättring'
-                              : item.rating || 'ej angivet'}
-                        </span>
-                        <span>
-                          {item.created_at
-                            ? new Date(item.created_at).toLocaleString('sv-SE')
-                            : ''}
-                        </span>
-                      </div>
-                      <p className="text-xs whitespace-pre-wrap">{summaryText}</p>
-                      <p className="text-[11px] underline opacity-75">
-                        {isOpen ? 'Dölj ticket-kontext' : 'Visa ticket-kontext'}
-                      </p>
-                      {isOpen && (
-                        <div
-                          className="mt-2 pt-2 border-t border-[#1F241D]/15 text-[11px] space-y-2 opacity-90"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {item.message_excerpt ? (
-                            <div className="rounded-lg bg-[#1F241D]/[0.04] px-2.5 py-2 space-y-1">
-                              <p className="font-semibold text-[11px]">FALKs svar som feedbacken gäller:</p>
-                              <p className="whitespace-pre-wrap leading-relaxed">{item.message_excerpt}</p>
-                            </div>
-                          ) : (
-                            <p className="italic opacity-75">
-                              Inget FALK-svar bifogat som kontext på denna feedbackpost.
-                            </p>
-                          )}
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </nav>
 
-                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] opacity-80">
-                            <div className="space-y-0.5">
-                              {item.id && (
-                                <div className="flex items-center gap-2">
-                                  <span>Ticket-ID: {item.id}</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      navigator.clipboard?.writeText(String(item.id));
-                                      setCopiedId(String(item.id));
-                                      setTimeout(() => setCopiedId(null), 1500);
-                                    }}
-                                    className="underline hover:opacity-100"
-                                  >
-                                    {copiedId === String(item.id) ? 'Kopierat' : 'Kopiera'}
-                                  </button>
+              <div className="rounded-xl bg-white/10 border border-white/10 p-3.5 text-xs space-y-1.5">
+                <div className="font-semibold text-white">Integritet &amp; Kohort (k-anonymitet)</div>
+                <div className="text-[#DCE2D6]">
+                  Tröskel (k_min): <strong>{privacyMeta?.k_min ?? 5}</strong>
+                </div>
+                <div className="text-[#DCE2D6]">
+                  Kohortstorlek: <strong>{privacyMeta?.cohort_size ?? (a1.active_users_period ?? 0)}</strong>
+                </div>
+                <div className="text-[#DCE2D6]">
+                  Status: <strong>{privacyMeta?.k_anonymity_met === false ? 'Begränsad (< k_min)' : 'Aktiv / Aggregerad'}</strong>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-4 mt-6 border-t border-white/10 space-y-2 text-xs">
+              {userId && <div className="text-[#C8D0C2] truncate">Verifierat konto aktivt</div>}
+              <button
+                type="button"
+                onClick={() => router.push('/')}
+                className="w-full rounded-xl border border-white/20 bg-white/10 hover:bg-white/15 px-3 py-2 text-left text-white font-medium transition cursor-pointer"
+              >
+                Tillbaka till FALK
+              </button>
+            </div>
+          </aside>
+
+          {/* Huvudyta */}
+          <main className="flex-1 min-w-0 bg-[radial-gradient(circle_at_top_right,#FBF8F1_0%,#F3EDE0_48%,#E9DFCC_100%)] px-5 sm:px-8 py-6 space-y-6">
+            <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[#1F241D]/15 pb-5">
+              <div>
+                <p className="text-xs uppercase tracking-widest opacity-65">Wayjs Ledningsstyrning</p>
+                <h1 className="text-2xl font-serif font-semibold mt-0.5">
+                  FALK Effekt, Utvärdering &amp; Organisationsjämförelse
+                </h1>
+                <p className="text-xs opacity-75 mt-1">
+                  Följer upp om FALK fungerar, skapar faktisk nytta och hjälper användare och organisationer över{' '}
+                  {days === 365 ? '1 år' : `${days} dagar`}
+                  {comparePrevYear
+                    ? ` • Jämför med föregående år (${days === 365 ? '1 år' : `${days} dagar`})`
+                    : ''}.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <select
+                  aria-label="Tidsperiod"
+                  value={days}
+                  onChange={(e) => setDays(Number(e.target.value))}
+                  className="rounded-lg border border-[#1F241D]/25 bg-white/80 px-3 py-1.5 text-xs font-medium"
+                >
+                  <option value={7}>7 dagar</option>
+                  <option value={30}>30 dagar</option>
+                  <option value={90}>90 dagar</option>
+                  <option value={365}>1 år</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setComparePrevYear((prev) => !prev)}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    comparePrevYear
+                      ? 'border-[#3B4A37] bg-[#3B4A37] text-[#F5F1E8]'
+                      : 'border-[#1F241D]/25 bg-white/80 hover:bg-white text-[#1F241D]'
+                  }`}
+                >
+                  {comparePrevYear
+                    ? `Föregående år (${days === 365 ? '1 år' : `${days} dagar`}): På`
+                    : `Jämför föregående år (${days === 365 ? '1 år' : `${days} dagar`})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const exportPayload = {
+                      exported_at: new Date().toISOString(),
+                      days,
+                      privacy: privacyMeta,
+                      loop_summary: loopSummary,
+                      stats,
+                      recommendations,
+                      feedback_count: feedbackList.length,
+                    };
+                    const blob = new Blob([JSON.stringify(exportPayload, null, 2)], {
+                      type: 'application/json; charset=utf-8',
+                    });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `wayjs-leadership-${days}d.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(url);
+                  }}
+                  className="rounded-lg border border-[#1F241D]/25 bg-white/80 hover:bg-white px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
+                >
+                  Exportera JSON
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const csvRows = [
+                      ['period_days', 'active_users_current', 'active_users_previous', 'returning_users', 'goals_period', 'insights_period', 'calibrations_period', 'conversations_period', 'avg_messages_per_conversation', 'short_conversations_le_2', 'k_min', 'last_synced_at'],
+                      [
+                        String(days),
+                        String(activeCurr),
+                        String(activePrev),
+                        String(returningUsers),
+                        String(a1.goals?.goals_period ?? 0),
+                        String(a1.insights?.insights_period ?? 0),
+                        String(a1.calibrations?.calibrations_period ?? 0),
+                        String(a2.conversations_period ?? 0),
+                        String(a2.avg_messages_per_conversation ?? 0),
+                        String(a2.short_conversations_le_2_msgs ?? 0),
+                        String(privacyMeta?.k_min ?? 5),
+                        lastSyncedAt ?? '',
+                      ],
+                    ];
+                    const csvContent = csvRows
+                      .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(';'))
+                      .join('\n');
+                    const blob = new Blob([csvContent], { type: 'text/csv; charset=utf-8' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `wayjs-leadership-${days}d.csv`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(url);
+                  }}
+                  className="rounded-lg border border-[#1F241D]/25 bg-white/80 hover:bg-white px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
+                >
+                  Exportera CSV
+                </button>
+              </div>
+            </header>
+
+            {errorMsg && (
+              <div className="rounded-xl border border-red-800/30 bg-red-900/10 p-4 text-sm flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <p className="font-medium">{errorMsg}</p>
+                  <p className="text-xs opacity-75">
+                    Endpoint: <code className="font-mono">{BACKEND_BASE}/api/admin/wayjs-leadership</code>
+                    {lastSyncedAt ? ` • Senaste synk: ${lastSyncedAt}` : ''}
+                  </p>
+                </div>
+                {accessToken && (
+                  <button
+                    type="button"
+                    onClick={() => loadLeadershipData(accessToken, days)}
+                    className="rounded-lg border border-[#1F241D]/25 bg-white/85 hover:bg-white px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
+                  >
+                    Försök igen
+                  </button>
+                )}
+              </div>
+            )}
+
+            {activePortalTab === 'oversikt' && (
+              <div className="space-y-6">
+                <section aria-label="Nyckeltal" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                  <div className="rounded-[20px] border border-[#1F241D]/10 bg-[#EEDEC9] text-[#1F241D] px-4 py-3.5 shadow-[0_2px_10px_-6px_rgba(31,36,29,0.2)] flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <span className="h-11 w-11 shrink-0 rounded-full bg-[#E3CEB2]/80 border border-[#1F241D]/8 flex items-center justify-center text-[#7A654E]" aria-hidden="true">
+                        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
+                          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                          <circle cx="9" cy="7" r="4" />
+                          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                        </svg>
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[12px] font-medium text-[#1F241D]/70 truncate">Aktiva användare (A1)</p>
+                        <div className="flex items-baseline gap-2 mt-0.5">
+                          <span className="text-[28px] font-bold tracking-tight leading-none">{activeCurr}</span>
+                          <span className="text-[11px] font-medium text-[#1F241D]/60 truncate">
+                            {activeDelta >= 0 ? `+${activeDelta}` : activeDelta} vs föreg.
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <span className="h-6 w-6 shrink-0 rounded-full bg-[#F7EFE4]/60 border border-[#1F241D]/15 flex items-center justify-center text-xs text-[#1F241D]/70" aria-hidden="true">
+                      &rsaquo;
+                    </span>
+                  </div>
+
+                  <div className="rounded-[20px] border border-[#1F241D]/10 bg-[#C5D5C1] text-[#1F241D] px-4 py-3.5 shadow-[0_2px_10px_-6px_rgba(31,36,29,0.2)] flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <span className="h-11 w-11 shrink-0 rounded-full bg-[#B4C6B0]/80 border border-[#1F241D]/8 flex items-center justify-center text-[#455A41]" aria-hidden="true">
+                        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
+                          <circle cx="12" cy="12" r="9" />
+                          <circle cx="12" cy="12" r="4" />
+                          <path d="M12 3v3m0 12v3M3 12h3m12 0h3" />
+                        </svg>
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[12px] font-medium text-[#1F241D]/70 truncate">Mål &amp; Framsteg (A1)</p>
+                        <div className="flex items-baseline gap-2 mt-0.5">
+                          <span className="text-[28px] font-bold tracking-tight leading-none">{a1.goals?.goals_period ?? 0} nya</span>
+                          <span className="text-[11px] font-medium text-[#1F241D]/60 truncate">
+                            {a1.goals?.avg_progress ?? 0}% snitt
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <span className="h-6 w-6 shrink-0 rounded-full bg-[#E6EFE4]/60 border border-[#1F241D]/15 flex items-center justify-center text-xs text-[#1F241D]/70" aria-hidden="true">
+                      &rsaquo;
+                    </span>
+                  </div>
+
+                  <div className="rounded-[20px] border border-white/15 bg-[#C46A44] text-[#FBF7F2] px-4 py-3.5 shadow-[0_4px_14px_-6px_rgba(120,45,16,0.35)] flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <span className="h-11 w-11 shrink-0 rounded-full bg-[#B85E39] border border-white/15 flex items-center justify-center text-[#FBF7F2]" aria-hidden="true">
+                        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
+                          <path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z" />
+                        </svg>
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[12px] font-medium text-[#FBF7F2]/85 truncate">Insikter &amp; Kompass (A1)</p>
+                        <div className="flex items-baseline gap-2 mt-0.5">
+                          <span className="text-[28px] font-bold tracking-tight leading-none">{utilitySignalsPeriod}</span>
+                          <span className="text-[11px] font-medium text-[#FBF7F2]/75 truncate">
+                            {a1.insights?.insights_period ?? 0} insikter
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <span className="h-6 w-6 shrink-0 rounded-full bg-transparent border border-white/30 flex items-center justify-center text-xs text-[#FBF7F2]/90" aria-hidden="true">
+                      &rsaquo;
+                    </span>
+                  </div>
+
+                  <div className="rounded-[20px] border border-white/15 bg-[#3B4E37] text-[#F2EFE9] px-4 py-3.5 shadow-[0_4px_14px_-6px_rgba(20,28,18,0.4)] flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <span className="h-11 w-11 shrink-0 rounded-full bg-[#334430] border border-white/12 flex items-center justify-center text-[#E6E2D8]" aria-hidden="true">
+                        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
+                          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                        </svg>
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[12px] font-medium text-[#F2EFE9]/80 truncate">Samtal &amp; Drop-off (A2)</p>
+                        <div className="flex items-baseline gap-2 mt-0.5">
+                          <span className="text-[28px] font-bold tracking-tight leading-none">{a2.conversations_period ?? 0}</span>
+                          <span className="text-[11px] font-medium text-[#F2EFE9]/70 truncate">
+                            {a2.avg_messages_per_conversation ?? 0} snitt
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <span className="h-6 w-6 shrink-0 rounded-full bg-transparent border border-white/25 flex items-center justify-center text-xs text-[#F2EFE9]/85" aria-hidden="true">
+                      &rsaquo;
+                    </span>
+                  </div>
+                </section>
+
+                {/* Effekt- & nyttosammanfattning för ledningen */}
+                <section aria-label="Effektbevis och nyttoindikatorer" className="rounded-xl border border-[#1F241D]/15 bg-white/75 p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-base font-semibold">Effekt- &amp; nyttoutvärdering: Hjälper FALK användarna?</h2>
+                      <p className="text-xs opacity-70">
+                        Härledda effektmått från verifierad periodstatistik (A1/A2) för att bedöma faktisk nytta och friktion.
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-[#4E5C4B]/15 text-[#2E3B2C] px-3 py-1 text-xs font-semibold">
+                      Återkomstgrad: {returnRatePct}%
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                    <div className="rounded-lg border border-[#1F241D]/12 bg-[#E8DCC4]/35 p-3.5 space-y-1">
+                      <p className="font-semibold opacity-75">Nyttosignaler per aktiv användare</p>
+                      <p className="text-xl font-bold">{signalsPerActiveUser}</p>
+                      <p className="opacity-75">Mål + insikter + kalibreringar dividerat med aktiva användare i perioden.</p>
+                    </div>
+                    <div className="rounded-lg border border-[#1F241D]/12 bg-[#E8DCC4]/35 p-3.5 space-y-1">
+                      <p className="font-semibold opacity-75">Korta samtal / tidig drop-off (≤2 medd)</p>
+                      <p className="text-xl font-bold">{shortConvSharePct}%</p>
+                      <p className="opacity-75">{a2.short_conversations_le_2_msgs ?? 0} av {a2.conversations_period ?? 0} samtal i perioden.</p>
+                    </div>
+                    <div className="rounded-lg border border-[#1F241D]/12 bg-[#E8DCC4]/35 p-3.5 space-y-1">
+                      <p className="font-semibold opacity-75">Feedbackbalans (Positiv / Förbättring)</p>
+                      <p className="text-xl font-bold">
+                        {a1.feedback?.positive_feedback ?? 0} / {a1.feedback?.negative_feedback ?? 0}
+                      </p>
+                      <p className="opacity-75">Totalt {a1.feedback?.feedback_period ?? 0} registrerade feedbackmarkeringar i perioden.</p>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div className="rounded-xl border border-[#1F241D]/15 bg-white/60 p-5 space-y-3">
+                    <h2 className="text-base font-semibold">Daglig samtalsaktivitet (A2 / A3)</h2>
+                    <p className="text-xs opacity-70">Antal meddelanden per dag över vald period.</p>
+                    <div className="h-44 flex items-end gap-1 pt-3 overflow-x-auto">
+                      {series.map((pt) => {
+                        const hPct = Math.max(4, Math.round((Number(pt.messages_count || 0) / maxMsgs) * 100));
+                        return (
+                          <div
+                            key={pt.day}
+                            title={`${pt.day}: ${pt.messages_count} meddelanden, ${pt.conversations_count} samtal`}
+                            className="flex-1 min-w-[6px] flex flex-col items-center justify-end h-full"
+                          >
+                            <div
+                              style={{ height: `${hPct}%` }}
+                              className="w-full rounded-t bg-[#1F241D]/80"
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-[#1F241D]/15 bg-white/60 p-5 space-y-3">
+                    <h2 className="text-base font-semibold">Daglig nytta: Mål, Insikter &amp; Kalibrering (A1 / A3)</h2>
+                    <p className="text-xs opacity-70">
+                      Nya mål + insikter + kompasskalibreringar per dag.
+                    </p>
+                    <div className="h-44 flex items-end gap-1 pt-3 overflow-x-auto">
+                      {series.map((pt) => {
+                        const totalOut =
+                          Number(pt.goals_created_count || 0) +
+                          Number(pt.insights_created_count || 0) +
+                          Number(pt.calibrations_count || 0);
+                        const hPct = Math.max(4, Math.round((totalOut / maxOutcomes) * 100));
+                        return (
+                          <div
+                            key={pt.day}
+                            title={`${pt.day}: ${totalOut} nyttosignaler (mål ${pt.goals_created_count}, insikter ${pt.insights_created_count}, kalibrering ${pt.calibrations_count})`}
+                            className="flex-1 min-w-[6px] flex flex-col items-center justify-end h-full"
+                          >
+                            <div
+                              style={{ height: `${hPct}%` }}
+                              className="w-full rounded-t bg-[#3B5B45]"
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </section>
+              </div>
+            )}
+
+            {activePortalTab === 'organisationer' && (
+              <section aria-label="Organisationer och kohortjämförelse" className="rounded-2xl border border-[#1F241D]/12 bg-white/80 p-5 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F241D]/12 pb-3">
+                  <div>
+                    <h2 className="text-base font-semibold">Organisationer &amp; Kohortjämförelse</h2>
+                    <p className="text-xs opacity-70">
+                      Jämför periodkohorter, effektindikatorer (A1–A3) och integritetströskel (k &ge; {privacyMeta?.k_min ?? 5}) med full transparens.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={cohortSearch}
+                      onChange={(e) => setCohortSearch(e.target.value)}
+                      placeholder="Sök kohort eller signal..."
+                      aria-label="Sök kohort eller signal"
+                      className="rounded-lg border border-[#1F241D]/20 bg-white px-3 py-1.5 text-xs"
+                    />
+                    {accessToken && (
+                      <button
+                        type="button"
+                        onClick={() => loadLeadershipData(accessToken, days)}
+                        className="rounded-lg border border-[#1F241D]/20 bg-[#F2ECE1] hover:bg-[#E8DCC4] px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
+                      >
+                        Synka nu{lastSyncedAt ? ` (${lastSyncedAt})` : ''}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#1F241D]/12 bg-[#E8DCC4]/35 p-3.5 text-xs space-y-1">
+                  <p className="font-semibold">Datakälla, GDPR &amp; k-anonymitet (k = {privacyMeta?.k_min ?? 5})</p>
+                  <p className="opacity-80">
+                    RPC <code className="font-mono">get_wayjs_leadership_stats</code> levererar aggregerad plattforms-/periodsstatistik (A1–A3) utan enskilda personuppgifter. Kohorter under tröskeln <code className="font-mono">k &lt; {privacyMeta?.k_min ?? 5}</code> maskeras automatiskt för att förhindra baklängesidentifiering.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                  <div className="rounded-xl border border-[#1F241D]/12 bg-[#F7F3EA] p-4">
+                    <p className="text-[11px] uppercase tracking-wider opacity-65">Effektsignal / Aktiv (A1)</p>
+                    <p className="text-xl font-bold mt-1">{signalsPerActiveUser}</p>
+                    <p className="text-xs opacity-70 mt-0.5">Mål + insikter + kalibreringar per aktiv användare</p>
+                  </div>
+                  <div className="rounded-xl border border-[#1F241D]/12 bg-[#F7F3EA] p-4">
+                    <p className="text-[11px] uppercase tracking-wider opacity-65">Korta samtal &le; 2 medd (A2)</p>
+                    <p className="text-xl font-bold mt-1">{shortConvSharePct}%</p>
+                    <p className="text-xs opacity-70 mt-0.5">{shortConvsPeriod} av {totalConvsPeriod} samtal i vald period</p>
+                  </div>
+                  <div className="rounded-xl border border-[#1F241D]/12 bg-[#F7F3EA] p-4">
+                    <p className="text-[11px] uppercase tracking-wider opacity-65">Behörighets- &amp; integritetsläge</p>
+                    <p className="text-xl font-bold mt-1">k &ge; {privacyMeta?.k_min ?? 5}</p>
+                    <p className="text-xs opacity-70 mt-0.5">Endast verifierad Wayjs ledning ({userId ? 'session aktiv' : 'verifierad'})</p>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto rounded-xl border border-[#1F241D]/12">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-[#EFE9DC] border-b border-[#1F241D]/12 text-[#1F241D]/75">
+                        <th className="py-2.5 px-3 font-semibold">Kohort / Segment</th>
+                        <th className="py-2.5 px-3 font-semibold">Aktiva (A1)</th>
+                        <th className="py-2.5 px-3 font-semibold">Samtal (A2)</th>
+                        <th className="py-2.5 px-3 font-semibold">Nyttosignaler</th>
+                        <th className="py-2.5 px-3 font-semibold">k-anonymitet</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#1F241D]/10 bg-white/60">
+                      {[
+                        {
+                          name: `Föregående år (${days === 365 ? '1 år' : `${days} dagar`}) — Samma tidsperiod`,
+                          kMet: activePrev >= (privacyMeta?.k_min ?? 5),
+                          activeVal: activePrev >= (privacyMeta?.k_min ?? 5) ? String(activePrev) : `Maskerad (k < ${privacyMeta?.k_min ?? 5})`,
+                          convVal: comparePrevYear ? `Jämförelse aktiv (${days === 365 ? '1 år' : `${days} dagar`})` : 'Jämförelsebas',
+                          sigVal: `${activeDelta >= 0 ? `+${activeDelta}` : activeDelta} aktiva vs bas`,
+                        },
+                        {
+                          name: `Aktiv period (${days === 365 ? '1 år' : `${days} dagar`}) — Aggregerad plattform`,
+                          kMet: activeCurr >= (privacyMeta?.k_min ?? 5),
+                          activeVal: activeCurr >= (privacyMeta?.k_min ?? 5) ? String(activeCurr) : `Maskerad (k < ${privacyMeta?.k_min ?? 5})`,
+                          convVal: activeCurr >= (privacyMeta?.k_min ?? 5) ? String(totalConvsPeriod) : '—',
+                          sigVal: activeCurr >= (privacyMeta?.k_min ?? 5) ? String(utilitySignalsPeriod) : '—',
+                        },
+                        {
+                          name: `Föregående period (${days === 365 ? '1 år' : `${days} dagar`}) — Jämförelsebas`,
+                          kMet: activePrev >= (privacyMeta?.k_min ?? 5),
+                          activeVal: activePrev >= (privacyMeta?.k_min ?? 5) ? String(activePrev) : `Maskerad (k < ${privacyMeta?.k_min ?? 5})`,
+                          convVal: 'Jämförelsebas',
+                          sigVal: `${activeDelta >= 0 ? `+${activeDelta}` : activeDelta} aktiva`,
+                        },
+                        {
+                          name: 'Organisationsspecifik uppdelning (per kund/skola)',
+                          kMet: false,
+                          activeVal: 'Ej i RPC-payload',
+                          convVal: '—',
+                          sigVal: 'Kräver k >= 5 segment',
+                        },
+                      ]
+                        .filter((row) =>
+                          !cohortSearch.trim()
+                            ? true
+                            : `${row.name} ${row.activeVal} ${row.convVal} ${row.sigVal}`
+                                .toLowerCase()
+                                .includes(cohortSearch.trim().toLowerCase())
+                        )
+                        .map((row) => (
+                          <tr key={row.name}>
+                            <td className="py-2.5 px-3 font-medium">{row.name}</td>
+                            <td className="py-2.5 px-3">{row.activeVal}</td>
+                            <td className="py-2.5 px-3">{row.convVal}</td>
+                            <td className="py-2.5 px-3">{row.sigVal}</td>
+                            <td className="py-2.5 px-3">
+                              <span
+                                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                  row.kMet
+                                    ? 'bg-[#C5D5C1] text-[#1F241D]'
+                                    : 'bg-[#EEDEC9] text-[#5A4732]'
+                                }`}
+                              >
+                                {row.kMet ? `k ≥ ${privacyMeta?.k_min ?? 5} OK` : `k < ${privacyMeta?.k_min ?? 5} / Avvaktar`}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+
+            {activePortalTab === 'feedback' && (
+              <div className="space-y-6">
+                <section className="rounded-xl border border-[#1F241D]/15 bg-white/65 p-5 space-y-4">
+                  <h2 className="text-base font-semibold">Konkreta förbättringsförslag på åtgärder</h2>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {recommendations.map((rec) => (
+                      <div
+                        key={rec.id}
+                        className="rounded-lg border border-[#1F241D]/15 bg-[#E8DCC4]/45 p-4 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between text-xs opacity-75">
+                          <span>{rec.area}</span>
+                          <span className="uppercase font-medium">Prioritet: {rec.priority}</span>
+                        </div>
+                        <h3 className="font-semibold text-sm">{rec.title}</h3>
+                        <p className="text-xs opacity-85">Observation: {rec.observation}</p>
+                        <p className="text-xs font-medium">Åtgärd: {rec.recommended_action}</p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                <section
+                  aria-label="Senaste fritextfeedback till ledningen – ärendesystem"
+                  className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+                >
+                  {/* Vänster: Senaste fritextfeedback till ledningen */}
+                  <div className="lg:col-span-7 rounded-xl border border-[#1F241D]/15 bg-white/65 p-5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-base font-semibold">Senaste fritextfeedback till ledningen</h2>
+                      <span className="text-xs font-medium opacity-75">
+                        {feedbackList.length} {feedbackList.length === 1 ? 'post' : 'poster'}
+                      </span>
+                    </div>
+
+                    <div className="space-y-2.5 max-h-[28rem] overflow-y-auto pr-1">
+                      {feedbackList.length === 0 ? (
+                        <p className="text-xs opacity-70">Ingen fritextfeedback registrerad ännu.</p>
+                      ) : (
+                        feedbackList.map((item, idx) => {
+                          const ticketKey = item.id || `${idx}`;
+                          const isOpen = selectedTicketKey === ticketKey;
+                          const summaryText = item.feedback_text || item.comment || '';
+                          return (
+                            <div
+                              key={ticketKey}
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => setSelectedTicketKey(isOpen ? null : ticketKey)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  setSelectedTicketKey(isOpen ? null : ticketKey);
+                                }
+                              }}
+                              className={`rounded-lg border transition p-3 space-y-1.5 cursor-pointer ${
+                                isOpen
+                                  ? 'border-[#4E5C4B] bg-[#E8DCC4]/75'
+                                  : 'border-[#1F241D]/15 bg-[#E8DCC4]/40 hover:bg-[#E8DCC4]/65'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between text-[11px] opacity-70">
+                                <span>
+                                  Betyg:{' '}
+                                  {item.rating === 'up'
+                                    ? 'Positiv'
+                                    : item.rating === 'down'
+                                      ? 'Förbättring'
+                                      : item.rating || 'ej angivet'}
+                                </span>
+                                <span>
+                                  {item.created_at
+                                    ? new Date(item.created_at).toLocaleString('sv-SE')
+                                    : ''}
+                                </span>
+                              </div>
+                              <p className="text-xs whitespace-pre-wrap">{summaryText}</p>
+                              <p className="text-[11px] underline opacity-75">
+                                {isOpen ? 'Dölj ticket-kontext' : 'Visa ticket-kontext'}
+                              </p>
+                              {isOpen && (
+                                <div
+                                  className="mt-2 pt-2 border-t border-[#1F241D]/15 text-[11px] space-y-2 opacity-90"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {item.message_excerpt ? (
+                                    <div className="rounded-lg bg-[#1F241D]/[0.04] px-2.5 py-2 space-y-1">
+                                      <p className="font-semibold text-[11px]">FALKs svar som feedbacken gäller:</p>
+                                      <p className="whitespace-pre-wrap leading-relaxed">{item.message_excerpt}</p>
+                                    </div>
+                                  ) : (
+                                    <p className="italic opacity-75">
+                                      Inget FALK-svar bifogat som kontext på denna feedbackpost.
+                                    </p>
+                                  )}
+
+                                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] opacity-80">
+                                    <div className="space-y-0.5">
+                                      {item.id && (
+                                        <div className="flex items-center gap-2">
+                                          <span>Ticket-ID: {item.id}</span>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              navigator.clipboard?.writeText(String(item.id));
+                                              setCopiedId(String(item.id));
+                                              setTimeout(() => setCopiedId(null), 1500);
+                                            }}
+                                            className="underline hover:opacity-100"
+                                          >
+                                            {copiedId === String(item.id) ? 'Kopierat' : 'Kopiera'}
+                                          </button>
+                                        </div>
+                                      )}
+                                      {item.message_id && <p>Meddelande-ID: {item.message_id}</p>}
+                                      {item.session_id && <p>Samtal / Session: {item.session_id}</p>}
+                                      {item.context_mode && <p>Kontextläge: {item.context_mode}</p>}
+                                    </div>
+                                  </div>
                                 </div>
                               )}
-                              {item.message_id && <p>Meddelande-ID: {item.message_id}</p>}
-                              {item.session_id && <p>Samtal / Session: {item.session_id}</p>}
-                              {item.context_mode && <p>Kontextläge: {item.context_mode}</p>}
                             </div>
-                          </div>
-                        </div>
+                          );
+                        })
                       )}
                     </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
+                  </div>
 
-          {/* Höger: Kopia av Ärendehantering / Konsultationsärenden anpassad för Feedback */}
-          <FeedbackCaseManagementAside
-            feedbackList={feedbackList}
-            selectedTicketKey={selectedTicketKey}
-            onSelectTicketKey={setSelectedTicketKey}
-            copiedId={copiedId}
-            onCopyId={(idVal) => {
-              navigator.clipboard?.writeText(idVal);
-              setCopiedId(idVal);
-              setTimeout(() => setCopiedId(null), 1500);
-            }}
-          />
-        </section>
+                  {/* Höger: Ärendehantering för Feedback */}
+                  <FeedbackCaseManagementAside
+                    feedbackList={feedbackList}
+                    selectedTicketKey={selectedTicketKey}
+                    onSelectTicketKey={setSelectedTicketKey}
+                    copiedId={copiedId}
+                    onCopyId={(idVal) => {
+                      navigator.clipboard?.writeText(idVal);
+                      setCopiedId(idVal);
+                      setTimeout(() => setCopiedId(null), 1500);
+                    }}
+                  />
+                </section>
+              </div>
+            )}
 
-        <WayjsConsultationFunnelSection />
+            {activePortalTab === 'konsultation' && <WayjsConsultationFunnelSection />}
+          </main>
+        </div>
       </div>
-    </div>
   );
 }
