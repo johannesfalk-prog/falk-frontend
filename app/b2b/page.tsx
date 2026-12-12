@@ -1326,7 +1326,16 @@ export default function FalkB2BPortalPage() {
               const st = String(r?.status || "active").toLowerCase();
               return st !== "revoked" && st !== "inactive";
             });
-            if (activeAlt) memberFound = true;
+            if (activeAlt) {
+              memberFound = true;
+              const rawRole = String(activeAlt.role || "").toLowerCase();
+              if (rawRole.includes("admin")) detectedRole = "Admin";
+              else if (rawRole.includes("hr")) detectedRole = "HR / Arbetsmiljö";
+              else if (rawRole.includes("chef") || rawRole.includes("manager"))
+                detectedRole = "Chef / Teamledare";
+              else if (rawRole.includes("mod")) detectedRole = "Moderator";
+              else detectedRole = "Medarbetare";
+            }
           }
         }
 
@@ -2146,6 +2155,13 @@ export default function FalkB2BPortalPage() {
             <p className="text-xs text-[#4C5649] leading-relaxed">
               {authReason}
             </p>
+            {supabaseAuth.userId && (
+              <div className="rounded-xl bg-[#F3EDE0] border border-[#DFD5C3] px-3 py-2 text-[11px] text-[#3A4437] space-y-0.5">
+                <div><strong>Konto:</strong> {supabaseAuth.email || supabaseAuth.userId}</div>
+                <div><strong>Org-medlemskap (orgMemberFound):</strong> {supabaseAuth.orgMemberFound ? "Ja" : "Nej"}</div>
+                <div><strong>Aktivt säte/premium (hasActiveSeat):</strong> {supabaseAuth.hasActiveSeat ? "Ja" : "Nej"}</div>
+              </div>
+            )}
           </div>
 
           <form
