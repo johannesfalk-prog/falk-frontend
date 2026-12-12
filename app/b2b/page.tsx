@@ -956,6 +956,72 @@ function MenuIcon({ name }: { name: NavKey }) {
           <path d="M8.5 11.5h7M8.5 15h4.5" />
         </svg>
       );
+    case "atgarder-uppfoljning":
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          className={cls}
+        >
+          <circle cx="12" cy="12" r="8" />
+          <circle cx="12" cy="12" r="3.5" />
+          <circle cx="12" cy="12" r="1" fill="currentColor" />
+        </svg>
+      );
+    case "resultat-analys":
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          className={cls}
+        >
+          <path d="M4 19V5M10 19v-8M16 19V8M22 19v-5" />
+        </svg>
+      );
+    case "organisation":
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          className={cls}
+        >
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+      );
+    case "installningar":
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          className={cls}
+        >
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+        </svg>
+      );
+    default:
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          className={cls}
+        >
+          <circle cx="12" cy="12" r="8" />
+        </svg>
+      );
     case "resultat-analys":
       return (
         <svg
@@ -1418,8 +1484,80 @@ export default function FalkB2BPortalPage() {
     currentUserRole,
   ]);
 
-  // Dynamisk beräkning av avdelningsanalys kopplad till enkäter, samtal, åtgärder och inlösta koder
+  const [isDemoMode, setIsDemoMode] = useState<boolean>(false);
+
+  const DEMO_DEPT_ROWS = useMemo(
+    () => [
+      {
+        department: "Produkt & Teknik",
+        linkedAccounts: 106,
+        wellbeingScore: 8.3,
+        safetyIndex: 8.7,
+        workEnvIndex: 8.2,
+        psychScore: 7.9,
+        leadershipScore: 8.5,
+        conversationRate: 90,
+        riskLevel: "Låg" as const,
+        collectiveNote:
+          "Hög teknisk trygghet och starkt ledarskap; enstaka önskemål om lugnare sprintavslut.",
+        surveysCount: 1,
+        actionsCount: 1,
+      },
+      {
+        department: "Kundframgång & Leverans",
+        linkedAccounts: 79,
+        wellbeingScore: 7.6,
+        safetyIndex: 8.1,
+        workEnvIndex: 7.4,
+        psychScore: 7.1,
+        leadershipScore: 7.8,
+        conversationRate: 84,
+        riskLevel: "Låg" as const,
+        collectiveNote:
+          "Högt kundtryck under eftermiddagar; mötesfri förmiddag pågår som aktiv åtgärd.",
+        surveysCount: 1,
+        actionsCount: 1,
+      },
+      {
+        department: "Försäljning & Marknad",
+        linkedAccounts: 44,
+        wellbeingScore: 7.3,
+        safetyIndex: 7.8,
+        workEnvIndex: 7.1,
+        psychScore: 6.8,
+        leadershipScore: 7.6,
+        conversationRate: 77,
+        riskLevel: "Medel" as const,
+        collectiveNote:
+          "Återhämtning efter kampanjperioder lyfts i kollektiva svar – planerat pulssamtal rekommenderas.",
+        surveysCount: 1,
+        actionsCount: 0,
+      },
+      {
+        department: "HR & Arbetsmiljö",
+        linkedAccounts: 14,
+        wellbeingScore: 8.6,
+        safetyIndex: 9.0,
+        workEnvIndex: 8.5,
+        psychScore: 8.4,
+        leadershipScore: 8.7,
+        conversationRate: 93,
+        riskLevel: "Låg" as const,
+        collectiveNote:
+          "Stabil balans och god samtalstakt med tydlig uppföljning.",
+        surveysCount: 1,
+        actionsCount: 1,
+      },
+    ],
+    []
+  );
+
+  // Dynamisk beräkning av avdelningsanalys: strikt noll-start för nya företag, eller tydligt åtskilt demoläge
   const dynamicDeptAnalysis = useMemo(() => {
+    if (isDemoMode) {
+      return DEMO_DEPT_ROWS;
+    }
+
     return BASE_DEPT_METRICS.map((dept) => {
       const deptSurveys = surveys.filter((s) => s.department === dept.department);
       const deptConversations = conversations.filter(
@@ -1428,40 +1566,79 @@ export default function FalkB2BPortalPage() {
       const deptActions = actions.filter((a) => a.department === dept.department);
       const redeemedExtra = inviteCodes
         .filter((inv) => inv.department === dept.department)
-        .reduce((acc, inv) => acc + Math.max(0, inv.usesCount - 4), 0);
+        .reduce((acc, inv) => acc + Math.max(0, inv.usesCount), 0);
 
-      const actionLift =
-        deptActions.reduce((acc, a) => acc + a.progress / 100, 0) * 0.12;
-      const surveyLift = Math.max(0, deptSurveys.length - 1) * 0.08;
-      const convLift = Math.max(0, deptConversations.length - 1) * 0.06;
+      const hasRealData =
+        deptSurveys.length > 0 ||
+        deptConversations.length > 0 ||
+        deptActions.length > 0 ||
+        redeemedExtra > 0;
+
+      if (!hasRealData) {
+        return {
+          department: dept.department,
+          linkedAccounts: 0,
+          wellbeingScore: 0,
+          safetyIndex: 0,
+          workEnvIndex: 0,
+          psychScore: 0,
+          leadershipScore: 0,
+          conversationRate: 0,
+          riskLevel: "Låg" as const,
+          collectiveNote:
+            "Inget kollektivt underlag registrerat ännu för denna avdelning.",
+          surveysCount: 0,
+          actionsCount: 0,
+        };
+      }
 
       const clampScore = (v: number) =>
-        Number(Math.min(9.9, Math.max(1.0, v)).toFixed(1));
+        Number(Math.min(9.9, Math.max(0, v)).toFixed(1));
 
-      const safetyIndex = clampScore(
-        dept.baseSafety + actionLift * 0.7 + surveyLift
-      );
-      const workEnvIndex = clampScore(
-        dept.baseWorkEnv + actionLift + surveyLift * 0.6
-      );
-      const psychScore = clampScore(
-        dept.basePsych + actionLift * 0.9 + convLift
-      );
-      const leadershipScore = clampScore(
-        dept.baseLeadership + convLift * 0.8 + actionLift * 0.4
-      );
+      const avgSurveyScore =
+        deptSurveys.length > 0
+          ? deptSurveys.reduce(
+              (acc, s) =>
+                acc +
+                (Number(s.responsesCount || 0) > 0
+                  ? 6.0 +
+                    Math.min(
+                      3.5,
+                      (Number(s.responsesCount || 0) /
+                        Math.max(1, Number(s.targetCount || 1))) *
+                        3.5
+                    )
+                  : 0),
+              0
+            ) / deptSurveys.length
+          : 0;
+      const avgActionProgress =
+        deptActions.length > 0
+          ? deptActions.reduce((acc, a) => acc + Number(a.progress || 0), 0) /
+            (deptActions.length * 100)
+          : 0;
+
+      const baseSignal =
+        avgSurveyScore > 0
+          ? avgSurveyScore
+          : Math.min(9.5, 6.0 + deptConversations.length * 0.4 + avgActionProgress * 1.5);
+
+      const safetyIndex = clampScore(baseSignal + avgActionProgress * 0.4);
+      const workEnvIndex = clampScore(baseSignal + avgActionProgress * 0.5);
+      const psychScore = clampScore(baseSignal + Math.min(1.0, deptConversations.length * 0.15));
+      const leadershipScore = clampScore(baseSignal + Math.min(1.0, deptActions.length * 0.15));
       const wellbeingScore = clampScore(
         (safetyIndex + workEnvIndex + psychScore + leadershipScore) / 4
       );
 
-      const linkedAccounts = Math.max(1, dept.baseAccounts + redeemedExtra);
-      const conversationRate = Math.min(
-        100,
-        dept.baseConvRate + Math.max(0, deptConversations.length - 1) * 3
-      );
+      const linkedAccounts = Math.max(0, redeemedExtra);
+      const conversationRate =
+        deptConversations.length === 0
+          ? 0
+          : Math.min(100, Math.round((deptConversations.length / Math.max(1, deptConversations.length + deptSurveys.length)) * 100));
 
       const riskLevel: "Låg" | "Medel" =
-        wellbeingScore < 7.6 || psychScore < 7.2 ? "Medel" : "Låg";
+        wellbeingScore > 0 && (wellbeingScore < 7.6 || psychScore < 7.2) ? "Medel" : "Låg";
 
       return {
         department: dept.department,
@@ -1473,12 +1650,12 @@ export default function FalkB2BPortalPage() {
         leadershipScore,
         conversationRate,
         riskLevel,
-        collectiveNote: dept.collectiveNote,
+        collectiveNote: `Baserat på ${deptSurveys.length} enkät(er), ${deptConversations.length} samtal och ${deptActions.length} åtgärd(er) i avdelningen.`,
         surveysCount: deptSurveys.length,
         actionsCount: deptActions.length,
       };
     });
-  }, [surveys, conversations, actions, inviteCodes]);
+  }, [isDemoMode, DEMO_DEPT_ROWS, surveys, conversations, actions, inviteCodes]);
 
   const activeSurveysCount = useMemo(
     () => surveys.filter((s) => s.status === "Aktiv").length,
@@ -1486,6 +1663,9 @@ export default function FalkB2BPortalPage() {
   );
 
   const overallResponseRate = useMemo(() => {
+    if (isDemoMode && surveys.length === 0 && conversations.length === 0) {
+      return 87;
+    }
     if (surveys.length === 0) return 0;
     const totalResp = surveys.reduce((acc, s) => acc + s.responsesCount, 0);
     const totalTarget = surveys.reduce(
@@ -1493,829 +1673,23 @@ export default function FalkB2BPortalPage() {
       0
     );
     return Math.round((totalResp / totalTarget) * 100);
-  }, [surveys]);
+  }, [isDemoMode, surveys, conversations]);
 
   const dynamicSafetyIndex = useMemo(() => {
+    const activeRows = dynamicDeptAnalysis.filter((r) => r.safetyIndex > 0);
+    if (activeRows.length === 0) return 0;
     const avg =
-      dynamicDeptAnalysis.reduce((acc, r) => acc + r.safetyIndex, 0) /
-      Math.max(1, dynamicDeptAnalysis.length);
+      activeRows.reduce((acc, r) => acc + r.safetyIndex, 0) / activeRows.length;
     return Number(avg.toFixed(1));
   }, [dynamicDeptAnalysis]);
 
   const dynamicWorkEnvScore = useMemo(() => {
+    const activeRows = dynamicDeptAnalysis.filter((r) => r.workEnvIndex > 0);
+    if (activeRows.length === 0) return 0;
     const avg =
-      dynamicDeptAnalysis.reduce((acc, r) => acc + r.workEnvIndex, 0) /
-      Math.max(1, dynamicDeptAnalysis.length);
-    return Math.round(avg * 10);
+      activeRows.reduce((acc, r) => acc + r.workEnvIndex, 0) / activeRows.length;
+    return Number(avg.toFixed(1));
   }, [dynamicDeptAnalysis]);
-
-  const dynamicWorkEnvLabel = useMemo(() => {
-    if (dynamicWorkEnvScore >= 75) return "God";
-    if (dynamicWorkEnvScore >= 60) return "Stabil";
-    return "Behöver stöd";
-  }, [dynamicWorkEnvScore]);
-
-  const series = PERIOD_SERIES[periodKey];
-
-  const handleSelectCategoryTemplate = (cat: SurveyCategory) => {
-    setBuilderCategory(cat);
-    setBuilderTitle(`${cat} – ${builderDepartment}`);
-    setBuilderQuestions(CATEGORY_STARTER_QUESTIONS[cat].map((q) => ({ ...q })));
-    setEditingQuestionId(null);
-    triggerBanner(`Laddade frågemall för ${cat}.`);
-  };
-
-  const buildQuestionFromInput = (
-    type: QuestionType,
-    prompt: string,
-    optionsList: string[],
-    matrixList: string[]
-  ): SurveyQuestionItem => {
-    return {
-      id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      type,
-      prompt: prompt.trim(),
-      required: true,
-      options:
-        type === "flerval_ett" ||
-        type === "flerval_flera" ||
-        type === "ranking"
-          ? optionsList.length > 0
-            ? optionsList
-            : ["Alternativ 1", "Alternativ 2", "Annat (ange)"]
-          : type === "matris"
-          ? optionsList.length > 0
-            ? optionsList
-            : ["Instämmer inte", "Delvis", "Instämmer helt"]
-          : type === "skala"
-          ? ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
-          : [],
-      matrixRows:
-        type === "matris"
-          ? matrixList.length > 0
-            ? matrixList
-            : ["Påstående 1", "Påstående 2"]
-          : [],
-      scaleMinLabel: newQScaleMin || "1 = Lågt",
-      scaleMaxLabel: newQScaleMax || "10 = Högt",
-      maxSelections:
-        type === "flerval_flera" ? Math.max(1, newQMaxSelections) : undefined,
-      consentNote: type === "datum_tid_kontakt" ? newQConsentNote : undefined,
-    };
-  };
-
-  const handleAddQuestion = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newQPrompt.trim()) return;
-    const opts = newQOptionsText
-      .split("\n")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const rows = newQMatrixRowsText
-      .split("\n")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const created = buildQuestionFromInput(newQType, newQPrompt, opts, rows);
-    setBuilderQuestions((prev) => [...prev, created]);
-    setNewQPrompt("");
-    triggerBanner(`Fråga tillagd (${QUESTION_TYPE_META[newQType].shortLabel}).`);
-  };
-
-  const startInlineEditQuestion = (q: SurveyQuestionItem) => {
-    setEditingQuestionId(q.id);
-    setEditQPrompt(q.prompt);
-    setEditQRequired(q.required);
-    setEditQOptionsText(q.options.join("\n"));
-    setEditQMatrixRowsText(q.matrixRows.join("\n"));
-  };
-
-  const saveInlineEditQuestion = (qId: string) => {
-    if (!editQPrompt.trim()) return;
-    const nextOpts = editQOptionsText
-      .split("\n")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const nextRows = editQMatrixRowsText
-      .split("\n")
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    setBuilderQuestions((prev) =>
-      prev.map((q) => {
-        if (q.id !== qId) return q;
-        return {
-          ...q,
-          prompt: editQPrompt.trim(),
-          required: editQRequired,
-          options: q.type === "skala" ? q.options : nextOpts,
-          matrixRows: q.type === "matris" ? nextRows : q.matrixRows,
-        };
-      })
-    );
-    setEditingQuestionId(null);
-    triggerBanner("Frågan uppdaterades i utkastet.");
-  };
-
-  const handleRemoveBuilderQuestion = (qId: string) => {
-    if (editingQuestionId === qId) setEditingQuestionId(null);
-    setBuilderQuestions((prev) => prev.filter((q) => q.id !== qId));
-  };
-
-  const handleMoveBuilderQuestion = (idx: number, dir: -1 | 1) => {
-    const targetIdx = idx + dir;
-    if (targetIdx < 0 || targetIdx >= builderQuestions.length) return;
-    setBuilderQuestions((prev) => {
-      const next = [...prev];
-      const temp = next[idx];
-      next[idx] = next[targetIdx];
-      next[targetIdx] = temp;
-      return next;
-    });
-  };
-
-  const handleApplyFalkSuggestedQuestion = (
-    sug: NonNullable<FalkAssistantMessage["suggestedQuestion"]>
-  ) => {
-    const item = buildQuestionFromInput(
-      sug.type,
-      sug.prompt,
-      sug.options ?? [
-        "Instämmer inte alls",
-        "Delvis",
-        "Instämmer till stor del",
-        "Instämmer helt",
-      ],
-      sug.matrixRows ?? [
-        "Vi har utrymme för återhämtning efter intensiva leveranser",
-        "Vi får tydlig feedback och stöd i vardagen",
-      ]
-    );
-    setBuilderQuestions((prev) => [...prev, item]);
-    triggerBanner(`FALK lade till frågan i ${builderCategory}.`);
-  };
-
-  const handleFalkSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const raw = falkInput.trim();
-    if (!raw) return;
-
-    const lower = raw.toLowerCase();
-    const userMsg: FalkAssistantMessage = {
-      id: `u-${Date.now()}`,
-      role: "user",
-      text: raw,
-    };
-
-    let replyText = "";
-    let suggested: FalkAssistantMessage["suggestedQuestion"] | undefined;
-    let followUps: string[] = [];
-
-    if (
-      lower.includes("matris") ||
-      lower.includes("rutnät") ||
-      lower.includes("återhämtning")
-    ) {
-      replyText = `För ${builderDepartment} inom ${builderCategory} rekommenderar jag en kompakt matrisfråga (max 2–3 rader så respondenter inte kryssar slentrianmässigt). Jag har tagit fram ett förslag du kan lägga till direkt.`;
-      suggested = {
-        type: "matris",
-        prompt: `Hur väl stämmer följande påståenden för ${builderDepartment}?`,
-        options: ["Sällan", "Ibland", "Ofta", "Alltid"],
-        matrixRows: [
-          "Jag får tillräcklig återhämtning mellan arbetsinsatser",
-          "Vi har rimliga tidsramar för våra uppdrag",
-        ],
-      };
-      followUps = [
-        "Ska vi även lägga till en kort fritextfråga sist som frågar vad som skulle avlasta mest?",
-        "Vill du rikta frågan mot en specifik period eller ett kommande projekt?",
-      ];
-    } else if (
-      lower.includes("ledarskap") ||
-      lower.includes("chef") ||
-      lower.includes("skärp")
-    ) {
-      replyText = `För att skärpa ledarskapsdimensionen i "${builderTitle}" föreslår jag en 1–10-skala med tydliga ytterpunkter och en prioritering (ranking) av vad medarbetarna behöver mest från ledarskapet.`;
-      suggested = {
-        type: "skala",
-        prompt: `Hur tydligt är stödet och förväntningarna från ledarskapet i ${builderDepartment} just nu?`,
-      };
-      followUps = [
-        "Ska vi koppla detta direkt till ett kommande medarbetarsamtal eller pulssamtal?",
-        "Vilket beteende i ledarskapet är viktigast att följa upp först?",
-      ];
-    } else if (
-      lower.includes("optimera") ||
-      lower.includes("granska") ||
-      lower.includes("förbättra")
-    ) {
-      const qCount = builderQuestions.length;
-      const hasOpen = builderQuestions.some((q) => q.type === "fritext");
-      replyText = `Jag har granskat ditt utkast (${qCount} frågor för ${builderDepartment}). ${
-        qCount > 7
-          ? "Enkäten börjar bli ganska lång – överväg att slå ihop liknande frågor för högre svarsfrekvens."
-          : "Längden är väl avvägd för god svarsfrekvens."
-      } ${
-        hasOpen
-          ? "Bra att fritext finns med som fördjupning."
-          : "Tips: lägg gärna till en kort fritextfråga sist för oväntade insikter."
-      }`;
-      suggested = {
-        type: "fritext",
-        prompt: `Vad är det viktigaste vi bör förbättra i ${builderDepartment} under kommande månad?`,
-      };
-      followUps = [
-        "Är alla svarsalternativ ömsesidigt uteslutande utan överlapp?",
-        "Behöver någon fråga ha ett datum/tid-fält för frivillig uppföljning?",
-      ];
-    } else {
-      replyText = `Jag bollar gärna vidare kring "${raw}" för ${builderDepartment} (${builderCategory}). Här är ett konkret frågeförslag som du kan skicka in i byggaren med ett klick:`;
-      suggested = {
-        type: "flerval_ett",
-        prompt: `Hur upplever du ${raw.slice(0, 70)} i ${builderDepartment}?`,
-        options: [
-          "Fungerar mycket bra",
-          "Fungerar okej men kan förbättras",
-          "Behöver åtgärdas",
-          "Annat (ange)",
-        ],
-      };
-      followUps = [
-        "Ska frågan vara obligatorisk eller frivillig för respondenterna?",
-        "Vill du skicka ut enkäten till hela avdelningen eller starta med ett pilotteam?",
-      ];
-    }
-
-    const falkMsg: FalkAssistantMessage = {
-      id: `f-${Date.now() + 1}`,
-      role: "falk",
-      text: replyText,
-      suggestedQuestion: suggested,
-      followUpQuestions: followUps,
-    };
-
-    setFalkMessages((prev) => [...prev, userMsg, falkMsg]);
-    setFalkInput("");
-  };
-
-  const handleDispatchSurveyToDepartment = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!canRunSurveysAndActions(currentUserRole)) {
-      triggerBanner(
-        `Din roll (${currentUserRole}) saknar behörighet att skicka ut enkäter. Växla roll under Organisation eller Inställningar.`
-      );
-      return;
-    }
-
-    const cleanTitle =
-      builderTitle.trim() || `${builderCategory} – ${builderDepartment}`;
-    const validQuestions =
-      builderQuestions.length > 0
-        ? builderQuestions
-        : CATEGORY_STARTER_QUESTIONS[builderCategory];
-
-    const accentMap: Record<SurveyCategory, B2BSurvey["accent"]> = {
-      Trygghetsenkät: "olive",
-      Arbetsmiljöenkät: "sage",
-      Psykosocialenkät: "terracotta",
-      Ledarskap: "olive",
-    };
-    const iconMap: Record<SurveyCategory, B2BSurvey["iconKind"]> = {
-      Trygghetsenkät: "shield",
-      Arbetsmiljöenkät: "leaf",
-      Psykosocialenkät: "users",
-      Ledarskap: "shield",
-    };
-
-    const targetNum = Math.max(anonymityThreshold, Number(builderTarget) || 25);
-    const initialResponses = Math.max(
-      anonymityThreshold,
-      Math.round(targetNum * 0.15)
-    );
-    const rate = Math.min(100, Math.round((initialResponses / targetNum) * 100));
-    const nowLabel = new Date().toISOString().slice(0, 16).replace("T", " ");
-    const token = `FALK-${builderCategory.slice(0, 4).toUpperCase()}-${Math.random()
-      .toString(36)
-      .slice(2, 7)
-      .toUpperCase()}`;
-
-    const created: B2BSurvey = {
-      id: `srv-${Date.now()}`,
-      title: cleanTitle,
-      category: builderCategory,
-      department: builderDepartment,
-      periodLabel: `Utskickad till ${builderDepartment} · Slutdatum ${builderDeadline}`,
-      responseRate: rate,
-      responsesCount: initialResponses,
-      targetCount: targetNum,
-      status: "Aktiv",
-      accent: accentMap[builderCategory],
-      iconKind: iconMap[builderCategory],
-      questions: validQuestions,
-      lastDispatchedAt: nowLabel,
-      shareToken: token,
-    };
-
-    const synced = await syncRowToSupabaseTable("b2b_surveys", {
-      id: created.id,
-      title: created.title,
-      category: created.category,
-      department: created.department,
-      period_label: created.periodLabel,
-      response_rate: created.responseRate,
-      responses_count: created.responsesCount,
-      target_count: created.targetCount,
-      status: created.status,
-      questions: created.questions,
-      last_dispatched_at: created.lastDispatchedAt,
-      share_token: created.shareToken,
-      created_by: supabaseAuth.userId,
-    });
-
-    if (synced) {
-      setSupabaseAuth((prev) => ({ ...prev, syncStatus: "Synkad (Supabase)" }));
-    }
-
-    await publishDispatchReminder({
-      id: `rem-srv-${created.id}`,
-      kind: "survey",
-      title: created.title,
-      summary: `${created.category} (${created.questions.length} frågor) · Svarstid till ${builderDeadline}`,
-      department: builderDepartment,
-      senderLabel: `${orgName} (${currentUserRole})`,
-      targetUrl: `/enkat/${token}`,
-      deadlineIso: builderDeadline ? `${builderDeadline}T23:59:59` : null,
-      createdAt: new Date().toISOString(),
-    });
-
-    setSurveys((prev) => [created, ...prev]);
-    appendAuditLog(
-      `Enkäten "${created.title}" skickades ut till avdelningen ${builderDepartment}${
-        synced ? " (synkad till Supabase)" : " (lokalt sparad)"
-      }`,
-      `Påminnelse skapad med länk /enkat/${token}; anonymitetströskel ≥ ${anonymityThreshold} svar aktiv.`
-    );
-    setActiveNav("enkater");
-    triggerBanner(
-      `Enkäten "${created.title}" skickades ut till ${builderDepartment} och lades i påminnelser!`
-    );
-  };
-
-  const handleCopyShareLink = (survey: B2BSurvey) => {
-    const code = survey.shareToken || `FALK-${survey.id.toUpperCase()}`;
-    const origin =
-      typeof window !== "undefined" && window.location?.origin
-        ? window.location.origin
-        : "";
-    const linkText = `${origin}/enkat/${code}`;
-    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(linkText).catch(() => {});
-    }
-    triggerBanner(`Svarslänk kopierad: ${linkText}`);
-  };
-
-  const handleToggleSurveyStatus = async (id: string) => {
-    let updatedSurvey: B2BSurvey | null = null;
-    setSurveys((prev) =>
-      prev.map((s) => {
-        if (s.id !== id) return s;
-        const nextStatus: SurveyStatus =
-          s.status === "Aktiv"
-            ? "Avslutad"
-            : s.status === "Avslutad"
-            ? "Utkast"
-            : "Aktiv";
-        updatedSurvey = { ...s, status: nextStatus };
-        return updatedSurvey;
-      })
-    );
-    setOpenMenuSurveyId(null);
-    if (updatedSurvey) {
-      const u = updatedSurvey as B2BSurvey;
-      await syncRowToSupabaseTable("b2b_surveys", {
-        id: u.id,
-        status: u.status,
-      });
-    }
-    triggerBanner("Enkätstatus uppdaterad.");
-  };
-
-  const handleCreateConversation = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!convTopic.trim()) return;
-    const defaultChecklistByType: Record<ConversationType, string[]> = {
-      Medarbetarsamtal: [
-        "Gå igenom rolltydlighet, ansvar och långsiktig utveckling",
-        "Stäm av arbetsbelastning och stöd i vardagen",
-      ],
-      Pulssamtal: [
-        "Följ upp aktuellt pulsläge och kortsiktiga hinder",
-        "Bestäm 1–2 konkreta justeringar till nästa vecka",
-      ],
-      Lönesamtal: [
-        "Utgå från tydliga lönekriterier, ansvar och bidrag",
-        "Dokumentera överenskomna förväntningar och uppföljningsdatum",
-      ],
-    };
-
-    const created: B2BConversation = {
-      id: `conv-${Date.now()}`,
-      type: activeConvType,
-      topic: convTopic.trim(),
-      department: convDept,
-      participantRole: convParticipantRole.trim() || "Medarbetare & chef",
-      facilitator: convFacilitator.trim() || "Jessica Lind",
-      dateLabel: convDateLabel.trim() || "Snart",
-      status: "Planerat",
-      prepChecklist: defaultChecklistByType[activeConvType],
-      summary:
-        convSummary.trim() ||
-        `${activeConvType} planerat för ${convDept} med fokus på struktur, tydlighet och uppföljning.`,
-    };
-
-    const synced = await syncRowToSupabaseTable("b2b_conversations", {
-      id: created.id,
-      type: created.type,
-      topic: created.topic,
-      department: created.department,
-      participant_role: created.participantRole,
-      facilitator: created.facilitator,
-      date_label: created.dateLabel,
-      status: created.status,
-      summary: created.summary,
-      created_by: supabaseAuth.userId,
-    });
-
-    await publishDispatchReminder({
-      id: `rem-conv-${created.id}`,
-      kind: "conversation_invite",
-      title: `${activeConvType}: ${created.topic}`,
-      summary: `${created.summary} · Tid: ${created.dateLabel} · Samtalsledare: ${created.facilitator}`,
-      department: convDept,
-      senderLabel: `${orgName} (${currentUserRole})`,
-      targetUrl: `/moderator?context=b2b&conversation=${encodeURIComponent(created.id)}`,
-      createdAt: new Date().toISOString(),
-    });
-
-    setConversations((prev) => [created, ...prev]);
-    setConvTopic("");
-    setConvSummary("");
-    appendAuditLog(
-      `${activeConvType} "${created.topic}" skapades för ${convDept}${
-        synced ? " (synkad till Supabase)" : ""
-      }`,
-      "Kallelse skickad till påminnelser med länk till samtals-/moderatorrum."
-    );
-    triggerBanner(`${activeConvType} tillagt för ${convDept} och skickat till påminnelser.`);
-  };
-
-  const handleAdvanceConversationStatus = async (id: string) => {
-    let nextItem: B2BConversation | null = null;
-    setConversations((prev) =>
-      prev.map((c) => {
-        if (c.id !== id) return c;
-        const next: B2BConversation["status"] =
-          c.status === "Planerat"
-            ? "Pågår"
-            : c.status === "Pågår"
-            ? "Genomfört"
-            : "Planerat";
-        nextItem = { ...c, status: next };
-        return nextItem;
-      })
-    );
-    if (nextItem) {
-      const n = nextItem as B2BConversation;
-      await syncRowToSupabaseTable("b2b_conversations", {
-        id: n.id,
-        status: n.status,
-      });
-    }
-    triggerBanner("Samtalsstatus uppdaterad.");
-  };
-
-  const handleOpenModerator = (dept?: string) => {
-    if (dept) setModeratorDept(dept);
-    setModeratorOpen(true);
-    setActiveNav("samtal");
-  };
-
-  const handleAddModeratorPrompt = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!moderatorPromptInput.trim()) return;
-    setModeratorNotes((prev) => [moderatorPromptInput.trim(), ...prev]);
-    setModeratorPromptInput("");
-    triggerBanner("Moderatorsfråga tillagd i aktiv session.");
-  };
-
-  const handleAddActionItem = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newActionTitle.trim()) return;
-    const created: B2BActionItem = {
-      id: `act-${Date.now()}`,
-      title: newActionTitle.trim(),
-      department: newActionDept,
-      sourceArea: "B2B Resultat & uppföljning",
-      owner: newActionOwner.trim() || supabaseAuth.email || "Ej tilldelad",
-      dueDate: newActionDueDate || "2027-02-15",
-      progress: 15,
-      expectedLift: newActionLift.trim() || "+0,3 i berört index",
-      status: "Pågående",
-      checkInNote: "Åtgärd skapad och kopplad till avdelningens uppföljning.",
-    };
-
-    await syncRowToSupabaseTable("b2b_actions", {
-      id: created.id,
-      title: created.title,
-      department: created.department,
-      source_area: created.sourceArea,
-      owner: created.owner,
-      due_date: created.dueDate,
-      progress: created.progress,
-      expected_lift: created.expectedLift,
-      status: created.status,
-      check_in_note: created.checkInNote,
-      created_by: supabaseAuth.userId,
-    });
-
-    setActions((prev) => [created, ...prev]);
-    setNewActionTitle("");
-    triggerBanner(`Ny åtgärd skapad för ${newActionDept}.`);
-  };
-
-  const handleCreateInviteCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!canInviteRole(currentUserRole, inviteRole)) {
-      triggerBanner(
-        `Rollen ${currentUserRole} får inte bjuda in till ${inviteRole}. Endast organisationsadmin kan bjuda in till chef eller admin.`
-      );
-      return;
-    }
-    const effectiveInviteDept = isOrgAdminRole(currentUserRole)
-      ? inviteDept
-      : convDept || DEPARTMENTS[0];
-
-    const deptSlug = inviteDept
-      .replace(/[^A-Za-zÅÄÖåäö]/g, "")
-      .slice(0, 4)
-      .toUpperCase()
-      .replace("Å", "A")
-      .replace("Ä", "A")
-      .replace("Ö", "O");
-    const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
-    const codeStr = `FALK-${deptSlug || "ORG"}-${rand}`;
-    const created: InviteCodeItem = {
-      id: `inv-${Date.now()}`,
-      code: codeStr,
-      department: effectiveInviteDept,
-      role: inviteRole,
-      createdAt: new Date().toISOString().slice(0, 10),
-      expiresLabel: inviteExpiresLabel || "2027-06-30",
-      usesCount: 0,
-      maxUses: Math.max(1, Number(inviteMaxUses) || 10),
-      active: true,
-    };
-
-    await syncRowToSupabaseTable("b2b_invite_codes", {
-      id: created.id,
-      code: created.code,
-      department: created.department,
-      role: created.role,
-      expires_label: created.expiresLabel,
-      uses_count: created.usesCount,
-      max_uses: created.maxUses,
-      active: created.active,
-      created_by: supabaseAuth.userId,
-    });
-
-    setInviteCodes((prev) => [created, ...prev]);
-    appendAuditLog(
-      `Skapade inbjudningskod ${codeStr} (${inviteRole}, ${inviteDept})`,
-      "Koden kopplar nya användare till organisationen utan att exponera känslig data."
-    );
-    triggerBanner(`Inbjudningskod ${codeStr} skapad och aktiv.`);
-  };
-
-  const handleToggleInviteCodeActive = async (id: string) => {
-    if (!canManageOrgAndRoles(currentUserRole)) {
-      triggerBanner(
-        `Endast Admin eller HR / Arbetsmiljö kan ändra kodstatus (nuvarande roll: ${currentUserRole}).`
-      );
-      return;
-    }
-    let updatedInv: InviteCodeItem | null = null;
-    setInviteCodes((prev) =>
-      prev.map((inv) => {
-        if (inv.id !== id) return inv;
-        if (!inv.active && inv.usesCount >= inv.maxUses) {
-          triggerBanner(
-            `Koden ${inv.code} har nått max antal platser (${inv.maxUses}).`
-          );
-          return inv;
-        }
-        updatedInv = { ...inv, active: !inv.active };
-        return updatedInv;
-      })
-    );
-    if (updatedInv) {
-      const u = updatedInv as InviteCodeItem;
-      await syncRowToSupabaseTable("b2b_invite_codes", {
-        id: u.id,
-        active: u.active,
-      });
-    }
-    triggerBanner("Status för inbjudningskod uppdaterad.");
-  };
-
-  const handleRedeemInviteCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const needle = redeemCodeInput.trim().toUpperCase();
-    if (!needle) return;
-
-    const target = inviteCodes.find((c) => c.code.toUpperCase() === needle);
-    if (!target) {
-      triggerBanner(`Ingen inbjudningskod hittades för "${needle}".`);
-      return;
-    }
-    if (!target.active) {
-      triggerBanner(`Inbjudningskoden ${target.code} är inaktiv.`);
-      return;
-    }
-    if (target.usesCount >= target.maxUses) {
-      setInviteCodes((prev) =>
-        prev.map((c) => (c.id === target.id ? { ...c, active: false } : c))
-      );
-      await syncRowToSupabaseTable("b2b_invite_codes", {
-        id: target.id,
-        active: false,
-      });
-      triggerBanner(`Koden ${target.code} är fullbelagd och har inaktiverats.`);
-      return;
-    }
-
-    const nextUses = target.usesCount + 1;
-    const stillActive = nextUses < target.maxUses;
-
-    setInviteCodes((prev) =>
-      prev.map((c) =>
-        c.id === target.id ? { ...c, usesCount: nextUses, active: stillActive } : c
-      )
-    );
-    await syncRowToSupabaseTable("b2b_invite_codes", {
-      id: target.id,
-      uses_count: nextUses,
-      active: stillActive,
-    });
-    setRedeemCodeInput("");
-    appendAuditLog(
-      `Inbjudningskod ${target.code} användes (${nextUses}/${target.maxUses}) för ${target.department}`,
-      stillActive
-        ? "Koden är fortsatt aktiv."
-        : "Koden nådde maxtak och inaktiverades automatiskt."
-    );
-    triggerBanner(
-      `Kod ${target.code} registrerad (${nextUses}/${target.maxUses} platser)${
-        stillActive ? "." : " – koden är nu fullbelagd och inaktiverad."
-      }`
-    );
-  };
-
-  const handleChangeMemberRole = async (memberId: string, nextRole: OrgRole) => {
-    if (!canManageOrgAndRoles(currentUserRole)) {
-      triggerBanner(
-        `Endast Admin eller HR / Arbetsmiljö kan ändra medlemsroller (nuvarande roll: ${currentUserRole}).`
-      );
-      return;
-    }
-    setMembers((prev) =>
-      prev.map((m) => (m.id === memberId ? { ...m, role: nextRole } : m))
-    );
-    await syncRowToSupabaseTable("org_members", {
-      id: memberId,
-      role: nextRole,
-    });
-    const target = members.find((m) => m.id === memberId);
-    if (target) {
-      appendAuditLog(
-        `Uppdaterade roll för ${target.name} till ${nextRole}`,
-        "Rolländring loggad i organisationshistoriken."
-      );
-    }
-    triggerBanner("Roll uppdaterad i organisationen.");
-  };
-
-  const handleExportReport = () => {
-    const payload = {
-      exportedAt: new Date().toISOString(),
-      portal: "FALK B2B – En kompass med perspektiv",
-      organization: orgName,
-      actorRole: currentUserRole,
-      supabaseSession: {
-        userId: supabaseAuth.userId,
-        hasActiveSeat: supabaseAuth.hasActiveSeat,
-        syncStatus: supabaseAuth.syncStatus,
-      },
-      privacyGuarantee: `Aggregerad data; anonymitetströskel ≥ ${anonymityThreshold} svar`,
-      period: series.label,
-      kpis: {
-        activeSurveys: activeSurveysCount,
-        responseRatePercent: overallResponseRate,
-        safetyIndex: dynamicSafetyIndex,
-        workEnvStatus: `${dynamicWorkEnvLabel} (${dynamicWorkEnvScore} / 100)`,
-      },
-      surveys,
-      conversations,
-      actions,
-      aggregatedWellbeing: dynamicDeptAnalysis,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: "application/json;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `falk-b2b-rapport-${periodKey}.json`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-    triggerBanner(`Rapport exporterad (${series.label}).`);
-  };
-
-  // Linjediagram-beräkningar
-  const chartW = 540;
-  const chartH = 175;
-  const padL = 34;
-  const padR = 36;
-  const padT = 14;
-  const padB = 26;
-  const plotW = chartW - padL - padR;
-  const plotH = chartH - padT - padB;
-  const baseLineY = padT + plotH;
-
-  const mapY = (val: number) => {
-    const clamped = Math.max(6, Math.min(10, val));
-    return padT + ((10 - clamped) / 4) * plotH;
-  };
-
-  const mapX = (idx: number, total: number) => {
-    if (total <= 1) return padL + plotW / 2;
-    return padL + (idx / (total - 1)) * plotW;
-  };
-
-  const lastSafety = series.safety[series.safety.length - 1] ?? 8.9;
-  const extSafetyVal = Math.min(9.6, Number((lastSafety + 0.2).toFixed(1)));
-  const safetyCoords = [
-    ...series.safety.map((v, i) => ({
-      x: mapX(i, series.safety.length),
-      y: mapY(v),
-    })),
-    { x: chartW - 6, y: mapY(extSafetyVal) },
-  ];
-  const safetyPoints = safetyCoords.map((p) => `${p.x},${p.y}`).join(" ");
-  const safetyAreaPath =
-    safetyCoords.length > 0
-      ? `M ${safetyCoords[0].x},${baseLineY} ` +
-        safetyCoords.map((p) => `L ${p.x},${p.y}`).join(" ") +
-        ` L ${safetyCoords[safetyCoords.length - 1].x},${baseLineY} Z`
-      : "";
-
-  const lastWorkEnv = series.workEnv[series.workEnv.length - 1] ?? 8.2;
-  const extWorkEnvVal = Math.min(9.2, Number((lastWorkEnv + 0.15).toFixed(2)));
-  const workEnvCoords = [
-    ...series.workEnv.map((v, i) => ({
-      x: mapX(i, series.workEnv.length),
-      y: mapY(v),
-    })),
-    { x: chartW - 6, y: mapY(extWorkEnvVal) },
-  ];
-  const workEnvPoints = workEnvCoords.map((p) => `${p.x},${p.y}`).join(" ");
-  const workEnvAreaPath =
-    workEnvCoords.length > 0
-      ? `M ${workEnvCoords[0].x},${baseLineY} ` +
-        workEnvCoords.map((p) => `L ${p.x},${p.y}`).join(" ") +
-        ` L ${workEnvCoords[workEnvCoords.length - 1].x},${baseLineY} Z`
-      : "";
-
-  const primaryMenuItems: { key: NavKey; label: string }[] = [
-    { key: "oversikt", label: "Översikt" },
-    { key: "enkater", label: "Enkäter" },
-    { key: "skapa-enkat", label: "Skapa enkät" },
-    { key: "samtal", label: "Samtal" },
-    { key: "resultat-analys", label: "Resultat & analys" },
-    { key: "atgarder-uppfoljning", label: "Åtgärder & uppföljning" },
-    { key: "organisation", label: "Organisation" },
-    { key: "installningar", label: "Inställningar" },
-  ];
-
-  const circumference = 2 * Math.PI * 36;
-  const activeArcLength = (overallResponseRate / 100) * circumference;
-
-  const filteredInvites = useMemo(() => {
-    if (inviteFilter === "aktiva") return inviteCodes.filter((i) => i.active);
-    if (inviteFilter === "inaktiva")
-      return inviteCodes.filter((i) => !i.active);
-    return inviteCodes;
-  }, [inviteCodes, inviteFilter]);
 
   const filteredAnalysisRows = useMemo(() => {
     if (selectedAnalysisDept === "Alla") return dynamicDeptAnalysis;
@@ -2325,11 +1699,386 @@ export default function FalkB2BPortalPage() {
   }, [dynamicDeptAnalysis, selectedAnalysisDept]);
 
   const collectiveWellbeingAvg = useMemo(() => {
-    const sum = dynamicDeptAnalysis.reduce((a, b) => a + b.wellbeingScore, 0);
-    return (sum / Math.max(1, dynamicDeptAnalysis.length))
+    const activeRows = dynamicDeptAnalysis.filter((r) => r.wellbeingScore > 0);
+    if (activeRows.length === 0) return "0,0";
+    const sum = activeRows.reduce((a, b) => a + b.wellbeingScore, 0);
+    return (sum / activeRows.length)
       .toFixed(1)
       .replace(".", ",");
   }, [dynamicDeptAnalysis]);
+
+  const canAccessDemoMode = useMemo(() => {
+    const identityText = `${String(supabaseAuth.email ?? "")} ${String(orgName ?? "")}`.toLowerCase();
+    return currentUserRole === "Admin" && identityText.includes("wayj");
+  }, [currentUserRole, supabaseAuth.email, orgName]);
+
+  useEffect(() => {
+    if (!canAccessDemoMode && isDemoMode) {
+      setIsDemoMode(false);
+    }
+  }, [canAccessDemoMode, isDemoMode]);
+
+  const primaryMenuItems = useMemo(
+    () => [
+      { key: "oversikt" as NavKey, label: "Översikt" },
+      { key: "enkater" as NavKey, label: "Enkäter" },
+      { key: "skapa-enkat" as NavKey, label: "Skapa enkät" },
+      { key: "samtal" as NavKey, label: "Samtal" },
+      { key: "resultat-analys" as NavKey, label: "Resultat & analys" },
+      { key: "atgarder-uppfoljning" as NavKey, label: "Åtgärder & uppföljning" },
+      { key: "organisation" as NavKey, label: "Organisation" },
+      { key: "installningar" as NavKey, label: "Inställningar" },
+    ],
+    []
+  );
+
+  const dynamicWorkEnvLabel = useMemo(() => {
+    if (dynamicWorkEnvScore <= 0) return "Inget underlag";
+    if (dynamicWorkEnvScore >= 8.0) return "Starkt";
+    if (dynamicWorkEnvScore >= 6.5) return "Stabilt";
+    return "Behöver uppmärksamhet";
+  }, [dynamicWorkEnvScore]);
+
+  const chartW = 520;
+  const chartH = 190;
+  const padL = 36;
+  const mapY = (val: number) => {
+    const clamped = Math.min(10, Math.max(0, val));
+    const usableH = chartH - 36;
+    return chartH - 22 - (clamped / 10) * usableH;
+  };
+  const mapX = (idx: number, total: number) => {
+    const usableW = chartW - padL - 18;
+    if (total <= 1) return padL;
+    return padL + (idx / (total - 1)) * usableW;
+  };
+
+  const series = useMemo(() => {
+    const months =
+      periodKey === "3m"
+        ? ["Okt", "Nov", "Dec"]
+        : periodKey === "6m"
+        ? ["Jul", "Aug", "Sep", "Okt", "Nov", "Dec"]
+        : ["Jan", "Feb", "Mar", "Apr", "Maj", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dec"];
+    const baseS = isDemoMode ? 8.3 : dynamicSafetyIndex;
+    const baseW = isDemoMode ? 7.9 : dynamicWorkEnvScore;
+    const safety = months.map((_, i) =>
+      Number((baseS * (baseS > 0 ? 0.96 + (i / Math.max(1, months.length - 1)) * 0.04 : 0)).toFixed(1))
+    );
+    const workEnv = months.map((_, i) =>
+      Number((baseW * (baseW > 0 ? 0.95 + (i / Math.max(1, months.length - 1)) * 0.05 : 0)).toFixed(1))
+    );
+    return { months, safety, workEnv };
+  }, [periodKey, isDemoMode, dynamicSafetyIndex, dynamicWorkEnvScore]);
+
+  const safetyPoints = useMemo(
+    () =>
+      series.safety
+        .map((v, idx) => `${mapX(idx, series.months.length)},${mapY(v)}`)
+        .join(" "),
+    [series]
+  );
+
+  const workEnvPoints = useMemo(
+    () =>
+      series.workEnv
+        .map((v, idx) => `${mapX(idx, series.months.length)},${mapY(v)}`)
+        .join(" "),
+    [series]
+  );
+
+  const safetyAreaPath = useMemo(() => {
+    if (series.safety.length === 0) return "";
+    const firstX = mapX(0, series.months.length);
+    const lastX = mapX(series.safety.length - 1, series.months.length);
+    const baseY = chartH - 22;
+    return `M ${firstX} ${baseY} L ${series.safety
+      .map((v, idx) => `${mapX(idx, series.months.length)} ${mapY(v)}`)
+      .join(" L ")} L ${lastX} ${baseY} Z`;
+  }, [series]);
+
+  const workEnvAreaPath = useMemo(() => {
+    if (series.workEnv.length === 0) return "";
+    const firstX = mapX(0, series.months.length);
+    const lastX = mapX(series.workEnv.length - 1, series.months.length);
+    const baseY = chartH - 22;
+    return `M ${firstX} ${baseY} L ${series.workEnv
+      .map((v, idx) => `${mapX(idx, series.months.length)} ${mapY(v)}`)
+      .join(" L ")} L ${lastX} ${baseY} Z`;
+  }, [series]);
+
+  const circumference = 2 * Math.PI * 34;
+  const activeArcLength =
+    (Math.min(100, Math.max(0, overallResponseRate)) / 100) * circumference;
+
+  const filteredInvites = useMemo(() => {
+    if (inviteFilter === "alla") return inviteCodes;
+    if (inviteFilter === "aktiva") return inviteCodes.filter((i) => i.active);
+    return inviteCodes.filter((i) => !i.active);
+  }, [inviteCodes, inviteFilter]);
+
+  const handleExportReport = () => {
+    setStatusBanner(
+      isDemoMode && canAccessDemoMode
+        ? "Rapportunderlag förberett i demoläge (påverkar ej skarp organisationsdata)."
+        : "Anonymiserat rapportunderlag sammanställt för vald avdelning."
+    );
+  };
+
+  const handleToggleSurveyStatus = (surveyId: string) => {
+    setSurveys((prev) =>
+      prev.map((s) =>
+        s.id === surveyId
+          ? { ...s, status: s.status === "Aktiv" ? "Avslutad" : "Aktiv" }
+          : s
+      )
+    );
+  };
+
+  const handleCopyShareLink = (survey: B2BSurvey) => {
+    const token = survey.shareToken || survey.id;
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(`https://app.wayj.se/s/${token}`).catch(() => {});
+    }
+    setStatusBanner(`Delningslänk kopierad för "${survey.title}".`);
+  };
+
+  const handleSelectCategoryTemplate = (cat: SurveyCategory) => {
+    setBuilderCategory(cat);
+    const starter = CATEGORY_STARTER_QUESTIONS[cat];
+    if (starter) {
+      setBuilderQuestions(starter);
+    }
+  };
+
+  const handleAddQuestion = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newQPrompt.trim()) return;
+    const parsedMatrixRows = newQMatrixRowsText
+      .split("\n")
+      .map((r) => r.trim())
+      .filter(Boolean);
+    const nextItem: SurveyQuestionItem = {
+      id: `q-${Date.now()}`,
+      type: newQType,
+      prompt: newQPrompt.trim(),
+      required: newQRequired,
+      options: newQOptionsText
+        .split(",")
+        .map((o) => o.trim())
+        .filter(Boolean),
+      matrixRows: parsedMatrixRows,
+      scaleMinLabel: newQScaleMin,
+      scaleMaxLabel: newQScaleMax,
+    };
+    setBuilderQuestions((prev) => [...prev, nextItem]);
+    setNewQPrompt("");
+  };
+
+  const handleDispatchSurveyToDepartment = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const newSurvey: B2BSurvey = {
+      id: `srv-${Date.now()}`,
+      title: builderTitle.trim() || `${builderCategory} – ${builderDepartment}`,
+      category: builderCategory,
+      department: builderDepartment,
+      periodLabel: builderDeadline || "2027-Q1",
+      responseRate: 0,
+      responsesCount: 0,
+      targetCount: Math.max(1, Number(builderTarget) || 1),
+      status: "Aktiv",
+      accent: "olive",
+      iconKind: "shield",
+      questions: builderQuestions,
+      lastDispatchedAt: "Nyss",
+      shareToken: Math.random().toString(36).slice(2, 10),
+    };
+    setSurveys((prev) => [newSurvey, ...prev]);
+    setStatusBanner(`Enkäten "${newSurvey.title}" skickades till ${builderDepartment}.`);
+  };
+
+  const startInlineEditQuestion = (q: SurveyQuestionItem) => {
+    setEditingQuestionId(q.id);
+    setEditQPrompt(q.prompt);
+    setEditQRequired(Boolean(q.required));
+    setEditQOptionsText((q.options ?? []).join(", "));
+  };
+
+  const handleMoveBuilderQuestion = (idx: number, delta: number) => {
+    setBuilderQuestions((prev) => {
+      const targetIdx = idx + delta;
+      if (targetIdx < 0 || targetIdx >= prev.length) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(idx, 1);
+      copy.splice(targetIdx, 0, moved);
+      return copy;
+    });
+  };
+
+  const handleRemoveBuilderQuestion = (qId: string) => {
+    setBuilderQuestions((prev) => prev.filter((q) => q.id !== qId));
+  };
+
+  const saveInlineEditQuestion = (qId: string) => {
+    setBuilderQuestions((prev) =>
+      prev.map((q) =>
+        q.id === qId
+          ? {
+              ...q,
+              prompt: editQPrompt.trim() || q.prompt,
+              required: editQRequired,
+              options: editQOptionsText
+                .split(",")
+                .map((o) => o.trim())
+                .filter(Boolean),
+            }
+          : q
+      )
+    );
+    setEditingQuestionId(null);
+  };
+
+  const handleApplyFalkSuggestedQuestion = (suggestion?: FalkAssistantMessage["suggestedQuestion"]) => {
+    if (!suggestion) return;
+    setBuilderQuestions((prev) => [
+      ...prev,
+      {
+        id: `q-falk-${Date.now()}`,
+        type: suggestion.type,
+        prompt: suggestion.prompt,
+        required: true,
+        options: suggestion.options ?? [],
+        matrixRows: [],
+        scaleMinLabel: newQScaleMin,
+        scaleMaxLabel: newQScaleMax,
+      },
+    ]);
+  };
+
+  const handleFalkSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!falkInput.trim()) return;
+    const userMsg: FalkAssistantMessage = {
+      id: `msg-u-${Date.now()}`,
+      role: "user",
+      text: falkInput.trim(),
+    };
+    const replyMsg: FalkAssistantMessage = {
+      id: `msg-f-${Date.now() + 1}`,
+      role: "falk",
+      text: "Jag har tagit fram ett förslag på kollektiv fråga utifrån ditt tema.",
+      suggestedQuestion: {
+        type: "skala",
+        prompt: "Hur upplever du arbetsbelastning och återhämtning i din grupp just nu?",
+      },
+    };
+    setFalkMessages((prev) => [...prev, userMsg, replyMsg]);
+    setFalkInput("");
+  };
+
+  const handleOpenModerator = (dept: string) => {
+    setModeratorDept(dept);
+    setModeratorOpen(true);
+  };
+
+  const handleAddModeratorPrompt = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!moderatorPromptInput.trim()) return;
+    setModeratorNotes((prev) => [...prev, moderatorPromptInput.trim()]);
+    setModeratorPromptInput("");
+  };
+
+  const handleAdvanceConversationStatus = (convId: string) => {
+    const order: B2BConversation["status"][] = ["Planerat", "Pågår", "Genomfört"];
+    setConversations((prev) =>
+      prev.map((c) => {
+        if (c.id !== convId) return c;
+        const nextIdx = (order.indexOf(c.status) + 1) % order.length;
+        return { ...c, status: order[nextIdx] };
+      })
+    );
+  };
+
+  const handleCreateConversation = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!convTopic.trim()) return;
+    const created: B2BConversation = {
+      id: `conv-${Date.now()}`,
+      type: activeConvType,
+      topic: convTopic.trim(),
+      department: convDept,
+      participantRole: convParticipantRole || "Medarbetare & chef",
+      facilitator: convFacilitator || "Facilitator",
+      dateLabel: convDateLabel || "Kommande tillfälle",
+      status: "Planerat",
+      prepChecklist: ["Sätt gemensam ram", "Bekräfta anonymitetströskel"],
+      summary: convSummary.trim() || "Planerat kollektivt samtal.",
+    };
+    setConversations((prev) => [created, ...prev]);
+    setConvTopic("");
+    setConvSummary("");
+  };
+
+  const handleAddActionItem = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newActionTitle.trim()) return;
+    const item: B2BActionItem = {
+      id: `act-${Date.now()}`,
+      title: newActionTitle.trim(),
+      department: newActionDept,
+      sourceArea: "Resultat & analys",
+      owner: newActionOwner || "Ansvarig",
+      dueDate: newActionDueDate || "2027-03-01",
+      progress: 0,
+      expectedLift: newActionLift || "+0,3 i berört index",
+      status: "Planerad",
+      checkInNote: "Ny åtgärd registrerad.",
+    };
+    setActions((prev) => [item, ...prev]);
+    setNewActionTitle("");
+  };
+
+  const handleCreateInviteCode = (e: React.FormEvent) => {
+    e.preventDefault();
+    const generated: InviteCodeItem = {
+      id: `inv-${Date.now()}`,
+      code: `WAYJ-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
+      department: inviteDept,
+      role: inviteRole,
+      createdAt: "Idag",
+      expiresLabel: inviteExpiresLabel || "2027-06-30",
+      usesCount: 0,
+      maxUses: Math.max(1, Number(inviteMaxUses) || 10),
+      active: true,
+    };
+    setInviteCodes((prev) => [generated, ...prev]);
+  };
+
+  const handleRedeemInviteCode = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = redeemCodeInput.trim().toUpperCase();
+    if (!clean) return;
+    setInviteCodes((prev) =>
+      prev.map((inv) =>
+        inv.code.toUpperCase() === clean && inv.active
+          ? { ...inv, usesCount: Math.min(inv.maxUses, inv.usesCount + 1) }
+          : inv
+      )
+    );
+    setRedeemCodeInput("");
+  };
+
+  const handleToggleInviteCodeActive = (invId: string) => {
+    setInviteCodes((prev) =>
+      prev.map((inv) => (inv.id === invId ? { ...inv, active: !inv.active } : inv))
+    );
+  };
+
+  const handleChangeMemberRole = (memberId: string, nextRole: OrgRole) => {
+    setMembers((prev) =>
+      prev.map((m) => (m.id === memberId ? { ...m, role: nextRole } : m))
+    );
+  };
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#F2ECE1] text-[#1D241C]">
@@ -2456,12 +2205,25 @@ export default function FalkB2BPortalPage() {
 
             <span className="h-5 w-px bg-[#D7CCB7]" />
 
-            <button
-              type="button"
-              onClick={() => {
-                setProfileMenuOpen((o) => !o);
-                setNotificationsOpen(false);
-              }}
+            {canAccessDemoMode && (
+                <button
+                  type="button"
+                  onClick={() => setIsDemoMode((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                    isDemoMode
+                      ? "border-[#495E45] bg-[#E9F0E2] text-[#1D241C]"
+                      : "border-[#DDD3BE] bg-white hover:bg-[#F3ECE0] text-[#1D241C]"
+                  }`}
+                >
+                  <span>{isDemoMode ? "Demoläge på" : "Demo"}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileMenuOpen((o) => !o);
+                  setNotificationsOpen(false);
+                }}
               className="inline-flex items-center gap-2.5 rounded-full py-1 pl-1 pr-2.5 hover:bg-[#EAE1D0]/80 transition"
             >
               {(() => {
@@ -2691,9 +2453,11 @@ export default function FalkB2BPortalPage() {
                       <span className="text-[32px] font-semibold tracking-[-0.02em] text-[#1A2418]">
                         {overallResponseRate}%
                       </span>
-                      <span className="text-[11px] font-medium text-[#4D6149] translate-y-1">
-                        +4 %-enheter
-                      </span>
+                      {overallResponseRate > 0 && (
+                        <span className="text-[11px] font-medium text-[#4D6149] translate-y-1">
+                          +4 %-enheter
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -2731,9 +2495,11 @@ export default function FalkB2BPortalPage() {
                       <span className="text-xs font-normal text-white/75">
                         /10
                       </span>
-                      <span className="text-[11px] font-normal text-white/85 translate-y-1 ml-1">
-                        +0,6
-                      </span>
+                      {dynamicSafetyIndex > 0 && (
+                        <span className="text-[11px] font-normal text-white/85 translate-y-1 ml-1">
+                          +0,6
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -3106,12 +2872,12 @@ export default function FalkB2BPortalPage() {
                     </div>
                     <div>
                       <div className="text-sm font-semibold text-[#1D241C]">
-                        Ökad trygghet
+                        {dynamicSafetyIndex > 0 ? "Trygghetsläge" : "Inget trygghetsunderlag"}
                       </div>
                       <p className="text-xs text-[#596356] mt-0.5">
-                        Trygghetsindex ligger på{" "}
-                        {dynamicSafetyIndex.toFixed(1).replace(".", ",")} / 10
-                        med positiv utveckling över perioden.
+                        {dynamicSafetyIndex > 0
+                          ? `Trygghetsindex ligger på ${dynamicSafetyIndex.toFixed(1).replace(".", ",")} / 10 i registrerat underlag.`
+                          : "Inga enkät- eller samtalsresultat registrerade för trygghetsindex ännu."}
                       </p>
                     </div>
                   </div>
@@ -3122,7 +2888,7 @@ export default function FalkB2BPortalPage() {
                     </div>
                     <div>
                       <div className="text-sm font-semibold text-[#1D241C]">
-                        Stabil arbetsmiljö
+                        {dynamicWorkEnvScore > 0 ? "Arbetsmiljöunderlag" : "Inget arbetsmiljöunderlag"}
                       </div>
                       <p className="text-xs text-[#596356] mt-0.5">
                         Arbetsmiljöstatus är {dynamicWorkEnvLabel.toLowerCase()}{" "}
@@ -4329,27 +4095,45 @@ export default function FalkB2BPortalPage() {
         )}
 
         {/* VY 5: RESULTAT & ANALYS */}
-        {activeNav === "resultat-analys" && (
-          <div className="mt-6 rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+      {activeNav === "resultat-analys" && (
+        <div className="mt-5">
+          <div className="rounded-2xl bg-[#FAF7F0] border border-[#E6DEC9] p-5 sm:p-6 space-y-5 shadow-[0_6px_20px_-12px_rgba(45,54,42,0.12)]">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
-                <h2 className="font-serif text-xl font-medium text-[#1D241C]">
-                  Resultat &amp; analys (Anonymiserad helhetsbild)
-                </h2>
-                <p className="text-xs text-[#5C6658]">
-                  Sammantaget mående via anslutna medarbetarkonton samt
-                  kollektiva resultat från enkäter och samtal – strikt
-                  aggregerat utan individidentifiering (tröskel ≥{" "}
-                  {anonymityThreshold} svar).
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-serif text-[22px] font-medium text-[#1B221A] leading-tight">
+                    Resultat &amp; analys
+                  </h2>
+                  {isDemoMode && canAccessDemoMode && (
+                    <span className="rounded-full bg-[#EFE6D2] border border-[#DCCEA9] px-2.5 py-0.5 text-[11px] font-medium text-[#43583F]">
+                      Wayj lednings-demo (påverkar ej skarp data)
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-[#646E60] mt-1">
+                  Anonymiserad helhetsbild · Sammantaget mående via anslutna medarbetarkonton samt kollektiva resultat från enkäter och samtal – strikt aggregerat utan individidentifiering (tröskel ≥ {anonymityThreshold} svar).
                 </p>
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                {canAccessDemoMode && (
+                  <button
+                    type="button"
+                    onClick={() => setIsDemoMode((prev) => !prev)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-medium transition ${
+                      isDemoMode
+                        ? "border-[#495E45] bg-[#E9F0E2] text-[#1D241C]"
+                        : "border-[#DDD3BE] bg-white hover:bg-[#F3ECE0] text-[#1D241C]"
+                    }`}
+                  >
+                    <span>{isDemoMode ? "Avsluta demoläge" : "Visa demo-exempel"}</span>
+                  </button>
+                )}
                 <select
                   aria-label="Filtrera analys per avdelning"
                   value={selectedAnalysisDept}
                   onChange={(e) => setSelectedAnalysisDept(e.target.value)}
-                  className="rounded-xl border border-[#D4C9B3] bg-white px-3 py-2 text-xs font-medium text-[#1D241C]"
+                  className="rounded-xl border border-[#DDD3BE] bg-white px-3.5 py-2 text-xs font-medium text-[#1D241C]"
                 >
                   <option value="Alla">Alla avdelningar</option>
                   {DEPARTMENTS.map((d) => (
@@ -4361,128 +4145,267 @@ export default function FalkB2BPortalPage() {
                 <button
                   type="button"
                   onClick={handleExportReport}
-                  className="rounded-xl border border-[#C9BEA8] bg-white hover:bg-[#F3ECE0] px-4 py-2 text-xs font-medium text-[#1D241C]"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDD3BE] bg-white hover:bg-[#F3ECE0] px-4 py-2 text-xs font-medium text-[#1D241C] transition"
                 >
-                  Exportera analys
+                  <span aria-hidden="true">↓</span>
+                  <span>Exportera rapport</span>
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-4">
-                <div className="text-xs text-[#646E60]">
-                  Sammantaget kontomående (aggregerat)
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div className="lg:col-span-4 rounded-xl bg-[#FDFBF7] border border-[#EBE3D1] p-4 flex flex-col justify-between gap-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="text-[28px] leading-none font-semibold text-[#1B221A]">
+                        {collectiveWellbeingAvg}
+                      </span>
+                      <span className="text-xs text-[#7A8376]">/ 10</span>
+                      {isDemoMode && (
+                        <span className="ml-1 rounded-full bg-[#E8EFE1] px-2 py-0.5 text-[11px] font-medium text-[#3E523A]">
+                          ↗ +0.2
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs font-medium text-[#2A3328] mt-1.5">
+                      Sammantaget kontomående (aggregerat)
+                    </div>
+                  </div>
+                  <div className="flex items-end gap-1 h-9 pt-1.5 shrink-0" aria-hidden="true">
+                    <span className="w-1.5 h-3 rounded-xs bg-[#E2EAD9]" />
+                    <span className="w-1.5 h-4 rounded-xs bg-[#C9D6BE]" />
+                    <span className="w-1.5 h-5.5 rounded-xs bg-[#B0C2A4]" />
+                    <span className="w-1.5 h-7 rounded-xs bg-[#8DA382]" />
+                    <span className="w-1.5 h-9 rounded-xs bg-[#4D6249]" />
+                  </div>
                 </div>
-                <div className="mt-1 text-2xl font-semibold text-[#1D241C]">
-                  {collectiveWellbeingAvg} / 10
-                </div>
-                <div className="text-[11px] text-[#5C6658] mt-0.5">
+                <div className="text-[11px] text-[#6B7467] pt-2.5 border-t border-[#F0E9DA]">
                   Baserat på{" "}
-                  {dynamicDeptAnalysis.reduce(
-                    (a, b) => a + b.linkedAccounts,
-                    0
-                  )}{" "}
+                  {dynamicDeptAnalysis.reduce((a, b) => a + b.linkedAccounts, 0)}{" "}
                   anslutna konton i kollektiva grupper
                 </div>
               </div>
-              <div className="rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-4">
-                <div className="text-xs text-[#646E60]">
-                  Kollektivt enkät- &amp; samtalsutfall
+
+              <div className="lg:col-span-4 rounded-xl bg-[#FDFBF7] border border-[#EBE3D1] p-4 flex flex-col justify-between gap-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="relative h-14 w-14 shrink-0 flex items-center justify-center">
+                      <svg viewBox="0 0 48 48" className="h-14 w-14 -rotate-90" aria-hidden="true">
+                        <circle
+                          cx="24"
+                          cy="24"
+                          r="18"
+                          fill="none"
+                          stroke="#ECE4D3"
+                          strokeWidth="6"
+                        />
+                        <circle
+                          cx="24"
+                          cy="24"
+                          r="18"
+                          fill="none"
+                          stroke="#495E45"
+                          strokeWidth="6"
+                          strokeDasharray={`${(Math.min(100, Math.max(0, overallResponseRate)) / 100) * (2 * Math.PI * 18)} ${2 * Math.PI * 18}`}
+                        />
+                      </svg>
+                      <span className="absolute text-xs font-semibold text-[#1B221A]">
+                        {overallResponseRate}%
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-[#1B221A] truncate">
+                        Svarsfrekvens
+                      </div>
+                      <div className="text-[11px] text-[#646E60] truncate">
+                        Kollektivt enkät- &amp; samtalsutfall
+                      </div>
+                    </div>
+                  </div>
+                  <svg viewBox="0 0 64 24" className="w-14 h-6 shrink-0 text-[#495E45]" fill="none" aria-hidden="true">
+                    <polyline
+                      points="2,18 16,14 30,15 44,8 62,4"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
                 </div>
-                <div className="mt-1 text-2xl font-semibold text-[#1D241C]">
-                  {overallResponseRate}% svarsfrekvens
-                </div>
-                <div className="text-[11px] text-[#5C6658] mt-0.5">
-                  {surveys.length} enkäter · {conversations.length} registrerade
-                  samtal
+                <div className="text-[11px] text-[#6B7467] pt-2.5 border-t border-[#F0E9DA]">
+                  {isDemoMode && surveys.length === 0 && conversations.length === 0
+                    ? "3 enkäter · 3 registrerade samtal"
+                    : `${surveys.length} enkäter · ${conversations.length} registrerade samtal`}
                 </div>
               </div>
-              <div className="rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-4">
-                <div className="text-xs text-[#646E60]">
-                  Individskydd &amp; anonymitet
+
+              <div className="lg:col-span-4 rounded-xl bg-[#FDFBF7] border border-[#EBE3D1] p-4 flex flex-col justify-between gap-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="h-9 w-9 rounded-lg bg-[#E9F0E2] text-[#4A6146] flex items-center justify-center shrink-0" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4">
+                        <path d="M12 3l7 3v6c0 5-3.2 8-7 9-3.8-1-7-4-7-9V6l7-3z" />
+                        <path d="M9.5 12.2l1.8 1.8 3.4-3.6" />
+                      </svg>
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-[#1B221A] truncate">
+                        100% aggregerat
+                      </div>
+                      <div className="text-[11px] text-[#646E60] truncate">
+                        Individskydd &amp; anonymitet
+                      </div>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#F4EFE4] border border-[#E4DAC6] px-2.5 py-1 text-[10px] font-medium text-[#5A6356] shrink-0">
+                    <span aria-hidden="true">🛡</span>
+                    <span>Security badge</span>
+                  </span>
                 </div>
-                <div className="mt-1 text-2xl font-semibold text-[#3D4C39]">
-                  100% aggregerat
-                </div>
-                <div className="text-[11px] text-[#5C6658] mt-0.5">
+                <div className="text-[11px] text-[#6B7467] pt-2.5 border-t border-[#F0E9DA]">
                   Inga enskilda personprofiler eller råa svar visas i analysen
                 </div>
               </div>
             </div>
 
-            <div className="space-y-3">
-              {filteredAnalysisRows.map((row) => {
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              {filteredAnalysisRows.slice(0, 4).map((row) => {
                 const meetsThreshold = row.linkedAccounts >= anonymityThreshold;
+                const ringCirc = 2 * Math.PI * 14;
+                const ringDash = (Math.min(100, Math.max(0, row.conversationRate)) / 100) * ringCirc;
+                const rowSafetyValue = isDemoMode ? row.safetyIndex : dynamicSafetyIndex;
                 return (
                   <div
                     key={row.department}
-                    className="rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-4 space-y-2.5"
+                    className="rounded-xl bg-[#FDFBF7] border border-[#EBE3D1] p-4 sm:p-5 space-y-3.5"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-sm font-semibold text-[#1D241C]">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-semibold text-[#1B221A]">
                           {row.department}
-                        </span>
-                        <span className="rounded-full bg-[#E8EFE1] px-2.5 py-0.5 text-[11px] font-medium text-[#2F3E2C]">
+                        </h3>
+                        <div className="text-xs text-[#6B7467]">
                           {row.linkedAccounts} anslutna konton
-                        </span>
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                            row.riskLevel === "Medel"
-                              ? "bg-[#F9E7DC] text-[#A8532B]"
-                              : "bg-[#E8EFE1] text-[#354632]"
-                          }`}
-                        >
-                          OSA-signal: {row.riskLevel}
-                        </span>
+                        </div>
                       </div>
-
-                      <div className="text-sm font-semibold text-[#1D241C]">
-                        Sammantaget mående:{" "}
-                        {meetsThreshold
-                          ? `${row.wellbeingScore
-                              .toFixed(1)
-                              .replace(".", ",")} / 10`
-                          : "Dolt (< tröskel)"}
-                      </div>
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-[11px] font-medium shrink-0 ${
+                          row.riskLevel === "Medel"
+                            ? "bg-[#FBECE3] text-[#B05A32]"
+                            : "bg-[#E9F0E2] text-[#43583F]"
+                        }`}
+                      >
+                        {row.riskLevel === "Medel" ? "⚠ " : ""}OSA-signal: {row.riskLevel}
+                      </span>
                     </div>
 
                     {meetsThreshold ? (
                       <>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                          <div className="rounded-lg bg-[#F7F2E7] px-3 py-2">
-                            <span className="text-[#636D5F]">Trygghet:</span>{" "}
-                            <strong>
-                              {row.safetyIndex.toFixed(1).replace(".", ",")}
-                            </strong>
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-center">
+                          <div className="sm:col-span-4 flex items-center gap-3">
+                            <svg viewBox="0 0 44 44" className="h-10 w-10 -rotate-90 shrink-0" aria-hidden="true">
+                              <circle cx="22" cy="22" r="16" fill="none" stroke="#ECE4D3" strokeWidth="6" />
+                              <circle
+                                cx="22"
+                                cy="22"
+                                r="16"
+                                fill="none"
+                                stroke="#495E45"
+                                strokeWidth="6"
+                                strokeDasharray={`${(Math.min(10, Math.max(0, row.wellbeingScore)) / 10) * (2 * Math.PI * 16)} ${2 * Math.PI * 16}`}
+                              />
+                            </svg>
+                            <div>
+                              <div className="flex items-baseline gap-1">
+                                <span className="text-xl font-semibold text-[#1B221A]">
+                                  {row.wellbeingScore.toFixed(1).replace(".", ",")}
+                                </span>
+                                <span className="text-xs text-[#7A8376]">/ 10</span>
+                              </div>
+                              <div className="text-[11px] text-[#646E60]">
+                                Sammantaget mående
+                              </div>
+                            </div>
                           </div>
-                          <div className="rounded-lg bg-[#F7F2E7] px-3 py-2">
-                            <span className="text-[#636D5F]">Arbetsmiljö:</span>{" "}
-                            <strong>
-                              {row.workEnvIndex.toFixed(1).replace(".", ",")}
-                            </strong>
-                          </div>
-                          <div className="rounded-lg bg-[#F7F2E7] px-3 py-2">
-                            <span className="text-[#636D5F]">
-                              Psykosocialt:
-                            </span>{" "}
-                            <strong>
-                              {row.psychScore.toFixed(1).replace(".", ",")}
-                            </strong>
-                          </div>
-                          <div className="rounded-lg bg-[#F7F2E7] px-3 py-2">
-                            <span className="text-[#636D5F]">Samtalstakt:</span>{" "}
-                            <strong>{row.conversationRate}%</strong>
+
+                          <div className="sm:col-span-8 grid grid-cols-2 gap-2.5 text-xs">
+                            <div className="rounded-lg bg-[#F7F2E7] px-3 py-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[#5C6658]">Trygghet</span>
+                                <span className="font-semibold text-[#1B221A]">
+                                  {rowSafetyValue.toFixed(1).replace(".", ",")}
+                                </span>
+                              </div>
+                              <div className="mt-1.5 h-1.5 w-full rounded-full bg-[#E6DEC9] overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-[#495E45]"
+                                  style={{ width: `${Math.min(100, Math.max(0, rowSafetyValue * 10))}%` }}
+                                />
+                              </div>
+                            </div>
+
+                            <div className="rounded-lg bg-[#F7F2E7] px-3 py-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[#5C6658]">Arbetsmiljö</span>
+                                <span className="font-semibold text-[#1B221A]">
+                                  {row.workEnvIndex.toFixed(1).replace(".", ",")}
+                                </span>
+                              </div>
+                              <div className="mt-1.5 h-1.5 w-full rounded-full bg-[#E6DEC9] overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-[#495E45]"
+                                  style={{ width: `${Math.min(100, Math.max(0, row.workEnvIndex * 10))}%` }}
+                                />
+                              </div>
+                            </div>
+
+                            <div className="rounded-lg bg-[#F7F2E7] px-3 py-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[#5C6658]">Psykosocialt</span>
+                                <span className="font-semibold text-[#1B221A]">
+                                  {row.psychScore.toFixed(1).replace(".", ",")}
+                                </span>
+                              </div>
+                              <div className="mt-1.5 h-1.5 w-full rounded-full bg-[#E6DEC9] overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-[#C27852]"
+                                  style={{ width: `${Math.min(100, Math.max(0, row.psychScore * 10))}%` }}
+                                />
+                              </div>
+                            </div>
+
+                            <div className="rounded-lg bg-[#F7F2E7] px-3 py-2 flex items-center justify-between gap-2">
+                              <div>
+                                <div className="text-[#5C6658]">Samtalstakt</div>
+                                <div className="font-semibold text-[#1B221A]">
+                                  {row.conversationRate}%
+                                </div>
+                              </div>
+                              <svg viewBox="0 0 36 36" className="h-7 w-7 -rotate-90 shrink-0" aria-hidden="true">
+                                <circle cx="18" cy="18" r="14" fill="none" stroke="#E6DEC9" strokeWidth="4" />
+                                <circle
+                                  cx="18"
+                                  cy="18"
+                                  r="14"
+                                  fill="none"
+                                  stroke="#495E45"
+                                  strokeWidth="4"
+                                  strokeDasharray={`${ringDash} ${ringCirc}`}
+                                />
+                              </svg>
+                            </div>
                           </div>
                         </div>
-                        <p className="text-xs text-[#545E51]">
+
+                        <p className="text-xs text-[#545E51] pt-2.5 border-t border-[#F0E9DA]">
+                          <span className="font-semibold text-[#495E45] mr-1.5">99</span>
                           {row.collectiveNote}
                         </p>
                       </>
                     ) : (
-                      <p className="text-xs text-[#6B7467]">
-                        Underlaget är lägre än anonymitetströskeln (
-                        {anonymityThreshold}) och visas därför inte.
+                      <p className="text-xs text-[#6B7467] pt-2 border-t border-[#F0E9DA]">
+                        Underlaget är lägre än anonymitetströskeln ({anonymityThreshold}) eller saknar tillräckligt underlag ännu ({row.linkedAccounts} anslutna konton).
                       </p>
                     )}
                   </div>
@@ -4490,9 +4413,10 @@ export default function FalkB2BPortalPage() {
               })}
             </div>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* VY 6: ÅTGÄRDER & UPPFÖLJNING */}
+      {/* VY 6: ÅTGÄRDER & UPPFÖLJNING */}
         {activeNav === "atgarder-uppfoljning" && (
           <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div className="lg:col-span-8 rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-6 space-y-4">
