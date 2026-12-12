@@ -1305,9 +1305,9 @@ export default function FalkB2BPortalPage() {
 
         const { data: orgRows, error: orgErr } = await supabase
           .from("org_members")
-          .select("id, status, role")
+          .select("*")
           .eq("user_id", user.id)
-          .limit(5);
+          .limit(20);
 
         if (!orgErr && Array.isArray(orgRows) && orgRows.length > 0) {
           for (const rawRow of orgRows as Array<Record<string, unknown>>) {
@@ -1355,6 +1355,41 @@ export default function FalkB2BPortalPage() {
             }
           }
         }
+        const idsNeedingName = collectedOrgs
+          .filter((item: { id: string; name: string; role: OrgRole }) => item.name.startsWith("Organisation (") || item.name === "Organisation")
+          .map((item: { id: string; name: string; role: OrgRole }) => item.id)
+          .filter(Boolean);
+
+        if (idsNeedingName.length > 0) {
+          const nameById = new Map<string, string>();
+          for (const tbl of ["organizations", "orgs"]) {
+            try {
+              const { data: orgDictRows, error: orgDictErr } = await supabase
+                .from(tbl)
+                .select("*")
+                .in("id", idsNeedingName)
+                .limit(20);
+              if (!orgDictErr && Array.isArray(orgDictRows)) {
+                for (const dRow of orgDictRows as Array<Record<string, unknown>>) {
+                  const did = String(dRow.id || "").trim();
+                  const dname = String(
+                    dRow.name || dRow.org_name || dRow.organization_name || dRow.title || ""
+                  ).trim();
+                  if (did && dname) nameById.set(did, dname);
+                }
+              }
+            } catch {
+              // Ignorera om tabellen inte finns
+            }
+          }
+          if (nameById.size > 0) {
+            for (const item of collectedOrgs) {
+              const resolved = nameById.get(item.id);
+              if (resolved) item.name = resolved;
+            }
+          }
+        }
+
         setB2bOrgChoices(collectedOrgs);
 
         if (!memberFound) {
@@ -2669,10 +2704,12 @@ export default function FalkB2BPortalPage() {
                     <>Inte inloggad i Supabase</>
                   )}
                 </div>
-                {b2bOrgChoices.length > 1 && (
+                {b2bOrgChoices.length > 0 && (
                   <div className="py-1.5 border-b border-[#EAE2D3] space-y-1">
                     <div className="px-3 text-[10px] font-semibold uppercase tracking-wider text-[#6C7768]">
-                      Välj organisation ({b2bOrgChoices.length})
+                      {b2bOrgChoices.length > 1
+                        ? `Välj organisation (${b2bOrgChoices.length})`
+                        : "Aktiv organisation"}
                     </div>
                     {b2bOrgChoices.map((orgItem) => {
                       const isCurrentOrg = orgName === orgItem.name;
