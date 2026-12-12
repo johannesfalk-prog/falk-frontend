@@ -1367,18 +1367,19 @@ export default function FalkB2BPortalPage() {
           setCurrentUserRole(detectedRole);
         }
 
-        let seatActive = memberFound;
+        let hasPremiumSeat = memberFound;
         try {
           const { data: seatRpc, error: seatErr } = await supabase.rpc(
             "user_has_active_b2b_seat",
             { p_user_id: user.id }
           );
-          if (!seatErr && seatRpc === true) {
-            seatActive = true;
+          if (!seatErr && typeof seatRpc === "boolean") {
+            hasPremiumSeat = seatRpc;
           }
         } catch {
           // Behåll medlemsstatus om RPC inte är tillgänglig
         }
+        const seatActive = Boolean(memberFound && hasPremiumSeat);
 
         // Försök läsa ev. sparade enkäter från b2b_surveys om tabellen finns
         let remoteSynced = false;
@@ -2043,11 +2044,17 @@ export default function FalkB2BPortalPage() {
     setNewActionTitle("");
   };
 
+  const isOrgAdmin = currentUserRole === "Admin";
+
   const handleCreateInviteCode = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isOrgAdmin) {
+      setStatusBanner("Endast org_admin kan skapa promocodes för premium och organisationsmedlemskap.");
+      return;
+    }
     const generated: InviteCodeItem = {
       id: `inv-${Date.now()}`,
-      code: `WAYJ-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
+      code: `PROMO-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
       department: inviteDept,
       role: inviteRole,
       createdAt: "Idag",
@@ -2057,20 +2064,52 @@ export default function FalkB2BPortalPage() {
       active: true,
     };
     setInviteCodes((prev) => [generated, ...prev]);
+    setStatusBanner(`Promocode ${generated.code} skapad för ${orgName || "organisationen"} (premium + medlemskap).`);
   };
 
   const handleRedeemInviteCode = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = redeemCodeInput.trim().toUpperCase();
     if (!clean) return;
+    const matched = inviteCodes.find(
+      (inv) => inv.code.toUpperCase() === clean && inv.active && inv.usesCount < inv.maxUses
+    );
+    if (!matched) {
+      setStatusBanner("Koden är ogiltig, inaktiv eller har nått max antal platser.");
+      return;
+    }
+    const nextUses = matched.usesCount + 1;
     setInviteCodes((prev) =>
       prev.map((inv) =>
-        inv.code.toUpperCase() === clean && inv.active
-          ? { ...inv, usesCount: Math.min(inv.maxUses, inv.usesCount + 1) }
+        inv.id === matched.id
+          ? { ...inv, usesCount: nextUses, active: nextUses < inv.maxUses }
           : inv
       )
     );
+    const ownerOrg = orgName.trim() || "Aktiv organisation";
+    const memberEmail =
+      supabaseAuth.email || `medarbetare+${Date.now().toString().slice(-4)}@organisation.se`;
+    const memberName = memberEmail.split("@")[0] || "Ny medarbetare";
+    setMembers((prev) => [
+      {
+        id: `mem-${Date.now()}`,
+        name: memberName,
+        email: memberEmail,
+        department: matched.department,
+        role: matched.role,
+        status: "Aktiv (Premium)",
+        lastActive: "Nyss",
+      },
+      ...prev,
+    ]);
+    setOrgName(ownerOrg);
+    setSupabaseAuth((prev) => ({
+      ...prev,
+      hasActiveSeat: true,
+      orgMemberFound: true,
+    }));
     setRedeemCodeInput("");
+    setStatusBanner(`Kod ${matched.code} inlöst: premium aktiverat och medlemskap tilldelat i ${ownerOrg}.`);
   };
 
   const handleToggleInviteCodeActive = (invId: string) => {
@@ -2084,6 +2123,127 @@ export default function FalkB2BPortalPage() {
       prev.map((m) => (m.id === memberId ? { ...m, role: nextRole } : m))
     );
   };
+
+  if (!Boolean(supabaseAuth.userId && supabaseAuth.orgMemberFound && supabaseAuth.hasActiveSeat)) {
+    const authReason = !supabaseAuth.userId
+      ? "Logga in med ditt B2B-konto för att fortsätta till B2B-portalen."
+      : !supabaseAuth.orgMemberFound && !supabaseAuth.hasActiveSeat
+        ? "Kontot saknar både aktivt premium-konto och koppling till en organisation för B2B."
+        : !supabaseAuth.orgMemberFound
+          ? "Du har ett premium-konto, men är inte kopplad till en organisation. Organisationskoppling krävs för B2B."
+          : "Giltigt premium-konto samt organisationskoppling krävs för att komma in på B2B.";
+
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[radial-gradient(circle_at_top_right,#FBF8F1_0%,#F3EDE0_48%,#E9DFCC_100%)] px-4 py-10 text-[#1D241C]">
+        <div className="w-full max-w-md rounded-2xl bg-[#FAF7F0] border border-[#DFD5C3] p-6 sm:p-7 shadow-lg space-y-5">
+          <div className="space-y-1.5">
+            <p className="text-[11px] uppercase tracking-wider font-semibold text-[#5A6756]">
+              B2B-portal · Åtkomstkontroll
+            </p>
+            <h1 className="text-xl font-semibold text-[#1D241C]">
+              Logga in på B2B
+            </h1>
+            <p className="text-xs text-[#4C5649] leading-relaxed">
+              {authReason}
+            </p>
+          </div>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setB2bLoginError(null);
+              if (!b2bLoginEmail.trim() || !b2bLoginPassword) {
+                setB2bLoginError("Ange både e-postadress och lösenord.");
+                return;
+              }
+              setB2bLoginLoading(true);
+              try {
+                const { error } = await supabase.auth.signInWithPassword({
+                  email: b2bLoginEmail.trim(),
+                  password: b2bLoginPassword,
+                });
+                if (error) {
+                  setB2bLoginError(error.message || "Kunde inte logga in på B2B.");
+                } else {
+                  setB2bLoginPassword("");
+                }
+              } catch {
+                setB2bLoginError("Nätverksfel vid inloggning på B2B.");
+              } finally {
+                setB2bLoginLoading(false);
+              }
+            }}
+            className="space-y-3.5"
+          >
+            <div>
+              <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                E-post
+              </label>
+              <input
+                type="email"
+                autoComplete="email"
+                value={b2bLoginEmail}
+                onChange={(e) => setB2bLoginEmail(e.target.value)}
+                placeholder="namn@foretag.se"
+                className="w-full rounded-xl border border-[#D8CEBA] bg-white px-3.5 py-2 text-xs text-[#1D241C] focus:outline-none focus:ring-2 focus:ring-[#495E45]/30"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#2A3328] mb-1">
+                Lösenord
+              </label>
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={b2bLoginPassword}
+                onChange={(e) => setB2bLoginPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full rounded-xl border border-[#D8CEBA] bg-white px-3.5 py-2 text-xs text-[#1D241C] focus:outline-none focus:ring-2 focus:ring-[#495E45]/30"
+              />
+            </div>
+            {b2bLoginError && (
+              <p className="text-xs text-[#9E2A2B]">{b2bLoginError}</p>
+            )}
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <button
+                type="submit"
+                disabled={b2bLoginLoading}
+                className="w-full rounded-xl bg-[#495E45] hover:bg-[#3B4E38] disabled:opacity-60 text-white px-4 py-2.5 text-xs font-medium transition"
+              >
+                {b2bLoginLoading ? "Loggar in..." : "Logga in på B2B"}
+              </button>
+            </div>
+          </form>
+
+          {supabaseAuth.userId && (
+            <div className="pt-3 border-t border-[#E6DEC8] flex items-center justify-between gap-2 text-[11px] text-[#535E50]">
+              <span className="truncate">Inloggad som {supabaseAuth.email || supabaseAuth.userId}</span>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await supabase.auth.signOut();
+                  } catch {
+                    // Ignorera signOut-fel
+                  }
+                  setSupabaseAuth({
+                    userId: null,
+                    email: null,
+                    hasActiveSeat: false,
+                    orgMemberFound: false,
+                    syncStatus: "Initierar",
+                  });
+                }}
+                className="underline font-medium text-[#2A3328] shrink-0"
+              >
+                Logga ut
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#F2ECE1] text-[#1D241C]">
@@ -4789,9 +4949,11 @@ export default function FalkB2BPortalPage() {
                 </div>
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#3D4C39] hover:bg-[#313E2E] text-white px-4 py-2 text-xs font-medium h-[34px]"
+                  disabled={!isOrgAdmin}
+                  title={!isOrgAdmin ? "Endast org_admin kan skapa promocodes" : undefined}
+                  className="rounded-xl bg-[#3D4C39] hover:bg-[#313E2E] disabled:opacity-50 text-white px-4 py-2 text-xs font-medium h-[34px]"
                 >
-                  + Skapa kod
+                  + Skapa promocode
                 </button>
               </form>
 
