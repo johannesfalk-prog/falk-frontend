@@ -2416,7 +2416,7 @@ export default function FalkB2BPortalPage() {
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#F2ECE1] text-[#1D241C]">
       {/* Vänster sidopanel i mörk olivgrön ton */}
-      <aside className="w-full lg:w-[238px] shrink-0 bg-gradient-to-b from-[#42523D] via-[#3B4A37] to-[#2F3C2C] text-[#E6E2D8] flex flex-col justify-between relative overflow-hidden shadow-[4px_0_24px_-12px_rgba(24,32,22,0.35)]">
+      <aside className="w-full lg:w-[238px] lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto shrink-0 bg-gradient-to-b from-[#42523D] via-[#3B4A37] to-[#2F3C2C] text-[#F2EFE7] flex flex-col justify-between relative shadow-[4px_0_24px_-12px_rgba(24,32,22,0.35)]">
         <div className="p-5 relative z-10">
           <button
             type="button"
@@ -2797,11 +2797,6 @@ export default function FalkB2BPortalPage() {
 
         <div className="mt-2 flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <p className="text-sm text-[#4A5547]">
-              {supabaseAuth.email
-                ? `Inloggad som ${supabaseAuth.email}${orgName ? ` · ${orgName}` : ""}`
-                : "Ingen aktiv session eller registrerad organisation"}
-            </p>
             <h1 className="mt-1 font-serif text-2xl sm:text-[32px] leading-[1.18] font-normal text-[#1B221A] max-w-2xl">
               Insikter som skapar tryggare människor och starkare arbetsmiljöer.
             </h1>
@@ -3962,13 +3957,13 @@ export default function FalkB2BPortalPage() {
                       ))}
                     </div>
 
-                    <div className="max-h-[430px] overflow-y-auto space-y-3 pr-1">
+                    <div className="max-h-[220px] overflow-y-auto space-y-2.5 pr-1">
                       {falkMessages.map((msg) => (
                         <div
                           key={msg.id}
                           className={`rounded-xl p-3 text-xs space-y-2 ${
                             msg.role === "falk"
-                              ? "bg-white/10 text-[#F5F2EA] border border-white/10"
+                              ? "bg-white/14 text-white border border-white/15"
                               : "bg-[#C27852] text-white ml-6"
                           }`}
                         >
@@ -3976,7 +3971,7 @@ export default function FalkB2BPortalPage() {
 
                           {msg.suggestedQuestion && (
                             <div className="rounded-lg bg-[#243022]/85 border border-white/15 p-2.5 space-y-1.5">
-                              <div className="text-[10px] uppercase tracking-wide text-[#C4D0BE]">
+                              <div className="text-[10px] uppercase tracking-wide text-[#E4EDE0]">
                                 Förslag (
                                 {
                                   QUESTION_TYPE_META[msg.suggestedQuestion.type]
@@ -4004,7 +3999,7 @@ export default function FalkB2BPortalPage() {
                           {msg.followUpQuestions &&
                             msg.followUpQuestions.length > 0 && (
                               <div className="space-y-1 pt-1 border-t border-white/10">
-                                <div className="text-[10px] text-[#C4D0BE] font-medium">
+                                <div className="text-[10px] text-[#E4EDE0] font-medium">
                                   FALK frågar för att optimera:
                                 </div>
                                 {msg.followUpQuestions.map((fq) => (
@@ -4012,7 +4007,7 @@ export default function FalkB2BPortalPage() {
                                     key={fq}
                                     type="button"
                                     onClick={() => setFalkInput(fq)}
-                                    className="block w-full text-left text-[11px] text-[#E6ECE2] hover:text-white underline-offset-2 hover:underline"
+                                    className="block w-full text-left text-[11px] text-[#F5F8F3] hover:text-white underline-offset-2 hover:underline"
                                   >
                                     • {fq}
                                   </button>
@@ -4033,7 +4028,7 @@ export default function FalkB2BPortalPage() {
                       value={falkInput}
                       onChange={(e) => setFalkInput(e.target.value)}
                       placeholder="Ge FALK ett kommando eller bolla en fråga..."
-                      className="flex-1 rounded-xl bg-white/12 border border-white/20 px-3 py-2 text-xs text-white placeholder:text-[#C4CFC0] focus:outline-none"
+                      className="flex-1 rounded-xl bg-white/15 border border-white/25 px-3 py-2 text-xs text-white placeholder:text-[#EDF3E9] focus:outline-none"
                     />
                     <button
                       type="submit"
