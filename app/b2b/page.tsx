@@ -1122,6 +1122,7 @@ export default function FalkB2BPortalPage() {
   const [b2bLoginPassword, setB2bLoginPassword] = useState("");
   const [b2bLoginLoading, setB2bLoginLoading] = useState(false);
   const [b2bAuthRefreshKey, setB2bAuthRefreshKey] = useState(0);
+  const [b2bOrgChoices, setB2bOrgChoices] = useState<Array<{ id: string; name: string; role: OrgRole }>>([]);
   const [b2bLoginError, setB2bLoginError] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
@@ -1292,6 +1293,15 @@ export default function FalkB2BPortalPage() {
 
         let memberFound = false;
         let detectedRole: OrgRole | null = null;
+        const collectedOrgs: Array<{ id: string; name: string; role: OrgRole }> = [];
+        const mapRawRole = (raw: unknown): OrgRole => {
+          const r = String(raw || "").toLowerCase();
+          if (r.includes("admin")) return "Admin";
+          if (r.includes("hr")) return "HR / Arbetsmiljö";
+          if (r.includes("chef") || r.includes("manager")) return "Chef / Teamledare";
+          if (r.includes("mod")) return "Moderator";
+          return "Medarbetare";
+        };
 
         const { data: orgRows, error: orgErr } = await supabase
           .from("org_members")
@@ -1300,45 +1310,52 @@ export default function FalkB2BPortalPage() {
           .limit(5);
 
         if (!orgErr && Array.isArray(orgRows) && orgRows.length > 0) {
-          const activeRow = orgRows.find((r: Record<string, unknown>) => {
-            const st = String(r?.status || "active").toLowerCase();
-            return st !== "revoked" && st !== "inactive";
-          });
-          if (activeRow) {
+          for (const rawRow of orgRows as Array<Record<string, unknown>>) {
+            const st = String(rawRow?.status || "active").toLowerCase();
+            if (st === "revoked" || st === "inactive") continue;
+            const roleMapped = mapRawRole(rawRow.role);
+            const orgIdVal = String(rawRow.org_id || rawRow.organization_id || rawRow.id || "").trim();
+            const directName = String(
+              rawRow.org_name || rawRow.organization_name || rawRow.orgName || rawRow.organizationName || rawRow.name || ""
+            ).trim();
+            const labelName = directName || (orgIdVal ? `Organisation (${orgIdVal.slice(0, 6)})` : "Organisation");
+            if (!collectedOrgs.some((o: { id: string; name: string; role: OrgRole }) => o.name === labelName && o.id === orgIdVal)) {
+              collectedOrgs.push({ id: orgIdVal || labelName, name: labelName, role: roleMapped });
+            }
+          }
+          if (collectedOrgs.length > 0) {
             memberFound = true;
-            const rawRole = String(activeRow.role || "").toLowerCase();
-            if (rawRole.includes("admin")) detectedRole = "Admin";
-            else if (rawRole.includes("hr")) detectedRole = "HR / Arbetsmiljö";
-            else if (rawRole.includes("chef") || rawRole.includes("manager"))
-              detectedRole = "Chef / Teamledare";
-            else if (rawRole.includes("mod")) detectedRole = "Moderator";
-            else detectedRole = "Medarbetare";
+            detectedRole = collectedOrgs[0].role;
           }
         }
 
-        if (!memberFound) {
+        if (collectedOrgs.length === 0) {
           const { data: altRows, error: altErr } = await supabase
             .from("organization_members")
-            .select("id, status, role")
+            .select("*")
             .eq("user_id", user.id)
-            .limit(5);
+            .limit(20);
           if (!altErr && Array.isArray(altRows) && altRows.length > 0) {
-            const activeAlt = altRows.find((r: Record<string, unknown>) => {
-              const st = String(r?.status || "active").toLowerCase();
-              return st !== "revoked" && st !== "inactive";
-            });
-            if (activeAlt) {
+            for (const rawAlt of altRows as Array<Record<string, unknown>>) {
+              const st = String(rawAlt?.status || "active").toLowerCase();
+              if (st === "revoked" || st === "inactive") continue;
+              const roleMapped = mapRawRole(rawAlt.role);
+              const orgIdVal = String(rawAlt.org_id || rawAlt.organization_id || rawAlt.id || "").trim();
+              const directName = String(
+                rawAlt.org_name || rawAlt.organization_name || rawAlt.orgName || rawAlt.organizationName || rawAlt.name || ""
+              ).trim();
+              const labelName = directName || (orgIdVal ? `Organisation (${orgIdVal.slice(0, 6)})` : "Organisation");
+              if (!collectedOrgs.some((o: { id: string; name: string; role: OrgRole }) => o.name === labelName && o.id === orgIdVal)) {
+                collectedOrgs.push({ id: orgIdVal || labelName, name: labelName, role: roleMapped });
+              }
+            }
+            if (collectedOrgs.length > 0) {
               memberFound = true;
-              const rawRole = String(activeAlt.role || "").toLowerCase();
-              if (rawRole.includes("admin")) detectedRole = "Admin";
-              else if (rawRole.includes("hr")) detectedRole = "HR / Arbetsmiljö";
-              else if (rawRole.includes("chef") || rawRole.includes("manager"))
-                detectedRole = "Chef / Teamledare";
-              else if (rawRole.includes("mod")) detectedRole = "Moderator";
-              else detectedRole = "Medarbetare";
+              detectedRole = collectedOrgs[0].role;
             }
           }
         }
+        setB2bOrgChoices(collectedOrgs);
 
         if (!memberFound) {
           setOrgName("");
@@ -1490,9 +1507,9 @@ export default function FalkB2BPortalPage() {
         let detectedRole: OrgRole | null = null;
         const { data: orgRows, error: orgErr } = await supabase
           .from("org_members")
-          .select("id, status, role")
+          .select("*")
           .eq("user_id", user.id)
-          .limit(5);
+          .limit(20);
         if (!orgErr && Array.isArray(orgRows) && orgRows.length > 0) {
           const activeRow = orgRows.find((r: Record<string, unknown>) => {
             const st = String(r?.status || "active").toLowerCase();
@@ -2652,6 +2669,36 @@ export default function FalkB2BPortalPage() {
                     <>Inte inloggad i Supabase</>
                   )}
                 </div>
+                {b2bOrgChoices.length > 1 && (
+                  <div className="py-1.5 border-b border-[#EAE2D3] space-y-1">
+                    <div className="px-3 text-[10px] font-semibold uppercase tracking-wider text-[#6C7768]">
+                      Välj organisation ({b2bOrgChoices.length})
+                    </div>
+                    {b2bOrgChoices.map((orgItem) => {
+                      const isCurrentOrg = orgName === orgItem.name;
+                      return (
+                        <button
+                          key={`${orgItem.id}-${orgItem.name}`}
+                          type="button"
+                          onClick={() => {
+                            setOrgName(orgItem.name);
+                            setCurrentUserRole(orgItem.role);
+                            setProfileMenuOpen(false);
+                            setStatusBanner(`Aktiv organisation ändrad till ${orgItem.name} (${orgItem.role}).`);
+                          }}
+                          className={`w-full text-left px-3 py-1.5 rounded-lg flex items-center justify-between gap-2 transition ${
+                            isCurrentOrg
+                              ? "bg-[#E6EFE3] text-[#1F331E] font-semibold"
+                              : "hover:bg-[#EFE8DA] text-[#1D241C]"
+                          }`}
+                        >
+                          <span className="truncate">{orgItem.name}</span>
+                          <span className="text-[10px] text-[#5D685A] shrink-0">{orgItem.role}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() => {
