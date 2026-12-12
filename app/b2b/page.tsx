@@ -2416,7 +2416,7 @@ export default function FalkB2BPortalPage() {
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#F2ECE1] text-[#1D241C]">
       {/* Vänster sidopanel i mörk olivgrön ton */}
-      <aside className="w-full lg:w-[238px] lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto shrink-0 bg-gradient-to-b from-[#42523D] via-[#3B4A37] to-[#2F3C2C] text-[#F2EFE7] flex flex-col justify-between relative shadow-[4px_0_24px_-12px_rgba(24,32,22,0.35)]">
+      <aside className="w-full lg:fixed lg:inset-y-0 lg:left-0 lg:w-[238px] lg:overflow-y-auto z-20 shrink-0 bg-gradient-to-b from-[#42523D] via-[#3B4A37] to-[#2F3C2C] text-[#F2EFE7] flex flex-col justify-between shadow-[4px_0_24px_-12px_rgba(24,32,22,0.35)]">
         <div className="p-5 relative z-10">
           <button
             type="button"
@@ -2480,7 +2480,7 @@ export default function FalkB2BPortalPage() {
       </aside>
 
       {/* Huvudyta */}
-      <main className="flex-1 min-w-0 bg-[radial-gradient(circle_at_top_right,#FBF8F1_0%,#F3EDE0_48%,#E9DFCC_100%)] px-5 sm:px-8 py-6">
+      <main className="flex-1 min-w-0 lg:pl-[238px] bg-[radial-gradient(circle_at_top_right,#FBF8F1_0%,#F3EDE0_48%,#E9DFCC_100%)] px-5 sm:px-8 py-6">
         {!supabaseAuth.userId && (
           <div className="mb-3 rounded-xl bg-[#FBEAE3] border border-[#E5B8A5] px-4 py-2.5 text-xs text-[#7E3416] flex flex-wrap items-center justify-between gap-2">
             <span>
@@ -3957,7 +3957,7 @@ export default function FalkB2BPortalPage() {
                       ))}
                     </div>
 
-                    <div className="max-h-[220px] overflow-y-auto space-y-2.5 pr-1">
+                    <div className="max-h-[130px] overflow-y-auto space-y-2 pr-1">
                       {falkMessages.map((msg) => (
                         <div
                           key={msg.id}
@@ -5387,10 +5387,71 @@ export default function FalkB2BPortalPage() {
 
         {/* VY 9: HJÄLP & SUPPORT */}
         {activeNav === "hjalp-support" && (
-          <div className="mt-6 rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-6 max-w-2xl space-y-3">
-            <h2 className="font-serif text-xl font-medium text-[#1D241C]">
-              Hjälp &amp; support
-            </h2>
+          <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-5 max-w-5xl">
+            <div className="lg:col-span-7 rounded-2xl bg-[#354331] text-white border border-[#2A3627] p-5 space-y-3 shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[10px] uppercase tracking-widest text-[#D5E1CE] font-semibold">
+                    FALK · B2B-Hjälpassistent
+                  </div>
+                  <h2 className="font-serif text-xl font-medium text-white">
+                    Fråga FALK om allt som rör B2B
+                  </h2>
+                </div>
+              </div>
+              <p className="text-xs text-[#F2F6EE] leading-relaxed">
+                FALK kan hjälpa dig med frågor om enkäter, samtal, resultat och anonymitetsgränser, organisationer, roller och inbjudningskoder.
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  "Hur fungerar enkäter och utskick?",
+                  "Hur skyddas anonymitet i resultat?",
+                  "Hur hanterar jag roller och koder?",
+                ].map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => setFalkInput(q)}
+                    className="rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1 text-[11px] text-white transition"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+              <form
+                onSubmit={handleFalkSubmit}
+                className="flex items-center gap-2 pt-2 border-t border-white/15"
+              >
+                <input
+                  type="text"
+                  value={falkInput}
+                  onChange={(e) => setFalkInput(e.target.value)}
+                  placeholder="Ställ en fråga till FALK om B2B..."
+                  className="flex-1 rounded-xl bg-white/15 border border-white/25 px-3 py-2 text-xs text-white placeholder:text-[#EDF3E9] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#C27852] hover:bg-[#B06743] text-white px-3.5 py-2 text-xs font-medium shrink-0"
+                >
+                  Fråga FALK
+                </button>
+              </form>
+            </div>
+
+            <div className="lg:col-span-5 rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-5 space-y-3">
+              <h2 className="font-serif text-xl font-medium text-[#1D241C]">
+                Hjälp utan FALK
+              </h2>
+              <p className="text-xs text-[#3D463A] leading-relaxed">
+                Vill du ha hjälp direkt utan att blanda in FALK kan du kontakta supporten på{" "}
+                <a
+                  href="mailto:supprt@wayjs.com"
+                  className="font-semibold underline text-[#1F331E]"
+                >
+                  supprt@wayjs.com
+                </a>
+                .
+              </p>
             <p className="text-xs text-[#545E51]">
               Snabböversikt över B2B-portalens moduler och integrationer:
             </p>
@@ -5417,6 +5478,7 @@ export default function FalkB2BPortalPage() {
             </ul>
             <div className="pt-2 text-[11px] text-[#646E60]">
               Kontrakt &amp; vägar: {Object.values(B2B_API_CONTRACT).join(" · ")}
+            </div>
             </div>
           </div>
         )}
