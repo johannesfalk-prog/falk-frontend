@@ -1708,9 +1708,9 @@ export default function FalkB2BPortalPage() {
   }, [dynamicDeptAnalysis]);
 
   const canAccessDemoMode = useMemo(() => {
-    const identityText = `${String(supabaseAuth.email ?? "")} ${String(orgName ?? "")}`.toLowerCase();
-    return currentUserRole === "Admin" && identityText.includes("wayj");
-  }, [currentUserRole, supabaseAuth.email, orgName]);
+    const normalizedOrg = String(orgName ?? "").trim().toLowerCase();
+    return normalizedOrg === "wayjs-demo";
+  }, [orgName]);
 
   useEffect(() => {
     if (!canAccessDemoMode && isDemoMode) {
@@ -2206,18 +2206,26 @@ export default function FalkB2BPortalPage() {
             <span className="h-5 w-px bg-[#D7CCB7]" />
 
             {canAccessDemoMode && (
-                <button
-                  type="button"
-                  onClick={() => setIsDemoMode((prev) => !prev)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-                    isDemoMode
-                      ? "border-[#495E45] bg-[#E9F0E2] text-[#1D241C]"
-                      : "border-[#DDD3BE] bg-white hover:bg-[#F3ECE0] text-[#1D241C]"
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isDemoMode}
+                aria-label="Växla demoläge"
+                onClick={() => setIsDemoMode((prev) => !prev)}
+                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition shadow-2xs ${
+                  isDemoMode
+                    ? "border-[#3B4E38] bg-[#495E45] text-white"
+                    : "border-[#D8CEBA] bg-[#F5EFE3] hover:bg-[#EAE1CE] text-[#1D241C]"
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full transition ${
+                    isDemoMode ? "bg-[#CFE3C7]" : "bg-[#8A9485]"
                   }`}
-                >
-                  <span>{isDemoMode ? "Demoläge på" : "Demo"}</span>
-                </button>
-              )}
+                />
+                <span>{isDemoMode ? "Demoläge: På" : "Demo"}</span>
+              </button>
+            )}
               <button
                 type="button"
                 onClick={() => {
