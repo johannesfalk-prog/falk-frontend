@@ -1117,6 +1117,11 @@ export default function FalkB2BPortalPage() {
   const [openMenuSurveyId, setOpenMenuSurveyId] = useState<string | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [b2bLoginOpen, setB2bLoginOpen] = useState(false);
+  const [b2bLoginEmail, setB2bLoginEmail] = useState("");
+  const [b2bLoginPassword, setB2bLoginPassword] = useState("");
+  const [b2bLoginLoading, setB2bLoginLoading] = useState(false);
+  const [b2bLoginError, setB2bLoginError] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
   // Skapa enkät + inline-redigering + FALK-assistent
@@ -2151,12 +2156,88 @@ export default function FalkB2BPortalPage() {
         {!supabaseAuth.userId && (
           <div className="mb-3 rounded-xl bg-[#FBEAE3] border border-[#E5B8A5] px-4 py-2.5 text-xs text-[#7E3416] flex flex-wrap items-center justify-between gap-2">
             <span>
-              <strong>Inloggning krävs:</strong> Logga in med ditt FALK-konto kopplat till organisationen i Supabase för att hantera B2B.
+              <strong>Inloggning krävs:</strong> Logga in direkt på B2B med ditt konto kopplat till organisationen för att hantera B2B.
             </span>
-            <a href="/" className="underline font-semibold">
-              Gå till inloggning
-            </a>
+            <button
+              type="button"
+              onClick={() => {
+                setB2bLoginError(null);
+                setB2bLoginOpen((prev) => !prev);
+              }}
+              className="underline font-semibold cursor-pointer"
+            >
+              {b2bLoginOpen ? "Stäng inloggning" : "Logga in på B2B"}
+            </button>
           </div>
+        )}
+        {!supabaseAuth.userId && b2bLoginOpen && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setB2bLoginError(null);
+              if (!b2bLoginEmail.trim() || !b2bLoginPassword) {
+                setB2bLoginError("Ange både e-postadress och lösenord.");
+                return;
+              }
+              setB2bLoginLoading(true);
+              try {
+                const { error } = await supabase.auth.signInWithPassword({
+                  email: b2bLoginEmail.trim(),
+                  password: b2bLoginPassword,
+                });
+                if (error) {
+                  setB2bLoginError(error.message || "Kunde inte logga in på B2B.");
+                } else {
+                  setB2bLoginPassword("");
+                  setB2bLoginOpen(false);
+                }
+              } catch {
+                setB2bLoginError("Nätverksfel vid inloggning på B2B.");
+              } finally {
+                setB2bLoginLoading(false);
+              }
+            }}
+            className="mb-4 rounded-2xl bg-[#FAF7F0] border border-[#DFD5C3] p-4 shadow-sm"
+          >
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="flex-1 min-w-[200px]">
+                <label className="block text-[11px] font-medium text-[#3A4437] mb-1">
+                  E-post (B2B)
+                </label>
+                <input
+                  type="email"
+                  autoComplete="email"
+                  value={b2bLoginEmail}
+                  onChange={(e) => setB2bLoginEmail(e.target.value)}
+                  placeholder="namn@foretag.se"
+                  className="w-full rounded-xl border border-[#D8CEBA] bg-white px-3 py-2 text-xs text-[#1D241C] focus:outline-none focus:ring-2 focus:ring-[#495E45]/30"
+                />
+              </div>
+              <div className="flex-1 min-w-[200px]">
+                <label className="block text-[11px] font-medium text-[#3A4437] mb-1">
+                  Lösenord
+                </label>
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={b2bLoginPassword}
+                  onChange={(e) => setB2bLoginPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full rounded-xl border border-[#D8CEBA] bg-white px-3 py-2 text-xs text-[#1D241C] focus:outline-none focus:ring-2 focus:ring-[#495E45]/30"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={b2bLoginLoading}
+                className="rounded-xl bg-[#495E45] hover:bg-[#3B4E38] disabled:opacity-60 text-white px-4 py-2 text-xs font-medium transition"
+              >
+                {b2bLoginLoading ? "Loggar in..." : "Logga in"}
+              </button>
+            </div>
+            {b2bLoginError && (
+              <p className="mt-2 text-xs text-[#9E2A2B]">{b2bLoginError}</p>
+            )}
+          </form>
         )}
         {supabaseAuth.userId && isDepartmentScopedRole(currentUserRole) && (
           <div className="mb-3 rounded-xl bg-[#EFE6D5] border border-[#D8CCB4] px-4 py-2.5 text-xs text-[#3A4437]">
@@ -2343,7 +2424,7 @@ export default function FalkB2BPortalPage() {
                       orgMemberFound: false,
                       syncStatus: "Initierar",
                     });
-                    window.location.assign("/");
+                    setB2bLoginOpen(true);
                   }}
                   className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FBEAE3] text-[#8A2E12] font-medium border-t border-[#EAE2D3] mt-1 pt-2"
                 >
