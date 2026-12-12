@@ -1121,6 +1121,7 @@ export default function FalkB2BPortalPage() {
   const [b2bLoginEmail, setB2bLoginEmail] = useState("");
   const [b2bLoginPassword, setB2bLoginPassword] = useState("");
   const [b2bLoginLoading, setB2bLoginLoading] = useState(false);
+  const [b2bAuthRefreshKey, setB2bAuthRefreshKey] = useState(0);
   const [b2bLoginError, setB2bLoginError] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
@@ -1463,6 +1464,104 @@ export default function FalkB2BPortalPage() {
       active = false;
     };
   }, []);
+  useEffect(() => {
+    if (b2bAuthRefreshKey === 0) return;
+    let active = true;
+    (async () => {
+      try {
+        const { data: userRes } = await supabase.auth.getUser();
+        let user = userRes?.user ?? null;
+        if (!user) {
+          const { data: sessRes } = await supabase.auth.getSession();
+          user = sessRes?.session?.user ?? null;
+        }
+        if (!active) return;
+        if (!user) {
+          setSupabaseAuth({
+            userId: null,
+            email: null,
+            hasActiveSeat: false,
+            orgMemberFound: false,
+            syncStatus: "Initierar",
+          });
+          return;
+        }
+        let memberFound = false;
+        let detectedRole: OrgRole | null = null;
+        const { data: orgRows, error: orgErr } = await supabase
+          .from("org_members")
+          .select("id, status, role")
+          .eq("user_id", user.id)
+          .limit(5);
+        if (!orgErr && Array.isArray(orgRows) && orgRows.length > 0) {
+          const activeRow = orgRows.find((r: Record<string, unknown>) => {
+            const st = String(r?.status || "active").toLowerCase();
+            return st !== "revoked" && st !== "inactive";
+          });
+          if (activeRow) {
+            memberFound = true;
+            const rawRole = String(activeRow.role || "").toLowerCase();
+            if (rawRole.includes("admin")) detectedRole = "Admin";
+            else if (rawRole.includes("hr")) detectedRole = "HR / Arbetsmiljö";
+            else if (rawRole.includes("chef") || rawRole.includes("manager"))
+              detectedRole = "Chef / Teamledare";
+            else if (rawRole.includes("mod")) detectedRole = "Moderator";
+            else detectedRole = "Medarbetare";
+          }
+        }
+        if (!memberFound) {
+          const { data: altRows, error: altErr } = await supabase
+            .from("organization_members")
+            .select("id, status, role")
+            .eq("user_id", user.id)
+            .limit(5);
+          if (!altErr && Array.isArray(altRows) && altRows.length > 0) {
+            const activeAlt = altRows.find((r: Record<string, unknown>) => {
+              const st = String(r?.status || "active").toLowerCase();
+              return st !== "revoked" && st !== "inactive";
+            });
+            if (activeAlt) {
+              memberFound = true;
+              const rawRole = String(activeAlt.role || "").toLowerCase();
+              if (rawRole.includes("admin")) detectedRole = "Admin";
+              else if (rawRole.includes("hr")) detectedRole = "HR / Arbetsmiljö";
+              else if (rawRole.includes("chef") || rawRole.includes("manager"))
+                detectedRole = "Chef / Teamledare";
+              else if (rawRole.includes("mod")) detectedRole = "Moderator";
+              else detectedRole = "Medarbetare";
+            }
+          }
+        }
+        let hasPremiumSeat = memberFound;
+        try {
+          const { data: seatRpc, error: seatErr } = await supabase.rpc(
+            "user_has_active_b2b_seat",
+            { p_user_id: user.id }
+          );
+          if (!seatErr && typeof seatRpc === "boolean") {
+            hasPremiumSeat = seatRpc;
+          }
+        } catch {
+          // Behåll medlemsstatus om RPC inte är tillgänglig
+        }
+        if (!active) return;
+        if (detectedRole) setCurrentUserRole(detectedRole);
+        setSupabaseAuth({
+          userId: user.id,
+          email: user.email ?? null,
+          hasActiveSeat: Boolean(memberFound && hasPremiumSeat),
+          orgMemberFound: memberFound,
+          syncStatus: "Initierar",
+        });
+      } catch {
+        // Ignorera refresh-fel
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [b2bAuthRefreshKey]);
+
 
   useEffect(() => {
     if (!hydrated) return;
@@ -2182,6 +2281,7 @@ export default function FalkB2BPortalPage() {
                   setB2bLoginError(error.message || "Kunde inte logga in på B2B.");
                 } else {
                   setB2bLoginPassword("");
+                  setB2bAuthRefreshKey((k) => k + 1);
                 }
               } catch {
                 setB2bLoginError("Nätverksfel vid inloggning på B2B.");
