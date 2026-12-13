@@ -5538,7 +5538,7 @@ export default function FalkB2BPortalPage() {
               </div>
               <form
                 onSubmit={handleFalkSubmit}
-                className="flex items-center gap-2 pt-2 border-t border-white/15"
+                className="flex items-center gap-2 pt-2 border-t border-white/15 mt-auto"
               >
                 <input
                   type="text"
