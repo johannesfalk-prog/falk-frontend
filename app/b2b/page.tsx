@@ -2294,7 +2294,7 @@ export default function FalkB2BPortalPage() {
           : "Giltigt premium-konto samt organisationskoppling krävs för att komma in på B2B.";
 
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[radial-gradient(circle_at_top_right,#FBF8F1_0%,#F3EDE0_48%,#E9DFCC_100%)] px-4 py-10 text-[#1D241C]">
+      <div className="min-h-screen flex items-center justify-center bg-[#E9DFCC] px-4 py-10 text-[#1D241C]">
         <div className="w-full max-w-md rounded-2xl bg-[#FAF7F0] border border-[#DFD5C3] p-6 sm:p-7 shadow-lg space-y-5">
           <div className="space-y-1.5">
             <p className="text-[11px] uppercase tracking-wider font-semibold text-[#5A6756]">
@@ -2414,7 +2414,7 @@ export default function FalkB2BPortalPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#F2ECE1] text-[#1D241C]">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#E9DFCC] text-[#1D241C]">
       {/* Vänster sidopanel i mörk olivgrön ton */}
       <aside className="w-full lg:fixed lg:inset-y-0 lg:left-0 lg:w-[238px] lg:overflow-y-auto z-20 shrink-0 bg-gradient-to-b from-[#42523D] via-[#3B4A37] to-[#2F3C2C] text-[#F2EFE7] flex flex-col justify-between shadow-[4px_0_24px_-12px_rgba(24,32,22,0.35)]">
         <div className="p-5 relative z-10">
@@ -3957,7 +3957,7 @@ export default function FalkB2BPortalPage() {
                       ))}
                     </div>
 
-                    <div className="max-h-[260px] overflow-y-auto space-y-2 pr-1">
+                    <div className="max-h-[300px] overflow-y-auto space-y-2 pr-1">
                       {falkMessages.map((msg) => (
                         <div
                           key={msg.id}
