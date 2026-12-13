@@ -3924,8 +3924,8 @@ export default function FalkB2BPortalPage() {
                 </div>
 
                 {/* Höger: FALK-assistent */}
-                <div className="xl:col-span-5 self-start rounded-2xl bg-gradient-to-b from-[#3F4F3B] to-[#313E2E] text-[#F4F0E6] border border-[#2A3628] p-4 flex flex-col space-y-2.5">
-                  <div className="space-y-3">
+                <div className="xl:col-span-5 rounded-2xl bg-gradient-to-b from-[#3F4F3B] to-[#313E2E] text-[#F4F0E6] border border-[#2A3628] p-4 flex flex-col justify-between gap-3">
+                  <div className="flex-1 flex flex-col space-y-2.5 min-h-0">
                     <div className="flex items-center justify-between border-b border-white/15 pb-3">
                       <div>
                         <div className="text-xs uppercase tracking-wider text-[#C7D2C1]">
@@ -3957,7 +3957,7 @@ export default function FalkB2BPortalPage() {
                       ))}
                     </div>
 
-                    <div className="max-h-[360px] overflow-y-auto space-y-2 pr-1">
+                    <div className="flex-1 max-h-[460px] overflow-y-auto space-y-2 pr-1">
                       {falkMessages.map((msg) => (
                         <div
                           key={msg.id}
