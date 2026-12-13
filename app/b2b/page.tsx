@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { publishDispatchReminder } from "@/lib/b2bReminderBridge";
 
@@ -1092,6 +1092,8 @@ function MenuIcon({ name }: { name: NavKey }) {
 }
 
 export default function FalkB2BPortalPage() {
+  const chatListRef = useRef<HTMLDivElement | null>(null);
+
   const [hydrated, setHydrated] = useState(false);
   const [activeNav, setActiveNav] = useState<NavKey>("oversikt");
   const [periodKey, setPeriodKey] = useState<"12m" | "6m" | "3m">("12m");
@@ -1179,6 +1181,12 @@ export default function FalkB2BPortalPage() {
       ],
     },
   ]);
+  useEffect(() => {
+    const el = chatListRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [falkMessages.length]);
+
 
   // Samtal (Medarbetarsamtal, Pulssamtal, Lönesamtal) + Moderator
   const [activeConvType, setActiveConvType] =
@@ -2294,7 +2302,7 @@ export default function FalkB2BPortalPage() {
           : "Giltigt premium-konto samt organisationskoppling krävs för att komma in på B2B.";
 
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#E9DFCC] px-4 py-10 text-[#1D241C]">
+      <div className="min-h-screen flex items-center justify-center bg-[#E8DCC4] px-4 py-10 text-[#1D241C]">
         <div className="w-full max-w-md rounded-2xl bg-[#FAF7F0] border border-[#DFD5C3] p-6 sm:p-7 shadow-lg space-y-5">
           <div className="space-y-1.5">
             <p className="text-[11px] uppercase tracking-wider font-semibold text-[#5A6756]">
@@ -2414,7 +2422,7 @@ export default function FalkB2BPortalPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#E9DFCC] text-[#1D241C]">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#E8DCC4] text-[#1D241C]">
       {/* Vänster sidopanel i mörk olivgrön ton */}
       <aside className="w-full lg:fixed lg:inset-y-0 lg:left-0 lg:w-[238px] lg:overflow-y-auto z-20 shrink-0 bg-gradient-to-b from-[#42523D] via-[#3B4A37] to-[#2F3C2C] text-[#F2EFE7] flex flex-col justify-between shadow-[4px_0_24px_-12px_rgba(24,32,22,0.35)]">
         <div className="p-5 relative z-10">
@@ -2480,7 +2488,7 @@ export default function FalkB2BPortalPage() {
       </aside>
 
       {/* Huvudyta */}
-      <main className="flex-1 min-w-0 lg:pl-[270px] bg-[#E9DFCC] px-5 sm:px-8 py-6">
+      <main className="flex-1 min-w-0 lg:pl-[270px] bg-[#E8DCC4] px-5 sm:px-8 py-6">
         {!supabaseAuth.userId && (
           <div className="mb-3 rounded-xl bg-[#FBEAE3] border border-[#E5B8A5] px-4 py-2.5 text-xs text-[#7E3416] flex flex-wrap items-center justify-between gap-2">
             <span>
@@ -3957,7 +3965,7 @@ export default function FalkB2BPortalPage() {
                       ))}
                     </div>
 
-                    <div className="max-h-[300px] overflow-y-auto space-y-2 pr-1">
+                    <div ref={chatListRef} className="min-h-[300px] max-h-[300px] overflow-y-auto space-y-2 pr-1">
                       {falkMessages.map((msg) => (
                         <div
                           key={msg.id}
