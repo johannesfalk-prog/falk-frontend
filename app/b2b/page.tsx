@@ -5737,12 +5737,12 @@ export default function FalkB2BPortalPage() {
               </form>
             </div>
 
-            <div className="lg:col-span-5 rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-5 space-y-3">
+            <div className="lg:col-span-5 rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-5 space-y-3 self-start">
               <h2 className="font-serif text-xl font-medium text-[#1D241C]">
                 Hjälp utan FALK
               </h2>
               <p className="text-xs text-[#3D463A] leading-relaxed">
-                Vill du ha hjälp direkt utan att blanda in FALK kan du kontakta supporten på{" "}
+                Vill du ha hjälp utan att blanda in FALK kan du kontakta supporten på{" "}
                 <a
                   href="mailto:supprt@wayjs.com"
                   className="font-semibold underline text-[#1F331E]"
@@ -5751,30 +5751,27 @@ export default function FalkB2BPortalPage() {
                 </a>
                 .
               </p>
-            <p className="text-xs text-[#545E51]">
-              Snabböversikt över B2B-portalens moduler och integrationer:
-            </p>
-            <ul className="list-disc pl-5 text-xs text-[#3D463A] space-y-1">
-              <li>
-                <strong>Skapa enkät:</strong> Bygg Trygghetsenkät,
-                Arbetsmiljöenkät, Psykosocialenkät eller Ledarskap med alla 7
-                frågetyper, inline-redigering och FALK-assistent, och skicka
-                till vald avdelning.
-              </li>
-              <li>
-                <strong>Samtal:</strong> Hantera Medarbetarsamtal, Pulssamtal
-                och Lönesamtal samt öppna Moderatorn eller{" "}
-                <code>/moderator?context=b2b</code>.
-              </li>
-              <li>
-                <strong>Resultat &amp; analys:</strong> Följ aggregerat mående
-                från konton, enkäter och samtal utan individidentifiering.
-              </li>
-              <li>
-                <strong>Organisation:</strong> Skapa, lös in och hantera
-                aktiva/inaktiva inbjudningskoder samt roller.
-              </li>
-            </ul>
+              <p className="text-xs text-[#545E51]">
+                Snabböversikt över portalen moduler och integrationer:
+              </p>
+              <ul className="list-disc pl-5 text-xs text-[#3D463A] space-y-1">
+                <li>
+                  Skapa enkäter, trygghetsenkät, arbetsmiljöenkät, psykosocialenkät eller ledarskap.
+                </li>
+                <li>
+                  Hantera medarbetarsamtal, pulssamtal och lönesamtal eller ta hjälp av moderatorn.
+                </li>
+                <li>
+                  Följ aggregerat mående i organisationen, enkäter och samtal.
+                </li>
+                <li>
+                  Skapa, lös in och hantera aktiva/inaktiva inbjudningskoder och roller.
+                </li>
+              </ul>
+              <p className="text-xs text-[#3D463A] leading-relaxed">
+                Fråga eller säg till FALK vad du önskar att få hjälp med.
+              </p>
+            
             <div className="pt-2 text-[11px] text-[#646E60]">
               Kontrakt &amp; vägar: {Object.values(B2B_API_CONTRACT).join(" · ")}
             </div>
