@@ -2480,7 +2480,7 @@ export default function FalkB2BPortalPage() {
       </aside>
 
       {/* Huvudyta */}
-      <main className="flex-1 min-w-0 lg:pl-[270px] bg-[radial-gradient(circle_at_top_right,#FBF8F1_0%,#F3EDE0_48%,#E9DFCC_100%)] px-5 sm:px-8 py-6">
+      <main className="flex-1 min-w-0 lg:pl-[270px] bg-[#E9DFCC] px-5 sm:px-8 py-6">
         {!supabaseAuth.userId && (
           <div className="mb-3 rounded-xl bg-[#FBEAE3] border border-[#E5B8A5] px-4 py-2.5 text-xs text-[#7E3416] flex flex-wrap items-center justify-between gap-2">
             <span>
@@ -3957,7 +3957,7 @@ export default function FalkB2BPortalPage() {
                       ))}
                     </div>
 
-                    <div className="max-h-[312px] overflow-y-auto space-y-2 pr-1">
+                    <div className="max-h-[360px] overflow-y-auto space-y-2 pr-1">
                       {falkMessages.map((msg) => (
                         <div
                           key={msg.id}
