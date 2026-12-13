@@ -3957,7 +3957,7 @@ export default function FalkB2BPortalPage() {
                       ))}
                     </div>
 
-                    <div className="max-h-[140px] overflow-y-auto space-y-2 pr-1">
+                    <div className="max-h-[260px] overflow-y-auto space-y-2 pr-1">
                       {falkMessages.map((msg) => (
                         <div
                           key={msg.id}
