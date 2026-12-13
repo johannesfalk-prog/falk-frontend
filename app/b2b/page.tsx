@@ -5768,20 +5768,6 @@ export default function FalkB2BPortalPage() {
                   Skapa, lös in och hantera aktiva/inaktiva inbjudningskoder och roller.
                 </li>
               </ul>
-              <p className="text-xs text-[#545E51]">
-                Så kan du använda FALK i B2B:
-              </p>
-              <ul className="list-disc pl-5 text-xs text-[#3D463A] space-y-1">
-                <li>
-                  Få stöd när du bygger och anpassar enkäter som trygghets-, arbetsmiljö-, psykosocial- eller ledarskapsenkät.
-                </li>
-                <li>
-                  Ställa in och strukturera B2B-portalen steg för steg med sammanställning och bekräftelse innan ändringar sparas.
-                </li>
-                <li>
-                  Få snabb vägledning kring samtal, uppföljning, anonymitetsregler och roller/inbjudningskoder.
-                </li>
-              </ul>
               <p className="text-xs text-[#3D463A] leading-relaxed">
                 Fråga eller säg till FALK vad du önskar att få hjälp med.
               </p>
