@@ -1094,24 +1094,77 @@ function MenuIcon({ name }: { name: NavKey }) {
 export default function FalkB2BPortalPage() {
   const [b2bHelpInput, setB2bHelpInput] = useState("");
   const [b2bHelpMessages, setB2bHelpMessages] = useState<Array<{ role: "user" | "assistant"; text: string }>>([]);
-  const [b2bPendingOptimization, setB2bPendingOptimization] = useState<{
-    departmentName: string;
-    focusArea: string;
+  type B2bSetupDraft = {
+    departmentName: string | null;
+    focusArea: string | null;
+    followUpMode: string | null;
     surveyTitle: string;
-  } | null>(null);
+    awaitingConfirm: boolean;
+  };
+  const [b2bPendingOptimization, setB2bPendingOptimization] = useState<B2bSetupDraft | null>(null);
   const [b2bHelpBusy, setB2bHelpBusy] = useState(false);
 
   const isAffirmativeReply = (raw: string) =>
-    /^(ja|jaa|yes|kör|gör det|utför|bekräfta|ok|okej|absolut|gärna)/i.test(raw.trim());
+    /^(ja|jaa|yes|kör|gör det|utför|bekräfta|ok|okej|absolut|gärna)\b/i.test(raw.trim());
 
-  const handleApplyB2bOptimization = async (plan: { departmentName: string; focusArea: string; surveyTitle: string }) => {
+  const extractDepartmentName = (raw: string): string | null => {
+    const match = raw.match(/(?:avdelning(?:en)?|team(?:et)?|enhet(?:en)?)\s+([a-zåäöA-ZÅÄÖ0-9 &\-/]{2,50}?)(?:\s+(?:med|fokus|och|som|för)|$)/i);
+    if (!match) return null;
+    const cleaned = match[1].trim().replace(/[.!?]+$/, "");
+    return cleaned.length >= 2 ? cleaned : null;
+  };
+
+  const extractFocusArea = (raw: string): string | null => {
+    const lower = raw.toLowerCase();
+    if (lower.includes("trygghet")) return "Trygghetsenkät & psykologisk trygghet";
+    if (lower.includes("ledarskap")) return "Ledarskap & tydlighet";
+    if (lower.includes("psykosocial")) return "Psykosocial arbetsmiljö";
+    if (lower.includes("arbetsmiljö") || lower.includes("återhämtning")) return "Arbetsmiljö & återhämtning";
+    return null;
+  };
+
+  const extractFollowUpMode = (raw: string): string | null => {
+    const lower = raw.toLowerCase();
+    if (lower.includes("puls") || lower.includes("varje månad") || lower.includes("löpande")) return "Löpande pulsuppföljning";
+    if (lower.includes("medarbetarsamtal") || lower.includes("samtal")) return "Uppföljande samtal & moderator";
+    if (lower.includes("utkast") || lower.includes("endast utkast")) return "Endast enkätutkast (inget automatiskt utskick)";
+    return null;
+  };
+
+  const buildSetupReply = (draft: B2bSetupDraft): string => {
+    const missing: string[] = [];
+    if (!draft.departmentName) missing.push("1. Vilken avdelning, enhet eller vilket team gäller uppsättningen?");
+    if (!draft.focusArea) missing.push("2. Vilket fokusområde / vilken enkät vill ni prioritera (t.ex. Trygghet, Arbetsmiljö, Psykosocial eller Ledarskap)?");
+    if (!draft.followUpMode) missing.push("3. Hur vill ni följa upp (t.ex. endast utkast, löpande pulsuppföljning eller uppföljande samtal)?");
+
+    if (missing.length > 0) {
+      const knownLines: string[] = [];
+      if (draft.departmentName) knownLines.push(`• Avdelning/enhet: ${draft.departmentName}`);
+      if (draft.focusArea) knownLines.push(`• Fokusområde: ${draft.focusArea}`);
+      if (draft.followUpMode) knownLines.push(`• Uppföljning: ${draft.followUpMode}`);
+      const knownBlock = knownLines.length > 0 ? `Noterat hittills:\n${knownLines.join("\n")}\n\n` : "";
+      return `${knownBlock}Innan jag ställer in B2B-portalen behöver jag klargöra följande:\n${missing.join("\n")}\n\nSvara med dina uppgifter så sammanställer jag förslaget för godkännande.`;
+    }
+
+    return `Här är förslaget för B2B-portalen:\n• Avdelning/enhet: ${draft.departmentName}\n• Fokusområde: ${draft.focusArea}\n• Enkätutkast: "${draft.surveyTitle}" (anonymitetströskel ≥ 5)\n• Uppföljning: ${draft.followUpMode}\n\nSvara "Ja" för att bekräfta och skapa startkonfigurationen.`;
+  };
+
+  const handleApplyB2bOptimization = async (plan: B2bSetupDraft) => {
+    if (!plan.departmentName || !plan.focusArea || !plan.followUpMode) return;
     setB2bHelpBusy(true);
     try {
       const orgRes = await fetch("/api/b2b/v2/overview", { cache: "no-store" }).catch(() => null);
       const orgJson = orgRes && orgRes.ok ? await orgRes.json().catch(() => null) : null;
       const orgId = orgJson?.organization?.id || orgJson?.org_id || null;
+      if (!orgRes?.ok || !orgId) {
+        setB2bHelpMessages(prev => [
+          ...prev,
+          { role: "assistant", text: "Kunde inte verifiera aktiv organisation i B2B-översikten innan uppsättning. Ingen ändring har sparats." }
+        ]);
+        return;
+      }
 
-      await fetch("/api/b2b/v2/surveys", {
+      const surveyRes = await fetch("/api/b2b/v2/surveys", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1119,16 +1172,25 @@ export default function FalkB2BPortalPage() {
           department: plan.departmentName,
           title: plan.surveyTitle,
           theme: plan.focusArea,
+          follow_up_mode: plan.followUpMode,
           auto_configured_by_falk: true
         })
       }).catch(() => null);
+
+      if (!surveyRes?.ok) {
+        setB2bHelpMessages(prev => [
+          ...prev,
+          { role: "assistant", text: "Kunde inte spara enkätutkastet i B2B-portalen (kontrollera behörigheter/anslutning). Ingen uppsättning markerades som klar." }
+        ]);
+        return;
+      }
 
       setB2bPendingOptimization(null);
       setB2bHelpMessages(prev => [
         ...prev,
         {
           role: "assistant",
-          text: `Klart! Jag har satt upp en optimerad startkonfiguration för ${plan.departmentName} med fokus på ${plan.focusArea} och skapat utkastet "${plan.surveyTitle}". Du kan nu granska och skicka utskicket när du är redo.`
+          text: `Klart! Jag har satt upp startkonfigurationen för ${plan.departmentName} med fokus på ${plan.focusArea}, uppföljning (${plan.followUpMode}) och skapat utkastet "${plan.surveyTitle}".`
         }
       ]);
     } finally {
@@ -1143,14 +1205,17 @@ export default function FalkB2BPortalPage() {
     setB2bHelpMessages(prev => [...prev, { role: "user", text: promptText }]);
     if (!customQuestion) setB2bHelpInput("");
 
-    if (b2bPendingOptimization && isAffirmativeReply(promptText)) {
+    if (b2bPendingOptimization?.awaitingConfirm && isAffirmativeReply(promptText)) {
       await handleApplyB2bOptimization(b2bPendingOptimization);
       return;
     }
 
     const lower = promptText.toLowerCase();
     const wantsSetup =
+      Boolean(b2bPendingOptimization) ||
+      lower.includes("ställ in") ||
       lower.includes("ställa in") ||
+      lower.includes("portal") ||
       lower.includes("optimera") ||
       lower.includes("organisation") ||
       lower.includes("verksamhet") ||
@@ -1158,24 +1223,24 @@ export default function FalkB2BPortalPage() {
       lower.includes("nytt företag");
 
     if (wantsSetup) {
-      const deptMatch = promptText.match(/avdelning(?:en)?s+([a-zåäöA-ZÅÄÖ0-9 &-/]+)/i);
-      const departmentName = deptMatch ? deptMatch[1].trim() : "valt team / verksamhet";
-      const focusArea = lower.includes("ledarskap")
-        ? "Ledarskap & tydlighet"
-        : lower.includes("arbetsmiljö") || lower.includes("återhämtning")
-        ? "Arbetsmiljö & återhämtning"
-        : "Trygghet, arbetsmiljö & ledarskap";
-      const surveyTitle = `Pulsenkät – ${departmentName} (${focusArea})`;
+      const prevDraft = b2bPendingOptimization;
+      const departmentName = extractDepartmentName(promptText) ?? prevDraft?.departmentName ?? null;
+      const focusArea = extractFocusArea(promptText) ?? prevDraft?.focusArea ?? null;
+      const followUpMode = extractFollowUpMode(promptText) ?? prevDraft?.followUpMode ?? null;
+      const surveyTitle = departmentName && focusArea
+        ? `Pulsenkät – ${departmentName} (${focusArea})`
+        : prevDraft?.surveyTitle ?? "Pulsenkät – B2B-start";
+      const awaitingConfirm = Boolean(departmentName && focusArea && followUpMode);
 
-      const plan = { departmentName, focusArea, surveyTitle };
-      setB2bPendingOptimization(plan);
-      setB2bHelpMessages(prev => [
-        ...prev,
-        {
-          role: "assistant",
-          text: `Jag kan optimera plattformen åt er direkt. Mitt förslag för ${departmentName}:\n1. Standardisera fokusområdet till "${focusArea}" med anonymitetströskel ≥ 5.\n2. Förbereda enkätutkastet "${surveyTitle}".\n3. Aktivera löpande uppföljning för avdelningen.\n\nSvara "Ja" så utför jag dessa inställningar åt dig.`
-        }
-      ]);
+      const nextDraft: B2bSetupDraft = {
+        departmentName,
+        focusArea,
+        followUpMode,
+        surveyTitle,
+        awaitingConfirm
+      };
+      setB2bPendingOptimization(nextDraft);
+      setB2bHelpMessages(prev => [...prev, { role: "assistant", text: buildSetupReply(nextDraft) }]);
       return;
     }
 
@@ -1183,7 +1248,7 @@ export default function FalkB2BPortalPage() {
       ...prev,
       {
         role: "assistant",
-        text: "Jag hjälper dig med B2B-enkäter, medarbetar-/pulssamtal, anonymitetsregler (≥ 5 svar), roller/inbjudningskoder och att ställa in plattformen för er organisation. Säg t.ex. \"Ställ in plattformen för vår avdelning\" så föreslår jag en komplett setup som jag kan utföra när du säger ja."
+        text: "Jag hjälper dig med B2B-enkäter, medarbetar-/pulssamtal, anonymitetsregler (≥ 5 svar), roller/inbjudningskoder och att ställa in organisationens B2B-portal. Skriv t.ex. \"Ställ in vår B2B-portal\" så frågar jag efter det som behövs och ber om din bekräftelse innan jag utför något."
       }
     ]);
   };
@@ -5609,8 +5674,8 @@ export default function FalkB2BPortalPage() {
         {/* VY 9: HJÄLP & SUPPORT */}
         {activeNav === "hjalp-support" && (
           <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-5 max-w-5xl">
-            <div className="lg:col-span-7 rounded-2xl bg-[#354331] text-white border border-[#2A3627] p-5 space-y-3 shadow-sm flex flex-col h-full">
-              <div className="flex items-center justify-between gap-2">
+            <div className="lg:col-span-7 rounded-2xl bg-[#354331] text-white border border-[#2A3627] p-5 gap-3 shadow-sm flex flex-col h-[460px]">
+              <div className="flex items-center justify-between gap-2 shrink-0">
                 <div>
                   <div className="text-[10px] uppercase tracking-widest text-[#D5E1CE] font-semibold">
                     FALK · B2B-Hjälpassistent
@@ -5620,24 +5685,22 @@ export default function FalkB2BPortalPage() {
                   </h2>
                 </div>
               </div>
-              <p className="text-xs text-[#F2F6EE] leading-relaxed">
+              <p className="text-xs text-[#F2F6EE] leading-relaxed shrink-0">
                 FALK kan hjälpa dig med frågor om enkäter, samtal, resultat och anonymitetsgränser, organisationer, roller och inbjudningskoder.
               </p>
-              {b2bHelpMessages.length > 0 && (
-  <div className="max-h-[220px] overflow-y-auto space-y-2 pr-1 my-2">
-    {b2bHelpMessages.map((m, idx) => (
-      <div
-        key={idx}
-        className={m.role === "user"
-          ? "rounded-xl bg-[#C97A4B] text-[#F9F6F0] px-3 py-2 text-sm whitespace-pre-line ml-auto max-w-[85%]"
-          : "rounded-xl bg-[#293527]/90 text-[#F4F0E6] border border-[#475943] px-3 py-2 text-sm whitespace-pre-line"}
-      >
-        {m.text}
-      </div>
-    ))}
-  </div>
-)}
-<div className="flex flex-wrap gap-1.5 ">
+              <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1">
+                {b2bHelpMessages.map((m, idx) => (
+                  <div
+                    key={idx}
+                    className={m.role === "user"
+                      ? "rounded-xl bg-[#C97A4B] text-[#F9F6F0] px-3 py-2 text-sm whitespace-pre-line ml-auto max-w-[85%]"
+                      : "rounded-xl bg-[#293527]/90 text-[#F4F0E6] border border-[#475943] px-3 py-2 text-sm whitespace-pre-line"}
+                  >
+                    {m.text}
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-1.5 shrink-0">
                 {[
                   "Hur fungerar enkäter och utskick?",
                   "Hur skyddas anonymitet i resultat?",
@@ -5646,25 +5709,29 @@ export default function FalkB2BPortalPage() {
                   <button
                     key={q}
                     type="button"
-                    onClick={() => setFalkInput(q)}
+                    onClick={() => setB2bHelpInput(q)}
                     className="rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1 text-[11px] text-white transition"
                   >
                     {q}
                   </button>
                 ))}
               </div>
-              <form onSubmit={handleFalkSubmit} className="flex items-center gap-2 pt-2 border-t border-white/15 mt-auto" >
+              <form
+                onSubmit={(e) => { e.preventDefault(); void handleB2bHelpSubmit(); }}
+                className="flex items-center gap-2 pt-2 border-t border-white/15 mt-auto shrink-0"
+              >
                 <input
                   type="text"
-                  value={falkInput}
-                  onChange={(e) => setFalkInput(e.target.value)}
+                  value={b2bHelpInput}
+                  onChange={(e) => setB2bHelpInput(e.target.value)}
                   placeholder="Ställ en fråga till FALK om B2B..."
                   className="flex-1 rounded-xl bg-white/15 border border-white/25 px-3 py-2 text-xs text-white placeholder:text-[#EDF3E9] focus:outline-none"
                 />
                 <button
                   type="submit"
+                  disabled={b2bHelpBusy}
                   className="rounded-xl bg-[#C27852] hover:bg-[#B06743] text-white px-3.5 py-2 text-xs font-medium shrink-0"
-                 disabled={b2bHelpBusy} onClick={() => handleB2bHelpSubmit()}>
+                >
                   Fråga FALK
                 </button>
               </form>
