@@ -5674,7 +5674,7 @@ export default function FalkB2BPortalPage() {
         {/* VY 9: HJÄLP & SUPPORT */}
         {activeNav === "hjalp-support" && (
           <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-5 max-w-5xl">
-            <div className="lg:col-span-7 rounded-2xl bg-[#354331] text-white border border-[#2A3627] p-5 gap-3 shadow-sm flex flex-col h-[460px]">
+            <div className="lg:col-span-7 rounded-2xl bg-[#354331] text-white border border-[#2A3627] p-5 gap-3 shadow-sm flex flex-col min-h-[460px] lg:h-[calc(100dvh-16rem)] mb-6">
               <div className="flex items-center justify-between gap-2 shrink-0">
                 <div>
                   <div className="text-[10px] uppercase tracking-widest text-[#D5E1CE] font-semibold">
