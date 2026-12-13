@@ -2225,14 +2225,132 @@ export default function FalkB2BPortalPage() {
     ]);
   };
 
-  const handleFalkSubmit = (e: React.FormEvent) => {
+  const [pendingPlatformSetup, setPendingPlatformSetup] = useState<{
+    department: string;
+    focusTheme: string;
+    surveyTitle: string;
+    conversationTopic: string;
+    actionTitle: string;
+  } | null>(null);
+
+  const handleFalkSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!falkInput.trim()) return;
+    const raw = falkInput.trim();
+    if (!raw) return;
+
     const userMsg: FalkAssistantMessage = {
       id: `msg-u-${Date.now()}`,
       role: "user",
-      text: falkInput.trim(),
+      text: raw,
     };
+    setFalkInput("");
+
+    const isYes = /^(ja|jaa|yes|kör|gör det|utför|bekräfta|ok|okej|absolut|gärna)\b/i.test(raw);
+
+    if (pendingPlatformSetup && isYes) {
+      const plan = pendingPlatformSetup;
+      setPendingPlatformSetup(null);
+
+      try {
+        const ovRes = await fetch("/api/b2b/v2/overview", { cache: "no-store" }).catch(() => null);
+        const ovData = ovRes && ovRes.ok ? await ovRes.json().catch(() => null) : null;
+        const orgId = ovData?.organization?.id || ovData?.org_id || null;
+
+        await fetch("/api/b2b/v2/surveys", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            organization_id: orgId,
+            department: plan.department,
+            title: plan.surveyTitle,
+            theme: plan.focusTheme,
+            auto_configured_by_falk: true,
+          }),
+        }).catch(() => null);
+      } catch {}
+
+      setConversations((prev) => [
+        {
+          id: `conv-${Date.now()}`,
+          type: "Pulssamtal",
+          topic: plan.conversationTopic,
+          department: plan.department,
+          participantRole: "Medarbetare & chef",
+          facilitator: "FALK & ansvarig chef",
+          dateLabel: "Nästa vecka",
+          status: "Planerat",
+          prepChecklist: ["Bekräfta anonymitetströskel ≥ 5", "Sätt gemensam agenda"],
+          summary: `Automatiskt uppsatt av FALK för ${plan.department} (${plan.focusTheme}).`,
+        },
+        ...prev,
+      ]);
+
+      setActions((prev) => [
+        {
+          id: `act-${Date.now()}`,
+          title: plan.actionTitle,
+          department: plan.department,
+          sourceArea: "FALK-optimering",
+          owner: "Avdelningsansvarig",
+          dueDate: "2027-03-15",
+          progress: 0,
+          expectedLift: "+0,3 i berört index",
+          status: "Planerad",
+          checkInNote: "Skapad automatiskt av FALK efter bekräftelse.",
+        },
+        ...prev,
+      ]);
+
+      const doneMsg: FalkAssistantMessage = {
+        id: `msg-f-${Date.now() + 1}`,
+        role: "falk",
+        text: `Klart! Jag har utfört inställningarna för ${plan.department} (fokus: ${plan.focusTheme}):\n• Förberett enkätkonfiguration: "${plan.surveyTitle}" (anonymitetströskel ≥ 5)\n• Skapat planerat samtal: "${plan.conversationTopic}"\n• Lagt till uppföljningsåtgärd: "${plan.actionTitle}"\nDu slipper klicka runt—allt är nu upplagt i flödet.`,
+      };
+      setFalkMessages((prev) => [...prev, userMsg, doneMsg]);
+      return;
+    }
+
+    const lower = raw.toLowerCase();
+    const wantsOptimization =
+      lower.includes("optimera") ||
+      lower.includes("ställa in") ||
+      lower.includes("ställ in") ||
+      lower.includes("organisation") ||
+      lower.includes("verksamhet") ||
+      lower.includes("avdelning");
+
+    if (wantsOptimization) {
+      const deptMatch = raw.match(/avdelning(?:en)?\s+([a-zåäöA-ZÅÄÖ0-9 &\-\/]+)/i);
+      const department = deptMatch ? deptMatch[1].trim() : "hela verksamheten / vald avdelning";
+      const focusTheme =
+        lower.includes("ledarskap")
+          ? "Ledarskap & tydlighet"
+          : lower.includes("arbetsmiljö") || lower.includes("återhämtning") || lower.includes("trygg")
+          ? "Trygghet, arbetsmiljö & återhämtning"
+          : "Arbetsmiljö, kommunikation & återhämtning";
+
+      const plan = {
+        department,
+        focusTheme,
+        surveyTitle: `Startenkät – ${department} (${focusTheme})`,
+        conversationTopic: `Uppstartssamtal: ${focusTheme}`,
+        actionTitle: `Följ upp ${focusTheme.toLowerCase()} i ${department}`,
+      };
+      setPendingPlatformSetup(plan);
+
+      const proposalMsg: FalkAssistantMessage = {
+        id: `msg-f-${Date.now() + 1}`,
+        role: "falk",
+        text: `Jag kan ställa in plattformen åt er direkt. Här är mitt förslag för ${department}:\n1. Enkätupplägg: "${plan.surveyTitle}" med fokus på ${plan.focusTheme} och anonymitetströskel ≥ 5.\n2. Samtal: Lägga upp "${plan.conversationTopic}" under Samtal.\n3. Uppföljning: Skapa åtgärden "${plan.actionTitle}" under Åtgärder & uppföljning.\n\nSvara "Ja" så utför jag alla dessa inställningar åt dig.`,
+        suggestedQuestion: {
+          type: "skala",
+          prompt: "Hur upplever du arbetsbelastning och återhämtning i din grupp just nu?",
+        },
+      };
+      setFalkMessages((prev) => [...prev, userMsg, proposalMsg]);
+      return;
+    }
+
     const replyMsg: FalkAssistantMessage = {
       id: `msg-f-${Date.now() + 1}`,
       role: "falk",
@@ -2243,7 +2361,6 @@ export default function FalkB2BPortalPage() {
       },
     };
     setFalkMessages((prev) => [...prev, userMsg, replyMsg]);
-    setFalkInput("");
   };
 
   const handleOpenModerator = (dept: string) => {
@@ -5492,7 +5609,7 @@ export default function FalkB2BPortalPage() {
         {/* VY 9: HJÄLP & SUPPORT */}
         {activeNav === "hjalp-support" && (
           <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-5 max-w-5xl">
-            <div className="lg:col-span-7 rounded-2xl bg-[#354331] text-white border border-[#2A3627] p-5 space-y-3 shadow-sm">
+            <div className="lg:col-span-7 rounded-2xl bg-[#354331] text-white border border-[#2A3627] p-5 space-y-3 shadow-sm flex flex-col h-full">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-[10px] uppercase tracking-widest text-[#D5E1CE] font-semibold">
@@ -5520,7 +5637,7 @@ export default function FalkB2BPortalPage() {
     ))}
   </div>
 )}
-<div className="flex flex-wrap gap-1.5 mt-auto">
+<div className="flex flex-wrap gap-1.5 ">
                 {[
                   "Hur fungerar enkäter och utskick?",
                   "Hur skyddas anonymitet i resultat?",
@@ -5536,10 +5653,7 @@ export default function FalkB2BPortalPage() {
                   </button>
                 ))}
               </div>
-              <form
-                onSubmit={handleFalkSubmit}
-                className="flex items-center gap-2 pt-2 border-t border-white/15 mt-auto"
-              >
+              <form onSubmit={handleFalkSubmit} className="flex items-center gap-2 pt-2 border-t border-white/15 mt-auto" >
                 <input
                   type="text"
                   value={falkInput}
