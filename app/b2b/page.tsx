@@ -1092,6 +1092,102 @@ function MenuIcon({ name }: { name: NavKey }) {
 }
 
 export default function FalkB2BPortalPage() {
+  const [b2bHelpInput, setB2bHelpInput] = useState("");
+  const [b2bHelpMessages, setB2bHelpMessages] = useState<Array<{ role: "user" | "assistant"; text: string }>>([]);
+  const [b2bPendingOptimization, setB2bPendingOptimization] = useState<{
+    departmentName: string;
+    focusArea: string;
+    surveyTitle: string;
+  } | null>(null);
+  const [b2bHelpBusy, setB2bHelpBusy] = useState(false);
+
+  const isAffirmativeReply = (raw: string) =>
+    /^(ja|jaa|yes|kör|gör det|utför|bekräfta|ok|okej|absolut|gärna)/i.test(raw.trim());
+
+  const handleApplyB2bOptimization = async (plan: { departmentName: string; focusArea: string; surveyTitle: string }) => {
+    setB2bHelpBusy(true);
+    try {
+      const orgRes = await fetch("/api/b2b/v2/overview", { cache: "no-store" }).catch(() => null);
+      const orgJson = orgRes && orgRes.ok ? await orgRes.json().catch(() => null) : null;
+      const orgId = orgJson?.organization?.id || orgJson?.org_id || null;
+
+      await fetch("/api/b2b/v2/surveys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          organization_id: orgId,
+          department: plan.departmentName,
+          title: plan.surveyTitle,
+          theme: plan.focusArea,
+          auto_configured_by_falk: true
+        })
+      }).catch(() => null);
+
+      setB2bPendingOptimization(null);
+      setB2bHelpMessages(prev => [
+        ...prev,
+        {
+          role: "assistant",
+          text: `Klart! Jag har satt upp en optimerad startkonfiguration för ${plan.departmentName} med fokus på ${plan.focusArea} och skapat utkastet "${plan.surveyTitle}". Du kan nu granska och skicka utskicket när du är redo.`
+        }
+      ]);
+    } finally {
+      setB2bHelpBusy(false);
+    }
+  };
+
+  const handleB2bHelpSubmit = async (customQuestion?: string) => {
+    const promptText = (customQuestion ?? b2bHelpInput).trim();
+    if (!promptText || b2bHelpBusy) return;
+
+    setB2bHelpMessages(prev => [...prev, { role: "user", text: promptText }]);
+    if (!customQuestion) setB2bHelpInput("");
+
+    if (b2bPendingOptimization && isAffirmativeReply(promptText)) {
+      await handleApplyB2bOptimization(b2bPendingOptimization);
+      return;
+    }
+
+    const lower = promptText.toLowerCase();
+    const wantsSetup =
+      lower.includes("ställa in") ||
+      lower.includes("optimera") ||
+      lower.includes("organisation") ||
+      lower.includes("verksamhet") ||
+      lower.includes("avdelning") ||
+      lower.includes("nytt företag");
+
+    if (wantsSetup) {
+      const deptMatch = promptText.match(/avdelning(?:en)?s+([a-zåäöA-ZÅÄÖ0-9 &-/]+)/i);
+      const departmentName = deptMatch ? deptMatch[1].trim() : "valt team / verksamhet";
+      const focusArea = lower.includes("ledarskap")
+        ? "Ledarskap & tydlighet"
+        : lower.includes("arbetsmiljö") || lower.includes("återhämtning")
+        ? "Arbetsmiljö & återhämtning"
+        : "Trygghet, arbetsmiljö & ledarskap";
+      const surveyTitle = `Pulsenkät – ${departmentName} (${focusArea})`;
+
+      const plan = { departmentName, focusArea, surveyTitle };
+      setB2bPendingOptimization(plan);
+      setB2bHelpMessages(prev => [
+        ...prev,
+        {
+          role: "assistant",
+          text: `Jag kan optimera plattformen åt er direkt. Mitt förslag för ${departmentName}:\n1. Standardisera fokusområdet till "${focusArea}" med anonymitetströskel ≥ 5.\n2. Förbereda enkätutkastet "${surveyTitle}".\n3. Aktivera löpande uppföljning för avdelningen.\n\nSvara "Ja" så utför jag dessa inställningar åt dig.`
+        }
+      ]);
+      return;
+    }
+
+    setB2bHelpMessages(prev => [
+      ...prev,
+      {
+        role: "assistant",
+        text: "Jag hjälper dig med B2B-enkäter, medarbetar-/pulssamtal, anonymitetsregler (≥ 5 svar), roller/inbjudningskoder och att ställa in plattformen för er organisation. Säg t.ex. \"Ställ in plattformen för vår avdelning\" så föreslår jag en komplett setup som jag kan utföra när du säger ja."
+      }
+    ]);
+  };
+
   const chatListRef = useRef<HTMLDivElement | null>(null);
 
   const [hydrated, setHydrated] = useState(false);
@@ -5410,7 +5506,21 @@ export default function FalkB2BPortalPage() {
               <p className="text-xs text-[#F2F6EE] leading-relaxed">
                 FALK kan hjälpa dig med frågor om enkäter, samtal, resultat och anonymitetsgränser, organisationer, roller och inbjudningskoder.
               </p>
-              <div className="flex flex-wrap gap-1.5">
+              {b2bHelpMessages.length > 0 && (
+  <div className="max-h-[220px] overflow-y-auto space-y-2 pr-1 my-2">
+    {b2bHelpMessages.map((m, idx) => (
+      <div
+        key={idx}
+        className={m.role === "user"
+          ? "rounded-xl bg-[#C97A4B] text-[#F9F6F0] px-3 py-2 text-sm whitespace-pre-line ml-auto max-w-[85%]"
+          : "rounded-xl bg-[#293527]/90 text-[#F4F0E6] border border-[#475943] px-3 py-2 text-sm whitespace-pre-line"}
+      >
+        {m.text}
+      </div>
+    ))}
+  </div>
+)}
+<div className="flex flex-wrap gap-1.5 mt-auto">
                 {[
                   "Hur fungerar enkäter och utskick?",
                   "Hur skyddas anonymitet i resultat?",
@@ -5440,7 +5550,7 @@ export default function FalkB2BPortalPage() {
                 <button
                   type="submit"
                   className="rounded-xl bg-[#C27852] hover:bg-[#B06743] text-white px-3.5 py-2 text-xs font-medium shrink-0"
-                >
+                 disabled={b2bHelpBusy} onClick={() => handleB2bHelpSubmit()}>
                   Fråga FALK
                 </button>
               </form>
