@@ -154,6 +154,8 @@ const [cardContext, setCardContext] = useState<{
 
   // Modaler
   const [activeModal, setActiveModal] = useState<ActiveModalType>(null);
+  const [showHumanConsultPrompt, setShowHumanConsultPrompt] = useState(false);
+  const [consultSuggestionDismissed, setConsultSuggestionDismissed] = useState(false);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [paywallReason, setPaywallReason] = useState(
     'Lås upp hela FALK med ett Premium-medlemskap.'
@@ -1148,6 +1150,40 @@ const [cardContext, setCardContext] = useState<{
   const [editingSourceMessageId, setEditingSourceMessageId] = useState<string | null>(null);
 
   // Skicka meddelande till FALK (stöder även redigering på plats med trunkering av efterföljande tråd)
+  const wantsHumanContactInMessage = (text: string): boolean => {
+    const t = text.toLowerCase();
+    return [
+      "prata med en människa",
+      "prata med människa",
+      "mänsklig kontakt",
+      "en människa",
+      "riktig människa",
+      "coach",
+      "rådgivare",
+      "terapeut",
+      "samtalskontakt",
+      "någon på wayjs",
+      "hellre prata med någon",
+      "inte prata med falk",
+      "sluta prata med falk",
+    ].some((phrase) => t.includes(phrase));
+  };
+
+  const buildSessionDraftSummary = (): string => {
+    const recent = messages
+      .slice(-6)
+      .filter((m) => {
+        const c = (m.content || "").trim();
+        if (!c) return false;
+        if (m.sender === "falk" && /^failed to fetch$/i.test(c)) return false;
+        return true;
+      })
+      .slice(-4)
+      .map((m) => `${m.sender === "user" ? "Användare" : "FALK"}: ${(m.content || "").trim()}`)
+      .join(" | ");
+    return recent.slice(0, 500);
+  };
+
   const handleSendMessage = async (
     overrideText?: string,
     editOptions?: { messageId?: string; threadIndex?: number }
@@ -1202,6 +1238,9 @@ const [cardContext, setCardContext] = useState<{
       ? [...baseMessagesBeforeEdit, userMsg]
       : [...messages, userMsg];
     setMessages(nextHistory);
+    if (wantsHumanContactInMessage(text) && !consultSuggestionDismissed) {
+      setShowHumanConsultPrompt(true);
+    }
     setIsSending(true);
 
     try {
@@ -2253,6 +2292,68 @@ const [cardContext, setCardContext] = useState<{
               </div>
             )}
 
+            {/* PUNKT 7 & 9: DISKRÈT KOMPASS- & MIKROSTEG-RING SAMT VARDAGSANKARE EFTER SAMTAL */}
+            {(savedCompassScores || messages.some((m) => m.sender === "falk" && (m.content.includes("Final Compass") || m.content.includes("nästa steg") || m.content.includes("mikromod")))) && (
+              <div
+                className={`mb-4 rounded-2xl border px-4 py-3 text-xs transition ${
+                  darkMode
+                    ? "border-[#D8CCB8]/15 bg-[#1B221E]/70 text-[#E8DCC4]"
+                    : "border-[#4E5C4B]/20 bg-[#FAF7F0]/90 text-[#26302A]"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="relative flex items-center justify-center w-9 h-9 shrink-0" aria-hidden="true">
+                      <span className="absolute inset-0 rounded-full border border-[#C57B57]/25 animate-ping" style={{ animationDuration: "3.6s" }} />
+                      <span className="absolute inset-1 rounded-full border border-[#4E5C4B]/35" />
+                      <Compass className="w-4 h-4 text-[#C57B57] relative z-10" />
+                    </div>
+                    <div>
+                      <p className="font-medium tracking-tight">
+                        Kompass &amp; ringar på vattnet
+                      </p>
+                      <p className="opacity-75 leading-snug">
+                        Små mikrosteg sprider sig i vardagen – ett lugnt riktmärke när samtalet rundas av.
+                      </p>
+                    </div>
+                  </div>
+                  {savedCompassScores && (
+                    <div className="flex flex-wrap gap-1.5 text-[11px] opacity-85">
+                      {(["Personlig", "Relation", "Arbete", "Liv"] as const).map((axis) =>
+                        typeof savedCompassScores[axis] === "number" ? (
+                          <span
+                            key={axis}
+                            className="px-2 py-0.5 rounded-full border border-current/15 bg-black/5 dark:bg-white/5"
+                          >
+                            {axis}: {savedCompassScores[axis]}%
+                          </span>
+                        ) : null
+                      )}
+                    </div>
+                  )}
+                </div>
+                <div className="mt-2.5 pt-2.5 border-t border-current/10 flex flex-wrap items-center justify-between gap-2 text-[11px] opacity-80">
+                  <span>
+                    Vardagsankare efter samtalet: Stanna upp i 30 sekunder före nästa beslut och fråga dig vad som bär riktning idag.
+                  </span>
+                  {!isGuest && (
+                    <button
+                      type="button"
+                      disabled={isSending}
+                      onClick={() =>
+                        handleSendMessage(
+                          "Hjälp mig formulera ett kort vardagsankare och ett litet mikrosteg jag kan bära med mig efter samtalet."
+                        )
+                      }
+                      className="underline underline-offset-2 hover:opacity-100 font-medium"
+                    >
+                      Fäst vardagsankare
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* CHATTFLÖDE */}
             <div className="space-y-6">
               {messages.map((msg, idx) => {
@@ -2800,6 +2901,39 @@ const [cardContext, setCardContext] = useState<{
                         style={{ animationDelay: '360ms' }}
                       />
                     </span>
+                  </div>
+                </div>
+              )}
+              {showHumanConsultPrompt && !consultSuggestionDismissed && (
+                <div className="mt-3 rounded-2xl border border-[#4E5C4B]/30 bg-[#F3ECE0] px-4 py-3 text-[#1C1C1C] shadow-xs">
+                  <p className="text-xs sm:text-sm font-medium">
+                    Vill du hellre prata med en människa än att fortsätta med FALK?
+                  </p>
+                  <p className="text-xs opacity-75 mt-0.5">
+                    Vi kan öppna Konsultationsformulär med ett redigerbart utkast från sessionen så att vi kan höra av oss så snart som möjligt.
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedMessageContent(buildSessionDraftSummary());
+                        setShowHumanConsultPrompt(false);
+                        setActiveModal('consultation');
+                      }}
+                      className="rounded-xl bg-[#4E5C4B] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#3f4b3c] transition cursor-pointer"
+                    >
+                      Öppna Konsultationsformulär
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowHumanConsultPrompt(false);
+                        setConsultSuggestionDismissed(true);
+                      }}
+                      className="rounded-xl border border-[#1F241D]/20 px-3 py-1.5 text-xs font-medium hover:bg-black/5 transition cursor-pointer"
+                    >
+                      Fortsätt med FALK
+                    </button>
                   </div>
                 </div>
               )}

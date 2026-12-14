@@ -34,7 +34,8 @@ export type ActiveModalType =
   | 'reminder'
   | 'insight'
   | 'goal'
-  | 'settings';
+  | 'settings'
+  | 'consultation';
 
 interface ActionModalsProps {
   activeModal: ActiveModalType;
@@ -89,6 +90,15 @@ export default function ActionModals({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  // Konsultationsformulär (Punkt 8 - utan synlig köparprofil i UI)
+  const [consultName, setConsultName] = useState('');
+  const [consultEmail, setConsultEmail] = useState('');
+  const [consultPhone, setConsultPhone] = useState('');
+  const [consultContactWay, setConsultContactWay] = useState<'email' | 'phone'>('email');
+  const [consultFormat, setConsultFormat] = useState<'1-on-1' | 'Par' | 'Grupp'>('1-on-1');
+  const [consultSummary, setConsultSummary] = useState('');
+  const [consultOther, setConsultOther] = useState('');
+
   // Auth / Paywall state
   const [authMode, setAuthMode] = useState<'login' | 'register' | 'forgot' | 'recovery'>('register');
   const [emailInput, setEmailInput] = useState('');
@@ -135,6 +145,15 @@ export default function ActionModals({
   };
 
   useEffect(() => {
+    if (activeModal === 'consultation') {
+      setConsultName(displayName || '');
+      setConsultEmail(userEmail || '');
+      setConsultPhone('');
+      setConsultContactWay(userEmail ? 'email' : 'phone');
+      setConsultFormat('1-on-1');
+      setConsultSummary(selectedMessageContent ? selectedMessageContent.trim().slice(0, 600) : '');
+      setConsultOther('');
+    }
     if (activeModal === 'settings') {
       try {
         const saved = window.localStorage.getItem('falk_tts_voice');
@@ -2051,6 +2070,195 @@ export default function ActionModals({
               </div>
             )}
           </div>
+        )}
+
+        {/* KONSULTATIONSFORMULÄR */}
+        {activeModal === 'consultation' && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setErrorMsg(null);
+              setSuccessMsg(null);
+              const trimmedName = consultName.trim();
+              const trimmedEmail = consultEmail.trim();
+              const trimmedPhone = consultPhone.trim();
+
+              if (!trimmedName) {
+                setErrorMsg('Namn är obligatoriskt.');
+                return;
+              }
+              if (!trimmedEmail && !trimmedPhone) {
+                setErrorMsg('Ange minst e-postadress eller telefonnummer.');
+                return;
+              }
+              if (consultContactWay === 'phone' && !trimmedPhone) {
+                setErrorMsg('Telefonnummer är obligatoriskt när du väljer telefon som kontaktväg.');
+                return;
+              }
+
+              setLoading(true);
+              try {
+                const headers = await getAuthHeaders();
+                const res = await fetch(`${backendUrl}/api/consultation`, {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    ...headers,
+                  },
+                  body: JSON.stringify({
+                    name: trimmedName,
+                    email: trimmedEmail,
+                    phone: trimmedPhone,
+                    preferred_contact: consultContactWay,
+                    coaching_format: consultFormat,
+                    session_summary: consultSummary.trim(),
+                    other_notes: consultOther.trim(),
+                    session_id: currentSessionId || undefined,
+                  }),
+                });
+                const payload = await res.json().catch(() => ({}));
+                if (!res.ok || payload.status === 'error') {
+                  setErrorMsg(payload.message || 'Kunde inte skicka konsultationsförfrågan.');
+                } else {
+                  setSuccessMsg(payload.message || 'Din konsultationsförfrågan har skickats till support@wayjs.com.');
+                }
+              } catch {
+                setErrorMsg('Nätverksfel vid utskick. Försök igen.');
+              } finally {
+                setLoading(false);
+              }
+            }}
+            className="space-y-4"
+          >
+            <div>
+              <h2 className="text-lg font-semibold">Konsultationsformulär</h2>
+              <p className={`text-xs mt-1 ${subText}`}>
+                Vill du fortsätta tillsammans med en människa? Fyll i dina uppgifter så har vi av oss så snart som möjligt.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium">Önskat format</label>
+              <div className="grid grid-cols-3 gap-2">
+                {(['1-on-1', 'Par', 'Grupp'] as const).map((fmt) => {
+                  const active = consultFormat === fmt;
+                  return (
+                    <button
+                      key={fmt}
+                      type="button"
+                      onClick={() => setConsultFormat(fmt)}
+                      className={`rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                        active
+                          ? 'border-[#4E5C4B] bg-[#4E5C4B] text-white'
+                          : `${inputBg} hover:opacity-85`
+                      }`}
+                    >
+                      {fmt}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-xs font-medium">Namn *</label>
+              <input
+                type="text"
+                required
+                value={consultName}
+                onChange={(e) => setConsultName(e.target.value)}
+                placeholder="Ditt namn"
+                className={`w-full rounded-xl border px-3 py-2 text-sm outline-none ${inputBg}`}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="block text-xs font-medium">
+                  E-post {consultContactWay === 'email' && !consultPhone.trim() ? '*' : '(valfri om telefon anges)'}
+                </label>
+                <input
+                  type="email"
+                  value={consultEmail}
+                  onChange={(e) => setConsultEmail(e.target.value)}
+                  placeholder="namn@exempel.se"
+                  className={`w-full rounded-xl border px-3 py-2 text-sm outline-none ${inputBg}`}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-xs font-medium">
+                  Telefon {consultContactWay === 'phone' ? '*' : '(valfri om e-post anges)'}
+                </label>
+                <input
+                  type="tel"
+                  required={consultContactWay === 'phone'}
+                  value={consultPhone}
+                  onChange={(e) => setConsultPhone(e.target.value)}
+                  placeholder="+46 70 123 45 67"
+                  className={`w-full rounded-xl border px-3 py-2 text-sm outline-none ${inputBg}`}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium">Hur vill du helst bli kontaktad? *</label>
+              <div className="flex gap-4 text-xs">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="consult_contact_way"
+                    checked={consultContactWay === 'email'}
+                    onChange={() => setConsultContactWay('email')}
+                  />
+                  <span>E-post</span>
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="consult_contact_way"
+                    checked={consultContactWay === 'phone'}
+                    onChange={() => setConsultContactWay('phone')}
+                  />
+                  <span>Telefon (kräver telefonnummer)</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-xs font-medium">
+                Sammanfattning från sessionen (valfri – du kan granska och ändra innan utskick)
+              </label>
+              <textarea
+                rows={3}
+                value={consultSummary}
+                onChange={(e) => setConsultSummary(e.target.value)}
+                placeholder="Granska eller redigera en kort sammanfattning av vad du utforskat i sessionen..."
+                className={`w-full rounded-xl border px-3 py-2 text-xs outline-none ${inputBg}`}
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-xs font-medium">
+                Övrigt – är det någonting annat du vill berätta?
+              </label>
+              <textarea
+                rows={2}
+                value={consultOther}
+                onChange={(e) => setConsultOther(e.target.value)}
+                placeholder="Skriv fritt om det är något annat du vill dela med dig av..."
+                className={`w-full rounded-xl border px-3 py-2 text-xs outline-none ${inputBg}`}
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full rounded-xl bg-[#4E5C4B] py-2.5 text-sm font-medium text-white hover:bg-[#3f4b3c] transition disabled:opacity-50"
+            >
+              {loading ? 'Skickar...' : 'Skicka konsultationsförfrågan'}
+            </button>
+          </form>
         )}
       </div>
     </div>
