@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { publishDispatchReminder } from "@/lib/b2bReminderBridge";
+import B2bFloatingAssistant from "@/components/B2bFloatingAssistant";
 
 type NavKey =
   | "oversikt"
@@ -582,7 +583,7 @@ const INITIAL_CONVERSATIONS: B2BConversation[] = [
     type: "Pulssamtal",
     topic: "Pulskoll belastning, sprinttempo och återhämtning",
     department: "Kundframgång & Leverans",
-    participantRole: "Teamledare & medarbetare (aggregerad puls)",
+    participantRole: "Teamledare & medarbetare (sammanlagd puls)",
     facilitator: "Henrik Berg",
     dateLabel: "11 dec 2026 · 13:30",
     status: "Pågår",
@@ -649,7 +650,7 @@ const INITIAL_ACTIONS: B2BActionItem[] = [
     expectedLift: "100% transparens kring kollektivt utfall",
     status: "Klar",
     checkInNote:
-      "Sammanfattning publicerad med anonymitetströskel ≥ 5 svar.",
+      "Sammanfattning publicerad med.",
   },
 ];
 
@@ -725,7 +726,7 @@ const INITIAL_AUDIT_LOGS: AuditLogEntry[] = [
     id: "log-1",
     timestamp: "2026-12-10 18:10",
     actor: "Jessica Lind (Admin)",
-    event: "Aggregerad analys visad för samtliga avdelningar",
+    event: "Sammanlagd analys visad för samtliga avdelningar",
     privacyNote:
       "Ingen individdata exponeras; tröskel ≥ 5 svar tillämpad.",
   },
@@ -1145,7 +1146,7 @@ export default function FalkB2BPortalPage() {
       return `${knownBlock}Innan jag ställer in B2B-portalen behöver jag klargöra följande:\n${missing.join("\n")}\n\nSvara med dina uppgifter så sammanställer jag förslaget för godkännande.`;
     }
 
-    return `Här är förslaget för B2B-portalen:\n• Avdelning/enhet: ${draft.departmentName}\n• Fokusområde: ${draft.focusArea}\n• Enkätutkast: "${draft.surveyTitle}" (anonymitetströskel ≥ 5)\n• Uppföljning: ${draft.followUpMode}\n\nSvara "Ja" för att bekräfta och skapa startkonfigurationen.`;
+    return `Här är förslaget för B2B-portalen:\n• Avdelning/enhet: ${draft.departmentName}\n• Fokusområde: ${draft.focusArea}\n• Enkätutkast: "${draft.surveyTitle}"\n• Uppföljning: ${draft.followUpMode}\n\nSvara "Ja" för att bekräfta och skapa startkonfigurationen.`;
   };
 
   const handleApplyB2bOptimization = async (plan: B2bSetupDraft) => {
@@ -1199,8 +1200,8 @@ export default function FalkB2BPortalPage() {
       };
       setSurveys((prev) => [fallbackSurvey, ...prev]);
       appendAuditLog(
-        `Lintänkt startkonfiguration förberedd: ${plan.departmentName}`,
-        `Anonymitetströskel ≥ ${anonymityThreshold} svar tillämpad; ingen individdata lagrad.`
+        `Startkonfiguration förberedd: ${plan.departmentName}`,
+        `Ingen individdata lagrad.`
       );
 
       const apiNote = dispatchRes?.ok
@@ -1274,7 +1275,7 @@ export default function FalkB2BPortalPage() {
       ...prev,
       {
         role: "assistant",
-        text: `Lintänkt mentorstöd för B2B: börja med ett avgränsat behov (anonymitetströskel ≥ ${anonymityThreshold} svar), jämför alternativ (enkätutkast, pulssamtal eller avgränsad onboarding) och bekräfta innan ändringar utförs. Skriv t.ex. "Ställ in vår B2B-portal" för att starta.`,
+        text: ` mentorstöd för B2B: börja med ett avgränsat behov jämför alternativ (enkätutkast, pulssamtal eller avgränsad onboarding) och bekräfta innan ändringar utförs. Skriv t.ex. "Ställ in vår B2B-portal" för att starta.`,
       },
     ]);
   };
@@ -2472,7 +2473,7 @@ export default function FalkB2BPortalPage() {
           facilitator: "FALK & ansvarig chef",
           dateLabel: "Nästa vecka",
           status: "Planerat",
-          prepChecklist: ["Bekräfta anonymitetströskel ≥ 5", "Sätt gemensam agenda"],
+          prepChecklist: ["Bekräfta gruppunderlag", "Sätt gemensam agenda"],
           summary: `Automatiskt uppsatt av FALK för ${plan.department} (${plan.focusTheme}).`,
         },
         ...prev,
@@ -2503,7 +2504,7 @@ export default function FalkB2BPortalPage() {
       const doneMsg: FalkAssistantMessage = {
         id: `msg-f-${Date.now() + 1}`,
         role: "falk",
-        text: `Klart! Jag har utfört inställningarna för ${plan.department} (fokus: ${plan.focusTheme}):\n• Förberett enkätkonfiguration: "${plan.surveyTitle}" (anonymitetströskel ≥ 5)\n• Skapat planerat samtal: "${plan.conversationTopic}"\n• Lagt till uppföljningsåtgärd: "${plan.actionTitle}"\nDu slipper klicka runt—allt är nu upplagt i flödet.`,
+        text: `Klart! Jag har utfört inställningarna för ${plan.department} (fokus: ${plan.focusTheme}):\n• Förberett enkätkonfiguration: "${plan.surveyTitle}"\n• Skapat planerat samtal: "${plan.conversationTopic}"\n• Lagt till uppföljningsåtgärd: "${plan.actionTitle}"\nDu slipper klicka runt—allt är nu upplagt i flödet.`,
       };
       setFalkMessages((prev) => [...prev, userMsg, doneMsg]);
       return;
@@ -2540,7 +2541,7 @@ export default function FalkB2BPortalPage() {
       const proposalMsg: FalkAssistantMessage = {
         id: `msg-f-${Date.now() + 1}`,
         role: "falk",
-        text: `Jag kan ställa in plattformen åt er direkt. Här är mitt förslag för ${department}:\n1. Enkätupplägg: "${plan.surveyTitle}" med fokus på ${plan.focusTheme} och anonymitetströskel ≥ 5.\n2. Samtal: Lägga upp "${plan.conversationTopic}" under Samtal.\n3. Uppföljning: Skapa åtgärden "${plan.actionTitle}" under Åtgärder & uppföljning.\n\nSvara "Ja" så utför jag alla dessa inställningar åt dig.`,
+        text: `Jag kan ställa in plattformen åt er direkt. Här är mitt förslag för ${department}:\n1. Enkätupplägg: "${plan.surveyTitle}" med fokus på ${plan.focusTheme} .\n2. Samtal: Lägga upp "${plan.conversationTopic}" under Samtal.\n3. Uppföljning: Skapa åtgärden "${plan.actionTitle}" under Åtgärder & uppföljning.\n\nSvara "Ja" så utför jag alla dessa inställningar åt dig.`,
         suggestedQuestion: {
           type: "skala",
           prompt: "Hur upplever du arbetsbelastning och återhämtning i din grupp just nu?",
@@ -2597,7 +2598,7 @@ export default function FalkB2BPortalPage() {
       facilitator: convFacilitator || "Facilitator",
       dateLabel: convDateLabel || "Kommande tillfälle",
       status: "Planerat",
-      prepChecklist: ["Sätt gemensam ram", "Bekräfta anonymitetströskel"],
+      prepChecklist: ["Sätt gemensam ram", "Bekräfta gruppunderlag"],
       summary: convSummary.trim() || "Planerat kollektivt samtal.",
     };
     setConversations((prev) => [created, ...prev]);
@@ -3789,13 +3790,13 @@ export default function FalkB2BPortalPage() {
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#E8DEC9] pb-4">
               <div>
                 <div className="text-[11px] uppercase tracking-wider font-semibold text-[#5A6756]">
-                  FALK · Lintänkt B2B-mentor
+                  FALK ·  B2B-mentor
                 </div>
                 <h2 className="font-serif text-xl font-medium text-[#1D241C] mt-0.5">
                   Business Solutions: onboarding, setup, rekommendationer &amp; alternativ
                 </h2>
                 <p className="text-xs text-[#5C6658] mt-1">
-                  Minimalt slöseri och tydliga vägval — FALK prövar antaganden, sorterar bort onödiga steg och håller fast vid anonymitetströskel (≥ {anonymityThreshold} svar) samt individskydd.
+                  Minimalt slöseri och tydliga vägval — FALK prövar antaganden, sorterar bort onödiga steg och håller fast vid individskydd.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -3824,11 +3825,11 @@ export default function FalkB2BPortalPage() {
             </div>
 
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-              {/* Del 1: Lintänkt Solution-översikt */}
+              {/* Del 1:  Solution-översikt */}
               <div className="xl:col-span-6 rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-4 space-y-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-serif text-base font-medium text-[#1D241C]">
-                    1. Lintänkt Solution-översikt
+                    1.  Solution-översikt
                   </h3>
                   <span className="rounded-full bg-[#E8EFE1] text-[#33432F] px-2.5 py-0.5 text-[11px] font-medium">
                     Noll onödigt brus
@@ -3892,7 +3893,7 @@ export default function FalkB2BPortalPage() {
                   </div>
                   <div className="rounded-lg bg-[#F7F2E7] p-3 space-y-1.5">
                     <div className="font-semibold text-[#1D241C]">
-                      Rekommendation: Aggregerad revision före nästa steg
+                      Rekommendation: Sammanlagd revision före nästa steg
                     </div>
                     <p className="text-[#4C5649]">
                       Följ upp utfall och åtgärder först när anonymitetskravet är uppfyllt (≥ {anonymityThreshold} svar). Alternativ: skjut upp analys tills underlaget är tillräckligt.
@@ -3903,7 +3904,7 @@ export default function FalkB2BPortalPage() {
                         onClick={() => {
                           setSelectedAnalysisDept("Alla");
                           setActiveNav("resultat-analys");
-                          triggerBanner("Öppnade Resultat & analys för aggregerad revision.");
+                          triggerBanner("Öppnade Resultat & analys för sammanlagd revision.");
                         }}
                         className="rounded-lg border border-[#D4C9B3] bg-white hover:bg-[#EFE8DA] px-2.5 py-1 text-[11px] font-medium text-[#1D241C]"
                       >
@@ -4003,7 +4004,7 @@ export default function FalkB2BPortalPage() {
                         Steg 4 · Revision &amp; effektuppföljning
                       </div>
                       <p className="text-[#545E51]">
-                        Granska aggregerat utfall i Resultat &amp; analys, lås 1–2 konkreta åtgärder och revidera utfallet.
+                        Granska sammanlagt utfall i Resultat &amp; analys, lås 1–2 konkreta åtgärder och revidera utfallet.
                       </p>
                     </div>
                     <button
@@ -5216,7 +5217,7 @@ export default function FalkB2BPortalPage() {
                   )}
                 </div>
                 <p className="text-xs text-[#646E60] mt-1">
-                  Anonymiserad helhetsbild · Sammantaget mående via anslutna medarbetarkonton samt kollektiva resultat från enkäter och samtal – strikt aggregerat utan individidentifiering (tröskel ≥ {anonymityThreshold} svar).
+                  Anonymiserad helhetsbild · Sammantaget mående via anslutna medarbetarkonton samt kollektiva resultat från enkäter och samtal – strikt sammanlagt utan individidentifiering (tröskel ≥ {anonymityThreshold} svar).
                 </p>
               </div>
 
@@ -5274,7 +5275,7 @@ export default function FalkB2BPortalPage() {
                       )}
                     </div>
                     <div className="text-xs font-medium text-[#2A3328] mt-1.5">
-                      Sammantaget kontomående (aggregerat)
+                      Sammantaget kontomående (sammanlagt)
                     </div>
                   </div>
                   <div className="flex items-end gap-1 h-9 pt-1.5 shrink-0" aria-hidden="true">
@@ -5356,7 +5357,7 @@ export default function FalkB2BPortalPage() {
                     </span>
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-[#1B221A] truncate">
-                        100% aggregerat
+                        100% sammanlagt
                       </div>
                       <div className="text-[11px] text-[#646E60] truncate">
                         Individskydd &amp; anonymitet
@@ -5510,7 +5511,7 @@ export default function FalkB2BPortalPage() {
                       </>
                     ) : (
                       <p className="text-xs text-[#6B7467] pt-2 border-t border-[#F0E9DA]">
-                        Underlaget är lägre än anonymitetströskeln ({anonymityThreshold}) eller saknar tillräckligt underlag ännu ({row.linkedAccounts} anslutna konton).
+                        Underlaget saknar tillräckligt underlag ännu ({row.linkedAccounts} anslutna konton).
                       </p>
                     )}
                   </div>
@@ -6053,15 +6054,15 @@ export default function FalkB2BPortalPage() {
               <div className="flex items-center justify-between gap-2 shrink-0">
                 <div>
                   <div className="text-[10px] uppercase tracking-widest text-[#D5E1CE] font-semibold">
-                    FALK · B2B-Hjälpassistent
+                    FALK-Assistent
                   </div>
                   <h2 className="font-serif text-xl font-medium text-white">
-                    Fråga FALK om allt som rör B2B
+                    FALK-Assistent
                   </h2>
                 </div>
               </div>
               <p className="text-xs text-[#F2F6EE] leading-relaxed shrink-0">
-                FALK kan hjälpa dig med frågor om enkäter, samtal, resultat och anonymitetsgränser, organisationer, roller och inbjudningskoder.
+                FALK kan hjälpa dig med frågor om enkäter, samtal, resultat organisationer, roller och inbjudningskoder.
               </p>
               <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1">
                 {b2bHelpMessages.map((m, idx) => (
@@ -6137,7 +6138,7 @@ export default function FalkB2BPortalPage() {
                   Hantera medarbetarsamtal, pulssamtal och lönesamtal eller ta hjälp av moderatorn.
                 </li>
                 <li>
-                  Följ aggregerat mående i organisationen, enkäter och samtal.
+                  Följ sammanlagt mående i organisationen, enkäter och samtal.
                 </li>
                 <li>
                   Skapa, lös in och hantera aktiva/inaktiva inbjudningskoder och roller.
@@ -6150,6 +6151,16 @@ export default function FalkB2BPortalPage() {
           </div>
         )}
       </main>
+
+      <B2bFloatingAssistant
+        messages={b2bHelpMessages}
+        input={b2bHelpInput}
+        busy={b2bHelpBusy}
+        isAuthenticated={true}
+        onInputChange={setB2bHelpInput}
+        onSubmit={handleB2bHelpSubmit}
+        onResetChat={() => setB2bHelpMessages([])}
+      />
     </div>
   );
 }
