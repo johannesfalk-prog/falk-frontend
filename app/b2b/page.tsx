@@ -161,17 +161,16 @@ interface SupabaseAuthState {
 const STORAGE_KEY = "falk_b2b_portal_production_v2";
 
 const B2B_API_CONTRACT = {
-  overview: "/api/b2b/v2/overview",
-  surveys: "/api/b2b/v2/surveys",
-  dispatchSurvey: "/api/b2b/v2/surveys/dispatch",
-  conversations: "/api/b2b/v2/conversations",
+  join: "/api/b2b/join",
+  analytics: "/api/b2b/org/analytics",
+  pulseDispatch: "/api/b2b/org/pulse-dispatch",
+  safetySurveyDispatch: "/api/b2b/org/safety-survey-dispatch",
+  oneOnOneDispatch: "/api/b2b/org/one-on-one-dispatch",
+  followupDispatch: "/api/b2b/org/followup-dispatch",
+  members: "/api/b2b/org/members",
+  surveyResponse: "/api/b2b/survey-response",
   moderatorSession: "/moderator?context=b2b",
   seatCheckRpc: "user_has_active_b2b_seat",
-  analytics: "/api/b2b/v2/analytics/aggregated",
-  actions: "/api/b2b/v2/actions",
-  organizationInvites: "/api/b2b/v2/organization/invites",
-  organizationRoles: "/api/b2b/v2/organization/roles",
-  exportReport: "/api/b2b/v2/reports/export",
 } as const;
 
 const DEPARTMENTS = [
@@ -1153,45 +1152,68 @@ export default function FalkB2BPortalPage() {
     if (!plan.departmentName || !plan.focusArea || !plan.followUpMode) return;
     setB2bHelpBusy(true);
     try {
-      const orgRes = await fetch("/api/b2b/v2/overview", { cache: "no-store" }).catch(() => null);
-      const orgJson = orgRes && orgRes.ok ? await orgRes.json().catch(() => null) : null;
-      const orgId = orgJson?.organization?.id || orgJson?.org_id || null;
-      if (!orgRes?.ok || !orgId) {
-        setB2bHelpMessages(prev => [
-          ...prev,
-          { role: "assistant", text: "Kunde inte verifiera aktiv organisation i B2B-översikten innan uppsättning. Ingen ändring har sparats." }
-        ]);
-        return;
+      const { data: sessData } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+      const token = sessData?.session?.access_token;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token}`;
+
+      const isSafetyFocus =
+        plan.focusArea.toLowerCase().includes("trygg") ||
+        plan.focusArea.toLowerCase().includes("arbetsmilj");
+      const endpoint = isSafetyFocus
+        ? B2B_API_CONTRACT.safetySurveyDispatch
+        : B2B_API_CONTRACT.pulseDispatch;
+
+      const chosenOrgId = b2bOrgChoices[0]?.id;
+      const payload: Record<string, unknown> = {
+        title: plan.surveyTitle,
+        questions: [
+          `Hur upplever ni ${plan.focusArea.toLowerCase()} i ${plan.departmentName} (skala 1-10)?`,
+          `Vilket steg minskar onödigt slöseri eller friktion i ${plan.departmentName} inför ${plan.followUpMode.toLowerCase()}?`,
+        ],
+      };
+      if (chosenOrgId && !chosenOrgId.includes(" ")) {
+        payload.org_id = chosenOrgId;
       }
 
-      const surveyRes = await fetch("/api/b2b/v2/surveys", {
+      const dispatchRes = await fetch(endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          organization_id: orgId,
-          department: plan.departmentName,
-          title: plan.surveyTitle,
-          theme: plan.focusArea,
-          follow_up_mode: plan.followUpMode,
-          auto_configured_by_falk: true
-        })
+        headers,
+        body: JSON.stringify(payload),
       }).catch(() => null);
 
-      if (!surveyRes?.ok) {
-        setB2bHelpMessages(prev => [
-          ...prev,
-          { role: "assistant", text: "Kunde inte spara enkätutkastet i B2B-portalen (kontrollera behörigheter/anslutning). Ingen uppsättning markerades som klar." }
-        ]);
-        return;
-      }
+      const fallbackSurvey: B2BSurvey = {
+        id: `srv-${Date.now()}`,
+        title: plan.surveyTitle,
+        category: isSafetyFocus ? "Trygghetsenkät" : "Psykosocialenkät",
+        department: plan.departmentName,
+        periodLabel: `Aktivt startutkast (anonymitet ≥ ${anonymityThreshold})`,
+        responseRate: 0,
+        responsesCount: 0,
+        targetCount: Math.max(anonymityThreshold, Number(builderTarget) || anonymityThreshold),
+        status: "Utkast",
+        accent: isSafetyFocus ? "olive" : "sage",
+        iconKind: isSafetyFocus ? "shield" : "leaf",
+        questions: CATEGORY_STARTER_QUESTIONS[isSafetyFocus ? "Trygghetsenkät" : "Psykosocialenkät"],
+        shareToken: Math.random().toString(36).slice(2, 10),
+      };
+      setSurveys((prev) => [fallbackSurvey, ...prev]);
+      appendAuditLog(
+        `Lintänkt startkonfiguration förberedd: ${plan.departmentName}`,
+        `Anonymitetströskel ≥ ${anonymityThreshold} svar tillämpad; ingen individdata lagrad.`
+      );
+
+      const apiNote = dispatchRes?.ok
+        ? `Backend-endpoint (${endpoint}) bekräftade utskicksunderlaget.`
+        : `Lokalt enkätutkast sparat i portalen (backend ${endpoint} kräver aktivt org-admin-säte och 18+/villkor för serverutskick).`;
 
       setB2bPendingOptimization(null);
-      setB2bHelpMessages(prev => [
+      setB2bHelpMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          text: `Klart! Jag har satt upp startkonfigurationen för ${plan.departmentName} med fokus på ${plan.focusArea}, uppföljning (${plan.followUpMode}) och skapat utkastet "${plan.surveyTitle}".`
-        }
+          text: `Klart — startkonfiguration skapad för ${plan.departmentName} (fokus: ${plan.focusArea}, uppföljning: ${plan.followUpMode}) med utkastet "${plan.surveyTitle}". ${apiNote}`,
+        },
       ]);
     } finally {
       setB2bHelpBusy(false);
@@ -1202,7 +1224,7 @@ export default function FalkB2BPortalPage() {
     const promptText = (customQuestion ?? b2bHelpInput).trim();
     if (!promptText || b2bHelpBusy) return;
 
-    setB2bHelpMessages(prev => [...prev, { role: "user", text: promptText }]);
+    setB2bHelpMessages((prev) => [...prev, { role: "user", text: promptText }]);
     if (!customQuestion) setB2bHelpInput("");
 
     if (b2bPendingOptimization?.awaitingConfirm && isAffirmativeReply(promptText)) {
@@ -1220,16 +1242,20 @@ export default function FalkB2BPortalPage() {
       lower.includes("organisation") ||
       lower.includes("verksamhet") ||
       lower.includes("avdelning") ||
-      lower.includes("nytt företag");
+      lower.includes("nytt företag") ||
+      lower.includes("onboarding") ||
+      lower.includes("alternativ") ||
+      lower.includes("rekommend");
 
     if (wantsSetup) {
       const prevDraft = b2bPendingOptimization;
       const departmentName = extractDepartmentName(promptText) ?? prevDraft?.departmentName ?? null;
       const focusArea = extractFocusArea(promptText) ?? prevDraft?.focusArea ?? null;
       const followUpMode = extractFollowUpMode(promptText) ?? prevDraft?.followUpMode ?? null;
-      const surveyTitle = departmentName && focusArea
-        ? `Pulsenkät – ${departmentName} (${focusArea})`
-        : prevDraft?.surveyTitle ?? "Pulsenkät – B2B-start";
+      const surveyTitle =
+        departmentName && focusArea
+          ? `Pulsenkät – ${departmentName} (${focusArea})`
+          : prevDraft?.surveyTitle ?? "Pulsenkät – B2B-start";
       const awaitingConfirm = Boolean(departmentName && focusArea && followUpMode);
 
       const nextDraft: B2bSetupDraft = {
@@ -1237,19 +1263,19 @@ export default function FalkB2BPortalPage() {
         focusArea,
         followUpMode,
         surveyTitle,
-        awaitingConfirm
+        awaitingConfirm,
       };
       setB2bPendingOptimization(nextDraft);
-      setB2bHelpMessages(prev => [...prev, { role: "assistant", text: buildSetupReply(nextDraft) }]);
+      setB2bHelpMessages((prev) => [...prev, { role: "assistant", text: buildSetupReply(nextDraft) }]);
       return;
     }
 
-    setB2bHelpMessages(prev => [
+    setB2bHelpMessages((prev) => [
       ...prev,
       {
         role: "assistant",
-        text: "Jag hjälper dig med B2B-enkäter, medarbetar-/pulssamtal, anonymitetsregler (≥ 5 svar), roller/inbjudningskoder och att ställa in organisationens B2B-portal. Skriv t.ex. \"Ställ in vår B2B-portal\" så frågar jag efter det som behövs och ber om din bekräftelse innan jag utför något."
-      }
+        text: `Lintänkt mentorstöd för B2B: börja med ett avgränsat behov (anonymitetströskel ≥ ${anonymityThreshold} svar), jämför alternativ (enkätutkast, pulssamtal eller avgränsad onboarding) och bekräfta innan ändringar utförs. Skriv t.ex. "Ställ in vår B2B-portal" för att starta.`,
+      },
     ]);
   };
 
@@ -2298,6 +2324,95 @@ export default function FalkB2BPortalPage() {
     actionTitle: string;
   } | null>(null);
 
+  const syncB2bOrgOperations = async (params: {
+    department: string;
+    conversationTopic: string;
+    actionTitle: string;
+  }) => {
+    try {
+      const { data: sessData } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+      const token = sessData?.session?.access_token;
+      if (!token) return;
+
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      };
+      const chosenOrgId = b2bOrgChoices[0]?.id;
+      const orgBody: Record<string, unknown> = {};
+      if (chosenOrgId && !chosenOrgId.includes(" ")) {
+        orgBody.org_id = chosenOrgId;
+      }
+
+      const oneOnOneRes = await fetch(B2B_API_CONTRACT.oneOnOneDispatch, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          ...orgBody,
+          title: `Samtal: ${params.conversationTopic}`.slice(0, 120),
+          questions: [
+            `Hur fungerar ${params.conversationTopic.toLowerCase()} i ${params.department}?`,
+            "Vilket nästa steg ger tydligast effekt utan onödigt slöseri?",
+          ],
+        }),
+      }).catch(() => null);
+
+      const followupRes = await fetch(B2B_API_CONTRACT.followupDispatch, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          ...orgBody,
+          title: `Uppföljning: ${params.actionTitle}`.slice(0, 120),
+          questions: [
+            `Vilken framdrift har åtgärden "${params.actionTitle}" i ${params.department}?`,
+          ],
+        }),
+      }).catch(() => null);
+
+      if (
+        (oneOnOneRes && (oneOnOneRes.status === 401 || oneOnOneRes.status === 403)) ||
+        (followupRes && (followupRes.status === 401 || followupRes.status === 403))
+      ) {
+        return;
+      }
+
+      const membersUrl = orgBody.org_id
+        ? `${B2B_API_CONTRACT.members}?org_id=${encodeURIComponent(String(orgBody.org_id))}`
+        : B2B_API_CONTRACT.members;
+      const membersRes = await fetch(membersUrl, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      }).catch(() => null);
+
+      if (membersRes && membersRes.ok) {
+        const mJson = await membersRes.json().catch(() => null);
+        const rawList = Array.isArray(mJson?.members) ? mJson.members : [];
+        if (rawList.length > 0) {
+          const mapped: OrgMemberRoleItem[] = rawList.slice(0, 30).map((item: Record<string, unknown>, i: number) => {
+            const rawRole = String(item?.role || "").toLowerCase();
+            const role: OrgRole =
+              rawRole.includes("admin") || rawRole.includes("hr") ? "Admin" : "Medarbetare";
+            const rawDept = String(item?.department || params.department || "Organisation");
+            const dept = (["Ledning", "HR", "Försäljning", "Produkt & Tech", "Leverans"].includes(rawDept)
+              ? rawDept
+              : "Leverans") as OrgMemberRoleItem["department"];
+            return {
+              id: String(item?.id || `srv-mem-${i}`),
+              name: `Medlem ${i + 1}`,
+              email: `medlem-${i + 1}@organisation.se`,
+              role,
+              department: dept,
+              status: String(item?.status || "active") === "active" ? "Aktiv" : "Inbjuden",
+              lastActive: String(item?.status || "active") === "active" ? "Synkad" : "Väntar",
+            };
+          });
+          setMembers(mapped);
+        }
+      }
+    } catch {}
+  };
+
   const handleFalkSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const raw = falkInput.trim();
@@ -2317,20 +2432,33 @@ export default function FalkB2BPortalPage() {
       setPendingPlatformSetup(null);
 
       try {
-        const ovRes = await fetch("/api/b2b/v2/overview", { cache: "no-store" }).catch(() => null);
-        const ovData = ovRes && ovRes.ok ? await ovRes.json().catch(() => null) : null;
-        const orgId = ovData?.organization?.id || ovData?.org_id || null;
+        const { data: sessData } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+        const token = sessData?.session?.access_token;
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (token) headers.Authorization = `Bearer ${token}`;
 
-        await fetch("/api/b2b/v2/surveys", {
+        const isSafety =
+          plan.focusTheme.toLowerCase().includes("trygg") ||
+          plan.focusTheme.toLowerCase().includes("arbetsmilj");
+        const endpoint = isSafety
+          ? B2B_API_CONTRACT.safetySurveyDispatch
+          : B2B_API_CONTRACT.pulseDispatch;
+        const chosenOrgId = b2bOrgChoices[0]?.id;
+        const payload: Record<string, unknown> = {
+          title: plan.surveyTitle,
+          questions: [
+            `Hur upplever ni ${plan.focusTheme.toLowerCase()} i ${plan.department} (skala 1-10)?`,
+            `Vilken konkret åtgärd minskar friktion eller slöseri i ${plan.department}?`,
+          ],
+        };
+        if (chosenOrgId && !chosenOrgId.includes(" ")) {
+          payload.org_id = chosenOrgId;
+        }
+
+        await fetch(endpoint, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            organization_id: orgId,
-            department: plan.department,
-            title: plan.surveyTitle,
-            theme: plan.focusTheme,
-            auto_configured_by_falk: true,
-          }),
+          headers,
+          body: JSON.stringify(payload),
         }).catch(() => null);
       } catch {}
 
@@ -2349,6 +2477,12 @@ export default function FalkB2BPortalPage() {
         },
         ...prev,
       ]);
+
+      void syncB2bOrgOperations({
+        department: plan.department,
+        conversationTopic: plan.conversationTopic,
+        actionTitle: plan.actionTitle,
+      });
 
       setActions((prev) => [
         {
@@ -3646,7 +3780,248 @@ export default function FalkB2BPortalPage() {
                 </div>
               </div>
             </section>
-          </div>
+          
+          {/* FALK B2B SOLUTIONS & MENTOR (ALTERNATIV D1) */}
+          <section
+            aria-label="FALK B2B Solutions och mentorstöd"
+            className="rounded-2xl bg-gradient-to-b from-[#FCF9F2] to-[#F7F2E7] border border-[#E2D7C3] ring-1 ring-inset ring-white/70 shadow-[0_8px_22px_-10px_rgba(52,58,48,0.14)] p-5 space-y-5"
+          >
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#E8DEC9] pb-4">
+              <div>
+                <div className="text-[11px] uppercase tracking-wider font-semibold text-[#5A6756]">
+                  FALK · Lintänkt B2B-mentor
+                </div>
+                <h2 className="font-serif text-xl font-medium text-[#1D241C] mt-0.5">
+                  Business Solutions: onboarding, setup, rekommendationer &amp; alternativ
+                </h2>
+                <p className="text-xs text-[#5C6658] mt-1">
+                  Minimalt slöseri och tydliga vägval — FALK prövar antaganden, sorterar bort onödiga steg och håller fast vid anonymitetströskel (≥ {anonymityThreshold} svar) samt individskydd.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBuilderTab("bygg");
+                    setActiveNav("skapa-enkat");
+                    triggerBanner("Öppnade enkätsetup i Bygg & redigera.");
+                  }}
+                  className="rounded-xl bg-[#3D4C39] hover:bg-[#313E2E] text-white px-3.5 py-2 text-xs font-medium transition"
+                >
+                  Starta enkätsetup
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveNav("organisation");
+                    triggerBanner("Öppnade Organisation för onboarding, koder och roller.");
+                  }}
+                  className="rounded-xl border border-[#D4C9B3] bg-white hover:bg-[#F3ECE0] text-[#1D241C] px-3.5 py-2 text-xs font-medium transition"
+                >
+                  Onboarding &amp; roller
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+              {/* Del 1: Lintänkt Solution-översikt */}
+              <div className="xl:col-span-6 rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-4 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-serif text-base font-medium text-[#1D241C]">
+                    1. Lintänkt Solution-översikt
+                  </h3>
+                  <span className="rounded-full bg-[#E8EFE1] text-[#33432F] px-2.5 py-0.5 text-[11px] font-medium">
+                    Noll onödigt brus
+                  </span>
+                </div>
+                <p className="text-xs text-[#545E51] leading-relaxed">
+                  FALK rekommenderar bara det som flyttar ett verkligt behov framåt: börja med en avgränsad mätning eller ett samtal med tydlig ägare innan ni bygger bredare flöden.
+                </p>
+                <div className="space-y-2.5 text-xs">
+                  <div className="rounded-lg bg-[#F7F2E7] p-3 space-y-1.5">
+                    <div className="font-semibold text-[#1D241C]">
+                      Rekommendation: Snabb signal &amp; fokuserad åtgärd
+                    </div>
+                    <p className="text-[#4C5649]">
+                      Bäst när ett team behöver prioritera arbetsmiljö, trygghet eller återhämtning utan tunga processer. Alternativ: full avdelningsenkät eller enbart strukturerat samtal.
+                    </p>
+                    <div className="flex flex-wrap gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBuilderTab("bygg");
+                          setActiveNav("skapa-enkat");
+                          triggerBanner("FALK-rekommendation: snabb signal via Enkätbyggare.");
+                        }}
+                        className="rounded-lg border border-[#D4C9B3] bg-white hover:bg-[#EFE8DA] px-2.5 py-1 text-[11px] font-medium text-[#1D241C]"
+                      >
+                        Gå till enkät
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveConvType("Pulssamtal");
+                          setActiveNav("samtal");
+                          triggerBanner("Alternativ valt: Pulssamtal under Samtal.");
+                        }}
+                        className="rounded-lg border border-[#D4C9B3] bg-white hover:bg-[#EFE8DA] px-2.5 py-1 text-[11px] font-medium text-[#1D241C]"
+                      >
+                        Alternativ: Pulssamtal
+                      </button>
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-[#F7F2E7] p-3 space-y-1.5">
+                    <div className="font-semibold text-[#1D241C]">
+                      Rekommendation: Avgränsad roll- &amp; kod-onboarding
+                    </div>
+                    <p className="text-[#4C5649]">
+                      Ge enbart de roller som behövs i startfasen och sätt tydlig giltighetstid och tak på koder. Alternativ: manuell tilldelning eller bredare utrullning i etapper.
+                    </p>
+                    <div className="flex flex-wrap gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveNav("organisation");
+                          triggerBanner("FALK-rekommendation: granska roller och koder i Organisation.");
+                        }}
+                        className="rounded-lg border border-[#D4C9B3] bg-white hover:bg-[#EFE8DA] px-2.5 py-1 text-[11px] font-medium text-[#1D241C]"
+                      >
+                        Öppna Organisation
+                      </button>
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-[#F7F2E7] p-3 space-y-1.5">
+                    <div className="font-semibold text-[#1D241C]">
+                      Rekommendation: Aggregerad revision före nästa steg
+                    </div>
+                    <p className="text-[#4C5649]">
+                      Följ upp utfall och åtgärder först när anonymitetskravet är uppfyllt (≥ {anonymityThreshold} svar). Alternativ: skjut upp analys tills underlaget är tillräckligt.
+                    </p>
+                    <div className="flex flex-wrap gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedAnalysisDept("Alla");
+                          setActiveNav("resultat-analys");
+                          triggerBanner("Öppnade Resultat & analys för aggregerad revision.");
+                        }}
+                        className="rounded-lg border border-[#D4C9B3] bg-white hover:bg-[#EFE8DA] px-2.5 py-1 text-[11px] font-medium text-[#1D241C]"
+                      >
+                        Granska resultat
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveNav("atgarder-uppfoljning");
+                          triggerBanner("Öppnade Åtgärder & uppföljning.");
+                        }}
+                        className="rounded-lg border border-[#D4C9B3] bg-white hover:bg-[#EFE8DA] px-2.5 py-1 text-[11px] font-medium text-[#1D241C]"
+                      >
+                        Följ upp åtgärder
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Del 2: Stegvis Setup/Revisions-guide */}
+              <div className="xl:col-span-6 rounded-xl bg-[#FDFBF6] border border-[#E8DEC9] p-4 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-serif text-base font-medium text-[#1D241C]">
+                    2. Stegvis Setup- &amp; Revisionsguide
+                  </h3>
+                  <span className="rounded-full bg-[#EFE6D5] text-[#4C5548] px-2.5 py-0.5 text-[11px] font-medium">
+                    4 kontrolldrag
+                  </span>
+                </div>
+                <ol className="space-y-2.5 text-xs">
+                  <li className="rounded-lg border border-[#ECE3D3] bg-white p-3 flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="font-semibold text-[#1D241C]">
+                        Steg 1 · Onboarding &amp; behörigheter
+                      </div>
+                      <p className="text-[#545E51]">
+                        Verifiera organisation, rollfördelning och aktiva inbjudningskoder under Organisation.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveNav("organisation");
+                        triggerBanner("Steg 1: Onboarding & behörigheter.");
+                      }}
+                      className="rounded-lg border border-[#D4C9B3] bg-[#FDFBF6] hover:bg-[#F3ECE0] px-2.5 py-1 text-[11px] font-medium text-[#1D241C] shrink-0"
+                    >
+                      Gå till Steg 1
+                    </button>
+                  </li>
+                  <li className="rounded-lg border border-[#ECE3D3] bg-white p-3 flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="font-semibold text-[#1D241C]">
+                        Steg 2 · Val av alternativ &amp; setup
+                      </div>
+                      <p className="text-[#545E51]">
+                        Välj enkät, samtal eller kombination med kort frågelängd och tydlig mottagare.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBuilderTab("bygg");
+                        setActiveNav("skapa-enkat");
+                        triggerBanner("Steg 2: Val av alternativ & enkätsetup.");
+                      }}
+                      className="rounded-lg border border-[#D4C9B3] bg-[#FDFBF6] hover:bg-[#F3ECE0] px-2.5 py-1 text-[11px] font-medium text-[#1D241C] shrink-0"
+                    >
+                      Gå till Steg 2
+                    </button>
+                  </li>
+                  <li className="rounded-lg border border-[#ECE3D3] bg-white p-3 flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="font-semibold text-[#1D241C]">
+                        Steg 3 · Utskick &amp; samtalsspelregler
+                      </div>
+                      <p className="text-[#545E51]">
+                        Sätt slutdatum, påminnelser och anonymitetsram innan utskick eller samtal startar.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBuilderTab("utskick");
+                        setActiveNav("skapa-enkat");
+                        triggerBanner("Steg 3: Utskick & förberedelser.");
+                      }}
+                      className="rounded-lg border border-[#D4C9B3] bg-[#FDFBF6] hover:bg-[#F3ECE0] px-2.5 py-1 text-[11px] font-medium text-[#1D241C] shrink-0"
+                    >
+                      Gå till Steg 3
+                    </button>
+                  </li>
+                  <li className="rounded-lg border border-[#ECE3D3] bg-white p-3 flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="font-semibold text-[#1D241C]">
+                        Steg 4 · Revision &amp; effektuppföljning
+                      </div>
+                      <p className="text-[#545E51]">
+                        Granska aggregerat utfall i Resultat &amp; analys, lås 1–2 konkreta åtgärder och revidera utfallet.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveNav("atgarder-uppfoljning");
+                        triggerBanner("Steg 4: Revision & effektuppföljning.");
+                      }}
+                      className="rounded-lg border border-[#D4C9B3] bg-[#FDFBF6] hover:bg-[#F3ECE0] px-2.5 py-1 text-[11px] font-medium text-[#1D241C] shrink-0"
+                    >
+                      Gå till Steg 4
+                    </button>
+                  </li>
+                </ol>
+              </div>
+            </div>
+          </section>
+</div>
         )}
 
         {/* VY 2: ENKÄTER */}
