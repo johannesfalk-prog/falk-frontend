@@ -60,30 +60,33 @@ export default function B2bFloatingAssistant({
   } | null>(null);
 
   const prevAuthRef = useRef<boolean>(isAuthenticated);
+  const onResetChatRef = useRef(onResetChat);
+  onResetChatRef.current = onResetChat;
 
   useEffect(() => {
     if (prevAuthRef.current && !isAuthenticated) {
-      onResetChat();
+      console.debug("[B2B FALK-Assistent reset]", { reason: "auth-logged-out" });
+      onResetChatRef.current();
       setIsOpen(false);
       setIsMinimizing(false);
       setOffset({ x: 0, y: 0 });
       setSize({ width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT });
     }
     prevAuthRef.current = isAuthenticated;
-  }, [isAuthenticated, onResetChat]);
+  }, [isAuthenticated]);
 
   useEffect(() => {
     const handleWindowExit = () => {
-      onResetChat();
+      console.debug("[B2B FALK-Assistent reset]", { reason: "window-exit" });
+      onResetChatRef.current();
     };
     window.addEventListener("pagehide", handleWindowExit);
     window.addEventListener("beforeunload", handleWindowExit);
     return () => {
       window.removeEventListener("pagehide", handleWindowExit);
       window.removeEventListener("beforeunload", handleWindowExit);
-      onResetChat();
     };
-  }, [onResetChat]);
+  }, []);
 
   useEffect(() => {
     const handleGlobalMove = (e: PointerEvent) => {
