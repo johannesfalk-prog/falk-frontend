@@ -6051,16 +6051,6 @@ export default function FalkB2BPortalPage() {
         {activeNav === "hjalp-support" && (
           <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-5 max-w-5xl">
             <div className="lg:col-span-7 rounded-2xl bg-[#354331] text-white border border-[#2A3627] p-5 gap-3 shadow-sm flex flex-col min-h-[460px] lg:h-[calc(100dvh-16rem)] mb-6">
-              <div className="flex items-center justify-between gap-2 shrink-0">
-                <div>
-                  <div className="text-[10px] uppercase tracking-widest text-[#D5E1CE] font-semibold">
-                    FALK-Assistent
-                  </div>
-                  <h2 className="font-serif text-xl font-medium text-white">
-                    FALK-Assistent
-                  </h2>
-                </div>
-              </div>
               <p className="text-xs text-[#F2F6EE] leading-relaxed shrink-0">
                 FALK kan hjälpa dig med frågor om enkäter, samtal, resultat organisationer, roller och inbjudningskoder.
               </p>
@@ -6085,7 +6075,7 @@ export default function FalkB2BPortalPage() {
                   <button
                     key={q}
                     type="button"
-                    onClick={() => setB2bHelpInput(q)}
+                    onClick={() => void handleB2bHelpSubmit(q)}
                     className="rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1 text-[11px] text-white transition"
                   >
                     {q}
@@ -6162,7 +6152,7 @@ export default function FalkB2BPortalPage() {
           "Hur skyddas anonymitet i resultat?",
           "Hur hanterar jag roller och koder?",
         ]}
-        onQuickPrompt={(q) => setB2bHelpInput(q)}
+        onQuickPrompt={(q) => void handleB2bHelpSubmit(q)}
         onInputChange={setB2bHelpInput}
         onSubmit={handleB2bHelpSubmit}
         onResetChat={() => setB2bHelpMessages([])}
