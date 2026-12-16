@@ -3,22 +3,32 @@
 import React, { useEffect, useRef, useState } from "react";
 
 type ChatMessage = { role: "user" | "assistant"; text: string };
+type ResizeDir = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
 interface B2bFloatingAssistantProps {
   messages: ChatMessage[];
   input: string;
   busy: boolean;
   isAuthenticated: boolean;
+  quickPrompts?: string[];
+  onQuickPrompt?: (prompt: string) => void;
   onInputChange: (val: string) => void;
   onSubmit: (question?: string) => void | Promise<void>;
   onResetChat: () => void;
 }
+
+const DEFAULT_WIDTH = 370;
+const DEFAULT_HEIGHT = 430;
+const MIN_WIDTH = 300;
+const MIN_HEIGHT = 280;
 
 export default function B2bFloatingAssistant({
   messages,
   input,
   busy,
   isAuthenticated,
+  quickPrompts = [],
+  onQuickPrompt,
   onInputChange,
   onSubmit,
   onResetChat,
@@ -26,7 +36,29 @@ export default function B2bFloatingAssistant({
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimizing, setIsMinimizing] = useState(false);
   const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const dragStartRef = useRef<{ pointerX: number; pointerY: number; startX: number; startY: number } | null>(null);
+  const [size, setSize] = useState<{ width: number; height: number }>({
+    width: DEFAULT_WIDTH,
+    height: DEFAULT_HEIGHT,
+  });
+  const [activeResizeDir, setActiveResizeDir] = useState<ResizeDir | null>(null);
+
+  const dragStartRef = useRef<{
+    pointerX: number;
+    pointerY: number;
+    startX: number;
+    startY: number;
+  } | null>(null);
+
+  const resizeStartRef = useRef<{
+    dir: ResizeDir;
+    pointerX: number;
+    pointerY: number;
+    startWidth: number;
+    startHeight: number;
+    startOffsetX: number;
+    startOffsetY: number;
+  } | null>(null);
+
   const prevAuthRef = useRef<boolean>(isAuthenticated);
 
   useEffect(() => {
@@ -35,6 +67,7 @@ export default function B2bFloatingAssistant({
       setIsOpen(false);
       setIsMinimizing(false);
       setOffset({ x: 0, y: 0 });
+      setSize({ width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT });
     }
     prevAuthRef.current = isAuthenticated;
   }, [isAuthenticated, onResetChat]);
@@ -52,9 +85,80 @@ export default function B2bFloatingAssistant({
     };
   }, [onResetChat]);
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+  useEffect(() => {
+    const handleGlobalMove = (e: PointerEvent) => {
+      if (dragStartRef.current) {
+        const dx = e.clientX - dragStartRef.current.pointerX;
+        const dy = e.clientY - dragStartRef.current.pointerY;
+        setOffset({
+          x: dragStartRef.current.startX + dx,
+          y: dragStartRef.current.startY + dy,
+        });
+        return;
+      }
+
+      if (resizeStartRef.current) {
+        const {
+          dir,
+          pointerX,
+          pointerY,
+          startWidth,
+          startHeight,
+          startOffsetX,
+          startOffsetY,
+        } = resizeStartRef.current;
+
+        const dx = e.clientX - pointerX;
+        const dy = e.clientY - pointerY;
+
+        const maxWidth = typeof window !== "undefined" ? Math.max(MIN_WIDTH, window.innerWidth - 32) : 820;
+        const maxHeight = typeof window !== "undefined" ? Math.max(MIN_HEIGHT, window.innerHeight - 32) : 760;
+
+        let nextWidth = startWidth;
+        let nextHeight = startHeight;
+        let nextOffsetX = startOffsetX;
+        let nextOffsetY = startOffsetY;
+
+        if (dir.includes("e")) {
+          nextWidth = Math.min(maxWidth, Math.max(MIN_WIDTH, startWidth + dx));
+        }
+        if (dir.includes("w")) {
+          const clampedWidth = Math.min(maxWidth, Math.max(MIN_WIDTH, startWidth - dx));
+          nextOffsetX = startOffsetX + (startWidth - clampedWidth);
+          nextWidth = clampedWidth;
+        }
+        if (dir.includes("s")) {
+          nextHeight = Math.min(maxHeight, Math.max(MIN_HEIGHT, startHeight + dy));
+        }
+        if (dir.includes("n")) {
+          const clampedHeight = Math.min(maxHeight, Math.max(MIN_HEIGHT, startHeight - dy));
+          nextOffsetY = startOffsetY + (startHeight - clampedHeight);
+          nextHeight = clampedHeight;
+        }
+
+        setSize({ width: nextWidth, height: nextHeight });
+        setOffset({ x: nextOffsetX, y: nextOffsetY });
+      }
+    };
+
+    const handleGlobalUp = () => {
+      dragStartRef.current = null;
+      resizeStartRef.current = null;
+      setActiveResizeDir(null);
+    };
+
+    window.addEventListener("pointermove", handleGlobalMove);
+    window.addEventListener("pointerup", handleGlobalUp);
+    window.addEventListener("pointercancel", handleGlobalUp);
+    return () => {
+      window.removeEventListener("pointermove", handleGlobalMove);
+      window.removeEventListener("pointerup", handleGlobalUp);
+      window.removeEventListener("pointercancel", handleGlobalUp);
+    };
+  }, []);
+
+  const handleHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest("button")) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
     dragStartRef.current = {
       pointerX: e.clientX,
       pointerY: e.clientY,
@@ -63,21 +167,19 @@ export default function B2bFloatingAssistant({
     };
   };
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragStartRef.current) return;
-    const dx = e.clientX - dragStartRef.current.pointerX;
-    const dy = e.clientY - dragStartRef.current.pointerY;
-    setOffset({
-      x: dragStartRef.current.startX + dx,
-      y: dragStartRef.current.startY + dy,
-    });
-  };
-
-  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (dragStartRef.current && e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
-    dragStartRef.current = null;
+  const startResize = (dir: ResizeDir) => (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setActiveResizeDir(dir);
+    resizeStartRef.current = {
+      dir,
+      pointerX: e.clientX,
+      pointerY: e.clientY,
+      startWidth: size.width,
+      startHeight: size.height,
+      startOffsetX: offset.x,
+      startOffsetY: offset.y,
+    };
   };
 
   const handleMinimize = () => {
@@ -113,19 +215,61 @@ export default function B2bFloatingAssistant({
   return (
     <div
       style={{
+        width: `${size.width}px`,
+        height: `${size.height}px`,
         transform: isMinimizing
           ? "translate3d(48px, 64px, 0) scale(0.82)"
           : `translate3d(${offset.x}px, ${offset.y}px, 0) scale(1)`,
       }}
-      className={`fixed bottom-5 right-5 z-40 w-[340px] sm:w-[370px] max-w-[calc(100vw-2rem)] rounded-2xl bg-[#354331] text-white border border-[#2A3627] shadow-2xl flex flex-col overflow-hidden transition-transform ${
-        dragStartRef.current ? "duration-0" : "duration-200 ease-out"
+      className={`fixed bottom-5 right-5 z-40 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-2rem)] rounded-2xl bg-[#354331] text-white border border-[#2A3627] shadow-2xl flex flex-col overflow-hidden select-none ${
+        dragStartRef.current || activeResizeDir ? "transition-none" : "transition-transform duration-200 ease-out"
       }`}
     >
+      {/* Kant- och hörnhandtag för storleksändring */}
       <div
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        className="px-4 py-2.5 bg-[#2A3627] border-b border-white/10 flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing select-none"
+        onPointerDown={startResize("n")}
+        title="Dra för att ändra höjd"
+        className="absolute top-0 left-2 right-2 h-1.5 cursor-ns-resize z-20"
+      />
+      <div
+        onPointerDown={startResize("s")}
+        title="Dra för att ändra höjd"
+        className="absolute bottom-0 left-2 right-2 h-1.5 cursor-ns-resize z-20"
+      />
+      <div
+        onPointerDown={startResize("w")}
+        title="Dra för att ändra bredd"
+        className="absolute top-2 bottom-2 left-0 w-1.5 cursor-ew-resize z-20"
+      />
+      <div
+        onPointerDown={startResize("e")}
+        title="Dra för att ändra bredd"
+        className="absolute top-2 bottom-2 right-0 w-1.5 cursor-ew-resize z-20"
+      />
+      <div
+        onPointerDown={startResize("nw")}
+        title="Dra för att ändra storlek"
+        className="absolute top-0 left-0 w-3 h-3 cursor-nwse-resize z-30"
+      />
+      <div
+        onPointerDown={startResize("ne")}
+        title="Dra för att ändra storlek"
+        className="absolute top-0 right-0 w-3 h-3 cursor-nesw-resize z-30"
+      />
+      <div
+        onPointerDown={startResize("sw")}
+        title="Dra för att ändra storlek"
+        className="absolute bottom-0 left-0 w-3 h-3 cursor-nesw-resize z-30"
+      />
+      <div
+        onPointerDown={startResize("se")}
+        title="Dra för att ändra storlek"
+        className="absolute bottom-0 right-0 w-3.5 h-3.5 cursor-nwse-resize z-30"
+      />
+
+      <div
+        onPointerDown={handleHeaderPointerDown}
+        className="px-4 py-2.5 bg-[#2A3627] border-b border-white/10 flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing select-none shrink-0"
       >
         <span className="text-xs font-semibold tracking-wide text-white">
           FALK-Assistent
@@ -140,7 +284,7 @@ export default function B2bFloatingAssistant({
         </button>
       </div>
 
-      <div className="p-3.5 h-64 overflow-y-auto space-y-2 text-xs">
+      <div className="p-3.5 flex-1 min-h-0 overflow-y-auto space-y-2 text-xs select-text">
         {messages.map((m, idx) => (
           <div
             key={idx}
@@ -155,19 +299,40 @@ export default function B2bFloatingAssistant({
         ))}
       </div>
 
+      {quickPrompts.length > 0 && (
+        <div className="px-3 pb-2 flex flex-wrap gap-1.5 shrink-0">
+          {quickPrompts.map((q) => (
+            <button
+              key={q}
+              type="button"
+              onClick={() => {
+                if (onQuickPrompt) {
+                  onQuickPrompt(q);
+                } else {
+                  onInputChange(q);
+                }
+              }}
+              className="rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1 text-[11px] text-white transition text-left"
+            >
+              {q}
+            </button>
+          ))}
+        </div>
+      )}
+
       <form
         onSubmit={(e) => {
           e.preventDefault();
           void onSubmit();
         }}
-        className="p-3 border-t border-white/10 flex items-center gap-2 bg-[#354331]"
+        className="p-3 border-t border-white/10 flex items-center gap-2 bg-[#354331] shrink-0"
       >
         <input
           type="text"
           value={input}
           onChange={(e) => onInputChange(e.target.value)}
           placeholder="Fråga FALK-Assistent..."
-          className="flex-1 rounded-xl bg-white/15 border border-white/25 px-3 py-1.5 text-xs text-white placeholder:text-[#EDF3E9] focus:outline-none"
+          className="flex-1 rounded-xl bg-white/15 border border-white/25 px-3 py-1.5 text-xs text-white placeholder:text-[#EDF3E9] focus:outline-none select-text"
         />
         <button
           type="submit"

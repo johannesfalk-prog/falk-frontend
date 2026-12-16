@@ -6157,6 +6157,12 @@ export default function FalkB2BPortalPage() {
         input={b2bHelpInput}
         busy={b2bHelpBusy}
         isAuthenticated={true}
+        quickPrompts={[
+          "Hur fungerar enkäter och utskick?",
+          "Hur skyddas anonymitet i resultat?",
+          "Hur hanterar jag roller och koder?",
+        ]}
+        onQuickPrompt={(q) => setB2bHelpInput(q)}
         onInputChange={setB2bHelpInput}
         onSubmit={handleB2bHelpSubmit}
         onResetChat={() => setB2bHelpMessages([])}
