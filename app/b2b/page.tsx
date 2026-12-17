@@ -1122,26 +1122,39 @@ export default function FalkB2BPortalPage() {
   const [b2bPendingEmployeeInvite, setB2bPendingEmployeeInvite] =
     useState<B2bPendingEmployeeInvite | null>(null);
   const [highlightedPulseId, setHighlightedPulseId] = useState<string | null>(null);
+  const [customDepartments, setCustomDepartments] = useState<string[]>([]);
 
   const b2bCommandRunnerRef = useRef<((rawText: string) => { handled: boolean; reply?: string }) | null>(null);
 
   const sanitizeAssistantReply = (text: string): string =>
     text.replace(/\blintänk(?:en|et|ar|arna|tänk)?\b/gi, "arbetssätt").replace(/lintänk/gi, "arbetssätt");
 
+  const getAllDepartments = (): string[] =>
+    Array.from(new Set([...DEPARTMENTS, ...customDepartments]));
+
+  const cleanDepartmentCandidate = (rawName: string): string =>
+    rawName
+      .replace(/^(?:som\s+heter|heter|med\s+namnet|namn|ny\s+avdelning|avdelning(?:en)?|team(?:et)?|enhet(?:en)?)\s+/i, "")
+      .replace(/\s+(?:med|fokus|och|som|för|så\s+länge|jag\s+kan).*$/i, "")
+      .replace(/^[\s\-–—:."\x27]+|[\s\-–—:."\x27]+$/g, "")
+      .trim();
+
   const extractDepartmentName = (raw: string): string | null => {
-    for (const dept of DEPARTMENTS) {
+    const allDepts = getAllDepartments();
+    for (const dept of allDepts) {
       if (raw.toLowerCase().includes(dept.toLowerCase())) return dept;
     }
-    const match = raw.match(/(?:avdelning(?:en)?|team(?:et)?|enhet(?:en)?)\s+([a-zåäöA-ZÅÄÖ0-9 &\-/]{2,50}?)(?:\s+(?:med|fokus|och|som|för)|$)/i);
+    const match = raw.match(/(?:avdelning(?:en)?|team(?:et)?|enhet(?:en)?)\s+(.+)$/i);
     if (!match) return null;
-    const candidate = match[1].trim();
-    const matchedDept = DEPARTMENTS.find((d) => d.toLowerCase().includes(candidate.toLowerCase()));
+    const candidate = cleanDepartmentCandidate(match[1]);
+    if (candidate.length < 2) return null;
+    const matchedDept = allDepts.find((d) => d.toLowerCase().includes(candidate.toLowerCase()));
     return matchedDept ?? candidate;
   };
 
   const extractDepartmentsList = (raw: string): string[] => {
     const found: string[] = [];
-    for (const dept of DEPARTMENTS) {
+    for (const dept of getAllDepartments()) {
       if (raw.toLowerCase().includes(dept.toLowerCase()) && !found.includes(dept)) {
         found.push(dept);
       }
@@ -1207,21 +1220,23 @@ export default function FalkB2BPortalPage() {
   };
 
   const buildSetupReply = (draft: B2bSetupDraft): string => {
-    const missing: string[] = [];
-    if (!draft.departmentName) missing.push("• Vilken avdelning eller enhet gäller det?");
-    if (!draft.focusArea) missing.push("• Vilket fokusområde vill ni börja med (t.ex. Trygghet, Arbetsmiljö, Puls eller Ledarskap)?");
-    if (!draft.followUpMode) missing.push("• Hur vill ni följa upp (t.ex. veckovis, månadsvis eller via samtal)?");
-
-    if (missing.length > 0) {
-      const knownLines: string[] = [];
-      if (draft.departmentName) knownLines.push(`• Avdelning/enhet: ${draft.departmentName}`);
-      if (draft.focusArea) knownLines.push(`• Fokusområde: ${draft.focusArea}`);
-      if (draft.followUpMode) knownLines.push(`• Uppföljning: ${draft.followUpMode}`);
-      const knownBlock = knownLines.length > 0 ? `Noterat hittills:\n${knownLines.join("\n")}\n\n` : "";
-      return `${knownBlock}Innan jag ställer in B2B-portalen behöver jag klargöra följande:\n${missing.join("\n")}\n\nSvara med dina uppgifter så sammanställer jag förslaget för godkännande.`;
+    const questions: string[] = [];
+    if (!draft.focusArea) {
+      questions.push("vilket fokusområde ni vill börja med (till exempel Trygghet, Arbetsmiljö, Puls eller Ledarskap)");
+    }
+    if (!draft.followUpMode) {
+      questions.push("hur ni vill följa upp (till exempel veckovis, månadsvis eller via samtal)");
     }
 
-    return `Här är förslaget för B2B-portalen:\n• Avdelning/enhet: ${draft.departmentName}\n• Fokusområde: ${draft.focusArea}\n• Enkätutkast: "${draft.surveyTitle}"\n• Uppföljning: ${draft.followUpMode}\n\nSvara "Ja" för att bekräfta och skapa startkonfigurationen.`;
+    const deptText = draft.departmentName ? ` för ${draft.departmentName}` : "";
+
+    if (questions.length > 0) {
+      return `Jag hjälper gärna till att sätta upp ett upplägg${deptText}. Om du vill ta det vidare nu – säg gärna ${questions.join(" och ")}. Vill du hellre ordna det själv senare så säg bara till så släpper vi det.`;
+    }
+
+    const focusLabel = draft.focusArea ?? "valt fokusområde";
+    const followUpLabel = (draft.followUpMode ?? "uppföljning").toLowerCase();
+    return `Det låter som ett tydligt upplägg${deptText}: fokus på ${focusLabel}, arbetsnamn "${draft.surveyTitle}" och ${followUpLabel}. Säg "Ja" om du vill att jag skapar det nu.`;
   };
 
   const handleApplyB2bOptimization = async (plan: B2bSetupDraft) => {
@@ -1292,15 +1307,44 @@ export default function FalkB2BPortalPage() {
     }
 
     const lower = promptText.toLowerCase();
+    const userWantsSelfOrSkip =
+      lower.includes("inget av det") ||
+      lower.includes("göra det själv") ||
+      lower.includes("gör det själv") ||
+      lower.includes("skapa bara") ||
+      lower.includes("avbryt") ||
+      lower.includes("strunt i") ||
+      isDeclineReply(promptText);
+
+    const asksGeneralQuestion =
+      lower.startsWith("hur ") ||
+      lower.startsWith("vad ") ||
+      lower.startsWith("varför ") ||
+      lower.includes("anonymitet");
+
+    if (b2bPendingOptimization && (userWantsSelfOrSkip || asksGeneralQuestion)) {
+      setB2bPendingOptimization(null);
+      if (userWantsSelfOrSkip && !asksGeneralQuestion) {
+        setB2bHelpMessages((prev) => [
+          ...prev,
+          {
+            role: "assistant",
+            text: sanitizeAssistantReply(
+              "Helt okej, då låter vi resten vara tills vidare. Säg till när du vill ta nästa steg eller om du vill kika på något annat."
+            ),
+          },
+        ]);
+        return;
+      }
+    }
+
     const wantsSetup =
-      Boolean(b2bPendingOptimization) ||
+      (!userWantsSelfOrSkip &&
+        !asksGeneralQuestion &&
+        Boolean(b2bPendingOptimization)) ||
       lower.includes("ställ in") ||
       lower.includes("ställa in") ||
-      lower.includes("portal") ||
       lower.includes("optimera") ||
-      lower.includes("organisation") ||
-      lower.includes("verksamhet") ||
-      lower.includes("avdelning") ||
       lower.includes("nytt företag") ||
       lower.includes("onboarding") ||
       lower.includes("alternativ") ||
@@ -1451,6 +1495,52 @@ export default function FalkB2BPortalPage() {
         return {
           handled: true,
           reply: "Jag har öppnat Samtal och bytt till Pulssamtal, men hittade inget inplanerat pulssamtal i listan just nu.",
+        };
+      }
+
+      // 2b. Skapa ny avdelning direkt på begäran (utan att tvinga fram enkät/uppföljning)
+      const wantsCreateDepartment =
+        (low.includes("skapa") || low.includes("ny avdelning") || low.includes("nytt team") || low.includes("ny enhet")) &&
+        (low.includes("avdelning") || low.includes("team") || low.includes("enhet") || low.startsWith("skapa bara "));
+
+      if (wantsCreateDepartment && !low.includes("medarbetare") && !low.includes("anställd")) {
+        const extractedDept = extractDepartmentName(trimmed);
+        const fallbackDept = cleanDepartmentCandidate(
+          trimmed.replace(/^(skapa(?:\s+en\s+ny|\s+ny|\s+bara)?\s+(?:avdelning|team|enhet)?)/i, "")
+        );
+        const deptName = extractedDept || (fallbackDept.length >= 2 ? fallbackDept : null);
+
+        if (!deptName) {
+          return {
+            handled: true,
+            reply: "Vad ska den nya avdelningen heta? Säg namnet så lägger jag in den direkt.",
+          };
+        }
+
+        const existingDepts = getAllDepartments();
+        const alreadyExists = existingDepts.some((d) => d.toLowerCase() === deptName.toLowerCase());
+        const finalDeptName = existingDepts.find((d) => d.toLowerCase() === deptName.toLowerCase()) ?? deptName;
+
+        if (!alreadyExists) {
+          setCustomDepartments((prev) => [...prev, finalDeptName]);
+          setAuditLogs((prev) => [
+            {
+              id: `aud-dept-${Date.now()}`,
+              timestamp: "Nyss",
+              actor: currentUserRole,
+              event: `Skapade avdelning "${finalDeptName}" via FALK-Assistent`,
+              privacyNote: "Avdelningslista uppdaterad i aktiv B2B-organisation.",
+            },
+            ...prev,
+          ]);
+        }
+
+        setActiveNav("organisation");
+        return {
+          handled: true,
+          reply: alreadyExists
+            ? `Avdelningen "${finalDeptName}" finns redan i organisationen – jag har öppnat Organisation så du ser den.`
+            : `Klart, jag har lagt till avdelningen "${finalDeptName}" i organisationen och öppnat Organisation. Hur vill du gå vidare härifrån?`,
         };
       }
 
