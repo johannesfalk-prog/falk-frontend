@@ -1094,6 +1094,175 @@ function MenuIcon({ name }: { name: NavKey }) {
 export default function FalkB2BPortalPage() {
   const [b2bHelpInput, setB2bHelpInput] = useState("");
   const [b2bHelpMessages, setB2bHelpMessages] = useState<Array<{ role: "user" | "assistant"; text: string }>>([]);
+
+  type B2bDocCategory =
+    | "Arkiverad rapport"
+    | "Arkiverad enkät"
+    | "Arbetsmiljöpolicy"
+    | "Personalhandbok"
+    | "Övrig dokumentation";
+
+  type B2bOrgDocument = {
+    id: string;
+    title: string;
+    category: B2bDocCategory;
+    department: string;
+    updatedAt: string;
+    tags: string[];
+    content: string;
+  };
+
+  const INITIAL_B2B_DOCUMENTS: B2bOrgDocument[] = [
+    {
+      id: "doc-arbetsmiljopolicy",
+      title: "Arbetsmiljöpolicy & OSA-rutiner",
+      category: "Arbetsmiljöpolicy",
+      department: "Alla",
+      updatedAt: "2026-10-12",
+      tags: ["arbetsmiljö", "osa", "belastning", "återhämtning", "skyddsrond"],
+      content:
+        "Arbetsmiljöpolicyn anger att organisatorisk och social arbetsmiljö ska följas upp kvartalsvis. Högt tempo eller otydlig prioritering ska fångas upp i teamavstämningar och ledas till konkreta åtgärder med tydlig ägare. Återhämtning, rimlig arbetsbelastning och psykologisk trygghet är centrala krav för alla avdelningar.",
+    },
+    {
+      id: "doc-personalhandbok",
+      title: "Personalhandbok – Roller, Onboarding & Uppföljning",
+      category: "Personalhandbok",
+      department: "Alla",
+      updatedAt: "2026-11-04",
+      tags: ["personalhandbok", "roller", "introduktion", "samtal", "ansvar"],
+      content:
+        "Personalhandboken beskriver ansvar mellan Admin, HR/Arbetsmiljö, Chef/Teamledare, Moderator och Medarbetare. Nya medarbetare ska få tydlig introduktion och inbjudningskod kopplad till rätt avdelning och roll. Samtalsunderlag och enkätresultat ska användas konstruktivt i dialog och följas upp med små, mätbara steg.",
+    },
+    {
+      id: "doc-arkiverad-rapport-q3",
+      title: "Arkiverad rapport – Q3 Organisation & Samtalssignaler",
+      category: "Arkiverad rapport",
+      department: "Alla",
+      updatedAt: "2026-09-28",
+      tags: ["rapport", "q3", "flaskhalsar", "uppföljning", "samtal"],
+      content:
+        "Sammanställning av Q3-insikter visar att dialogen kring mål och prioriteringar är stark i flera grupper, men att överlämningar mellan avdelningar och uppföljning av pågående åtgärder ibland tappar fart när flera initiativ pågår samtidigt.",
+    },
+    {
+      id: "doc-arkiverad-enkat-2026",
+      title: "Arkiverad enkät – Puls & Arbetsvardag 2026",
+      category: "Arkiverad enkät",
+      department: "Alla",
+      updatedAt: "2026-10-20",
+      tags: ["enkät", "puls", "anonymitet", "tydlighet", "stöd"],
+      content:
+        "Arkiverad enkätomgång mätte tydlighet i förväntningar, upplevt stöd från närmaste chef, anonymitetstrygghet och arbetsbelastning. Resultatet pekar på att anonymitet i återkoppling skapar högre ärlighet, men att avdelningar med lägre svarsfrekvens eller otydlig uppföljning riskerar dolda behov.",
+    },
+  ];
+
+  const [orgSubTab, setOrgSubTab] = useState<"roller" | "dokument">("roller");
+  const [b2bDocuments, setB2bDocuments] = useState<B2bOrgDocument[]>(INITIAL_B2B_DOCUMENTS);
+  const [docSearchQuery, setDocSearchQuery] = useState("");
+  const [docCategoryFilter, setDocCategoryFilter] = useState<"Alla" | B2bDocCategory>("Alla");
+  const [docDeptFilter, setDocDeptFilter] = useState<string>("Alla");
+  const [newDocTitle, setNewDocTitle] = useState("");
+  const [newDocCategory, setNewDocCategory] = useState<B2bDocCategory>("Arbetsmiljöpolicy");
+  const [newDocDept, setNewDocDept] = useState<string>("Alla");
+  const [newDocTags, setNewDocTags] = useState("");
+  const [newDocContent, setNewDocContent] = useState("");
+  const [docImportNotice, setDocImportNotice] = useState<string | null>(null);
+  const [docImportError, setDocImportError] = useState<string | null>(null);
+
+  const validateSafeTextDocument = (title: string, content: string): { ok: true; cleanTitle: string; cleanContent: string } | { ok: false; error: string } => {
+    const cleanTitle = title.trim();
+    const cleanContent = content.replace(/\r\n/g, "\n").trim();
+    if (!cleanTitle || !cleanContent) {
+      return { ok: false, error: "Ange både titel och textinnehåll för dokumentet." };
+    }
+    if (cleanTitle.length > 140) {
+      return { ok: false, error: "Titeln får vara högst 140 tecken." };
+    }
+    if (cleanContent.length > 50000) {
+      return { ok: false, error: "Textinnehållet överstiger maxgränsen på 50 000 tecken." };
+    }
+    if (cleanContent.includes("\u0000")) {
+      return { ok: false, error: "Binärt eller ogiltigt teckeninnehåll avvisades av säkerhetskontrollen." };
+    }
+    const harmfulPatterns = [
+      /<script\b/i,
+      /<\/script>/i,
+      /javascript:/i,
+      /on(load|error|click|mouseover|focus|submit)\s*=/i,
+      /document\.(cookie|write)/i,
+      /eval\s*\(/i,
+    ];
+    if (harmfulPatterns.some((rx) => rx.test(`${cleanTitle}\n${cleanContent}`))) {
+      return { ok: false, error: "Dokumentet avvisades eftersom det innehåller potentiellt skadlig skript- eller kodsyntax." };
+    }
+    return { ok: true, cleanTitle, cleanContent };
+  };
+
+  const handleAddB2bDocument = () => {
+    setDocImportError(null);
+    setDocImportNotice(null);
+    const check = validateSafeTextDocument(newDocTitle, newDocContent);
+    if (!check.ok) {
+      setDocImportError(check.error);
+      return;
+    }
+    const parsedTags = newDocTags
+      .split(",")
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean)
+      .slice(0, 8);
+    const created: B2bOrgDocument = {
+      id: `doc-${Date.now()}`,
+      title: check.cleanTitle,
+      category: newDocCategory,
+      department: newDocDept || "Alla",
+      updatedAt: new Date().toISOString().slice(0, 10),
+      tags: parsedTags.length > 0 ? parsedTags : [newDocCategory.toLowerCase()],
+      content: check.cleanContent,
+    };
+    setB2bDocuments((prev) => [created, ...prev]);
+    setNewDocTitle("");
+    setNewDocTags("");
+    setNewDocContent("");
+    setDocImportNotice(`Dokumentet "${created.title}" har lagts till i organisationens dokumentbank.`);
+  };
+
+  const handleDocumentFileUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setDocImportError(null);
+    setDocImportNotice(null);
+    const allowedExts = [".txt", ".md", ".markdown", ".csv", ".json", ".log"];
+    const lowerName = file.name.toLowerCase();
+    const hasAllowedExt = allowedExts.some((ext) => lowerName.endsWith(ext)) || file.type.startsWith("text/");
+    if (!hasAllowedExt) {
+      setDocImportError("Endast säkra textbaserade format (.txt, .md, .csv, .json, .log) tillåts.");
+      return;
+    }
+    if (file.size > 200 * 1024) {
+      setDocImportError("Filen är större än maxgränsen på 200 KB för textdokument.");
+      return;
+    }
+    const rawText = await file.text();
+    const inferredTitle = newDocTitle.trim() || file.name.replace(/\.[^.]+$/, "");
+    const check = validateSafeTextDocument(inferredTitle, rawText);
+    if (!check.ok) {
+      setDocImportError(check.error);
+      return;
+    }
+    const created: B2bOrgDocument = {
+      id: `doc-${Date.now()}`,
+      title: check.cleanTitle,
+      category: newDocCategory,
+      department: newDocDept || "Alla",
+      updatedAt: new Date().toISOString().slice(0, 10),
+      tags: [newDocCategory.toLowerCase(), "uppladdad fil"],
+      content: check.cleanContent,
+    };
+    setB2bDocuments((prev) => [created, ...prev]);
+    setNewDocTitle("");
+    setDocImportNotice(`Filen "${file.name}" granskades och lades till under "${created.title}".`);
+  };
+
+
   type B2bSetupDraft = {
     departmentName: string | null;
     focusArea: string | null;
@@ -1398,6 +1567,10 @@ export default function FalkB2BPortalPage() {
     }
 
     const buildHumanB2bReply = (q: string): string => {
+      const docIntelReply = buildDocumentAndOrgIntelligenceReply(q);
+      if (docIntelReply) {
+        return docIntelReply;
+      }
       const t = q.toLowerCase();
       const repeatCount = b2bHelpMessages.filter(
         (m) => m.role === "user" && m.text.trim().toLowerCase() === t
@@ -2984,6 +3157,141 @@ export default function FalkB2BPortalPage() {
     if (dynamicWorkEnvScore >= 6.5) return "Stabilt";
     return "Behöver uppmärksamhet";
   }, [dynamicWorkEnvScore]);
+
+  const allB2bDocuments = useMemo<B2bOrgDocument[]>(() => {
+    const surveyArchiveDocs: B2bOrgDocument[] = surveys.map((s) => ({
+      id: `survey-doc-${s.id}`,
+      title: `Enkätunderlag: ${s.title}`,
+      category: "Arkiverad enkät",
+      department: s.department || "Alla",
+      updatedAt: (s as { createdAt?: string; updatedAt?: string }).updatedAt || "2026-11-15",
+      tags: ["enkät", (s.department || "alla").toLowerCase(), String(s.status || "aktiv").toLowerCase()],
+      content: `Enkät "${s.title}" kopplad till avdelning "${s.department || "Alla"}" (status: ${s.status || "aktiv"}, svarsfrekvens: ${s.responseRate ?? "ej angiven"}%). Används för att följa upp arbetsvardag, trygghet och utveckling.`,
+    }));
+    const convArchiveDocs: B2bOrgDocument[] = conversations.slice(0, 8).map((c, idx) => {
+      const convMeta = c as { topic?: string; title?: string; date?: string; createdAt?: string };
+      const convLabel = convMeta.topic || convMeta.title || c.department || `Samtal ${idx + 1}`;
+      const convDate = convMeta.date || convMeta.createdAt || "2026-11-10";
+      return {
+        id: `conv-doc-${c.id || idx}`,
+        title: `Samtalsanteckning: ${convLabel}`,
+        category: "Arkiverad rapport",
+        department: c.department || "Alla",
+        updatedAt: convDate,
+        tags: ["samtal", (c.department || "alla").toLowerCase()],
+        content: `Samtal i avdelning "${c.department || "Alla"}" (${convLabel}). Fokus på att omsätta insikter och behov till konkreta nästa steg.`,
+      };
+    });
+    return [...b2bDocuments, ...surveyArchiveDocs, ...convArchiveDocs];
+  }, [b2bDocuments, surveys, conversations]);
+
+  const filteredB2bDocuments = useMemo(() => {
+    const q = docSearchQuery.trim().toLowerCase();
+    return allB2bDocuments.filter((doc) => {
+      const catMatch = docCategoryFilter === "Alla" || doc.category === docCategoryFilter;
+      const deptMatch =
+        docDeptFilter === "Alla" ||
+        doc.department.toLowerCase() === docDeptFilter.toLowerCase() ||
+        doc.department === "Alla";
+      if (!catMatch || !deptMatch) return false;
+      if (!q) return true;
+      const hay = `${doc.title} ${doc.category} ${doc.department} ${doc.tags.join(" ")} ${doc.content}`.toLowerCase();
+      return q.split(/\s+/).every((term) => hay.includes(term));
+    });
+  }, [allB2bDocuments, docSearchQuery, docCategoryFilter, docDeptFilter]);
+
+  const buildDocumentAndOrgIntelligenceReply = (rawQuestion: string): string | null => {
+    const q = rawQuestion.trim();
+    const lowQ = q.toLowerCase();
+    const isDocSearchCommand =
+      lowQ.includes("sök i") ||
+      lowQ.includes("sok i") ||
+      lowQ.includes("leta i") ||
+      lowQ.includes("vad står i") ||
+      lowQ.includes("vad star i") ||
+      lowQ.includes("hitta i") ||
+      lowQ.includes("dokument") ||
+      lowQ.includes("personalhandbok") ||
+      lowQ.includes("arbetsmiljöpolicy") ||
+      lowQ.includes("policy");
+
+    const isCrossAnalysisCommand =
+      lowQ.includes("blind") ||
+      lowQ.includes("flaskhals") ||
+      lowQ.includes("optimera") ||
+      lowQ.includes("nästa steg") ||
+      lowQ.includes("nasta steg") ||
+      lowQ.includes("utvärdera") ||
+      lowQ.includes("utvardera") ||
+      lowQ.includes("analysera");
+
+    if (!isDocSearchCommand && !isCrossAnalysisCommand) {
+      return null;
+    }
+
+    const stopWords = new Set([
+      "sök", "sok", "i", "på", "pa", "om", "efter", "vad", "står", "star", "det", "den", "de", "en", "ett",
+      "och", "eller", "för", "for", "med", "som", "har", "vi", "din", "dina", "vår", "vara", "våra",
+      "dokument", "dokumentet", "dokumenten", "handbok", "personalhandboken", "arbetsmiljöpolicyn", "policyn",
+      "rapport", "rapporten", "enkät", "enkäten", "blinda", "fläckar", "flackar", "flaskhalsar", "nästa", "steg",
+      "optimera", "utvärdera", "analysera", "organisationen", "organisation",
+    ]);
+
+    const terms = lowQ
+      .replace(/[^a-zåäö0-9\s-]/gi, " ")
+      .split(/\s+/)
+      .filter((w) => w.length >= 2 && !stopWords.has(w));
+
+    const matchedDocs = allB2bDocuments
+      .map((doc) => {
+        const hay = `${doc.title} ${doc.category} ${doc.department} ${doc.tags.join(" ")} ${doc.content}`.toLowerCase();
+        const score = terms.reduce((acc, term) => acc + (hay.includes(term) ? 1 : 0), 0);
+        return { doc, score };
+      })
+      .filter((item) => item.score > 0 || terms.length === 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3);
+
+    const openActionsCount = actions.filter((a) => a.status !== "Klar").length;
+    const deptNames = availableDepartments;
+
+    if (isDocSearchCommand && !isCrossAnalysisCommand) {
+      if (matchedDocs.length === 0) {
+        return `Jag sökte igenom ${allB2bDocuments.length} dokument i organisationens dokumentbank men hittade ingen exakt träff för "${q}". Testa ett annat nyckelord eller öppna Organisation → Dokument för att filtrera på kategori eller avdelning.`;
+      }
+      const lines = matchedDocs.map(({ doc }) => {
+        const snippet = doc.content.length > 190 ? `${doc.content.slice(0, 190).trim()}…` : doc.content;
+        return `• **${doc.title}** (${doc.category}, ${doc.department}): ${snippet}`;
+      });
+      return `Här är vad jag hittade i organisationens dokumentation för "${q}":
+${lines.join("\n")}`;
+    }
+
+    const blindSpots: string[] = [];
+    if (openActionsCount > 0) {
+      blindSpots.push(`${openActionsCount} pågående/ej klara åtgärder i B2B-portalen som riskerar att stanna utan tät uppföljning i samtal.`);
+    }
+    if (surveys.length === 0) {
+      blindSpots.push("Få eller inga nyregistrerade enkätomgångar i aktivt läge – arkiverade enkäter behöver kompletteras med aktuell puls.");
+    } else {
+      blindSpots.push(`${surveys.length} enkät(er) och ${conversations.length} samtal registrerade; jämför avdelningar med lägre aktivitet mot policyn för att upptäcka dolda avvikelser.`);
+    }
+
+    const bottlenecks: string[] = [];
+    bottlenecks.push(`Avdelningsstruktur (${deptNames.join(", ")}) och roller behöver tydliga ägare så att policykrav (t.ex. OSA, introduktion och uppföljning) omsätts i praktiken.`);
+    bottlenecks.push(`Dokumentation och operativa flöden i moduler, enkäter och samtal bör knytas ihop så att insikter inte blir liggande utan nästa steg.`);
+
+    const docRefs = matchedDocs.length > 0
+      ? matchedDocs.map(({ doc }) => `${doc.title} (${doc.category})`).join(", ")
+      : allB2bDocuments.slice(0, 2).map((d) => d.title).join(", ");
+
+    return [
+      `Här är en samlad B2B- och dokumentanalys baserad på ${allB2bDocuments.length} dokument (${docRefs}), ${surveys.length} enkäter, ${conversations.length} samtal, ${actions.length} åtgärder och ${deptNames.length} avdelningar:`,
+      `• **Blinda fläckar:** ${blindSpots.join(" ")}`,
+      `• **Möjliga flaskhalsar:** ${bottlenecks.join(" ")}`,
+      `• **Rekommenderade nästa steg:** 1) Kontrollera aktuella policys och personalhandbok under *Organisation → Dokument*, 2) Prioritera de viktigaste flaskhalsarna i *Åtgärder* och *Samtal*, och 3) Följ upp med en riktad pulsenkät i berörd avdelning.`,
+    ].join("\n");
+  };
 
   const chartW = 520;
   const chartH = 190;
@@ -6577,6 +6885,204 @@ export default function FalkB2BPortalPage() {
         {/* VY 7: ORGANISATION */}
         {activeNav === "organisation" && (
           <div className="mt-6 space-y-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setOrgSubTab("roller")}
+                className={
+                  orgSubTab === "roller"
+                    ? "rounded-xl bg-[#354331] text-white px-4 py-2 text-xs font-medium shadow-sm"
+                    : "rounded-xl bg-[#F9F5EC] hover:bg-[#EFE7D6] text-[#263024] border border-[#DFD4BE] px-4 py-2 text-xs font-medium"
+                }
+              >
+                Organisation &amp; roller
+              </button>
+              <button
+                type="button"
+                onClick={() => setOrgSubTab("dokument")}
+                className={
+                  orgSubTab === "dokument"
+                    ? "rounded-xl bg-[#354331] text-white px-4 py-2 text-xs font-medium shadow-sm"
+                    : "rounded-xl bg-[#F9F5EC] hover:bg-[#EFE7D6] text-[#263024] border border-[#DFD4BE] px-4 py-2 text-xs font-medium"
+                }
+              >
+                Dokument ({allB2bDocuments.length})
+              </button>
+            </div>
+
+            {orgSubTab === "dokument" && (
+              <div className="space-y-5">
+                <div className="rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="font-serif text-xl font-medium text-[#1D241C]">
+                        Dokument – Arkiv, Policy, Handbok &amp; Sök
+                      </h2>
+                      <p className="text-xs text-[#5C6658] mt-1">
+                        Samla arkiverade rapporter, enkäter, arbetsmiljöpolicy, personalhandbok och annan säker textdokumentation. FALK-Assistent kan läsa dokumenten tillsammans med B2B-data.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <input
+                      type="text"
+                      value={docSearchQuery}
+                      onChange={(e) => setDocSearchQuery(e.target.value)}
+                      placeholder="Sök i titel, taggar eller innehåll..."
+                      className="rounded-xl bg-white border border-[#D8CCB6] px-3 py-2 text-xs text-[#1D241C]"
+                    />
+                    <select
+                      value={docCategoryFilter}
+                      onChange={(e) => setDocCategoryFilter(e.target.value as "Alla" | B2bDocCategory)}
+                      className="rounded-xl bg-white border border-[#D8CCB6] px-3 py-2 text-xs text-[#1D241C]"
+                    >
+                      <option value="Alla">Alla kategorier</option>
+                      <option value="Arkiverad rapport">Arkiverad rapport</option>
+                      <option value="Arkiverad enkät">Arkiverad enkät</option>
+                      <option value="Arbetsmiljöpolicy">Arbetsmiljöpolicy</option>
+                      <option value="Personalhandbok">Personalhandbok</option>
+                      <option value="Övrig dokumentation">Övrig dokumentation</option>
+                    </select>
+                    <select
+                      value={docDeptFilter}
+                      onChange={(e) => setDocDeptFilter(e.target.value)}
+                      className="rounded-xl bg-white border border-[#D8CCB6] px-3 py-2 text-xs text-[#1D241C]"
+                    >
+                      <option value="Alla">Alla avdelningar</option>
+                      {availableDepartments.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="border-t border-[#E4DAC7] pt-4 space-y-3">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-[#4F5B4C]">
+                      Lägg till säkert textdokument
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <input
+                        type="text"
+                        value={newDocTitle}
+                        onChange={(e) => setNewDocTitle(e.target.value)}
+                        placeholder="Dokumenttitel (t.ex. Arbetsmiljöpolicy 2026)"
+                        className="rounded-xl bg-white border border-[#D8CCB6] px-3 py-2 text-xs text-[#1D241C]"
+                      />
+                      <select
+                        value={newDocCategory}
+                        onChange={(e) => setNewDocCategory(e.target.value as B2bDocCategory)}
+                        className="rounded-xl bg-white border border-[#D8CCB6] px-3 py-2 text-xs text-[#1D241C]"
+                      >
+                        <option value="Arbetsmiljöpolicy">Arbetsmiljöpolicy</option>
+                        <option value="Personalhandbok">Personalhandbok</option>
+                        <option value="Arkiverad rapport">Arkiverad rapport</option>
+                        <option value="Arkiverad enkät">Arkiverad enkät</option>
+                        <option value="Övrig dokumentation">Övrig dokumentation</option>
+                      </select>
+                      <select
+                        value={newDocDept}
+                        onChange={(e) => setNewDocDept(e.target.value)}
+                        className="rounded-xl bg-white border border-[#D8CCB6] px-3 py-2 text-xs text-[#1D241C]"
+                      >
+                        <option value="Alla">Alla avdelningar</option>
+                        {availableDepartments.map((d) => (
+                          <option key={d} value={d}>
+                            {d}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        value={newDocTags}
+                        onChange={(e) => setNewDocTags(e.target.value)}
+                        placeholder="Taggar kommaseparerade (t.ex. osa, rehab, onboarding)"
+                        className="rounded-xl bg-white border border-[#D8CCB6] px-3 py-2 text-xs text-[#1D241C]"
+                      />
+                      <label className="flex items-center justify-between rounded-xl bg-white border border-dashed border-[#CBBFA8] px-3 py-2 text-xs text-[#3C4639] cursor-pointer">
+                        <span>Ladda upp textfil (.txt, .md, .csv, .json, .log)</span>
+                        <input
+                          type="file"
+                          accept=".txt,.md,.markdown,.csv,.json,.log,text/plain"
+                          onChange={(e) => void handleDocumentFileUpload(e.target.files?.[0])}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                    <textarea
+                      rows={4}
+                      value={newDocContent}
+                      onChange={(e) => setNewDocContent(e.target.value)}
+                      placeholder="Klistra in text från arbetsmiljöpolicy, personalhandbok, arkiverad rapport eller annan organisationsdokumentation..."
+                      className="w-full rounded-xl bg-white border border-[#D8CCB6] p-3 text-xs text-[#1D241C]"
+                    />
+                    {docImportError && (
+                      <div className="rounded-xl bg-[#FBEAE3] border border-[#E5B8A6] px-3 py-2 text-xs text-[#8A2E12]">
+                        {docImportError}
+                      </div>
+                    )}
+                    {docImportNotice && (
+                      <div className="rounded-xl bg-[#EBF2E8] border border-[#BFD2B8] px-3 py-2 text-xs text-[#253522]">
+                        {docImportNotice}
+                      </div>
+                    )}
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={handleAddB2bDocument}
+                        className="rounded-xl bg-[#354331] hover:bg-[#2B3728] text-white px-4 py-2 text-xs font-medium"
+                      >
+                        Spara dokument
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {filteredB2bDocuments.map((doc) => (
+                    <div
+                      key={doc.id}
+                      className="rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-5 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="text-[11px] font-medium uppercase tracking-wider text-[#5C6658]">
+                            {doc.category} · {doc.department} · {doc.updatedAt}
+                          </div>
+                          <h3 className="font-serif text-base font-medium text-[#1D241C] mt-0.5">
+                            {doc.title}
+                          </h3>
+                        </div>
+                      </div>
+                      <p className="text-xs text-[#2E382C] leading-relaxed whitespace-pre-line">
+                        {doc.content}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {doc.tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded-md bg-[#EFE7D6] px-2 py-0.5 text-[11px] text-[#3F4A3D]"
+                          >
+                            #{tag}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                  {filteredB2bDocuments.length === 0 && (
+                    <div className="md:col-span-2 rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-6 text-xs text-[#5C6658]">
+                      Inga dokument matchade nuvarande sökning eller filter.
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {orgSubTab === "roller" && (
+            <div className="space-y-5">
             <div className="rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -6848,6 +7354,8 @@ export default function FalkB2BPortalPage() {
                 ))}
               </div>
             </div>
+            </div>
+            )}
           </div>
         )}
 
