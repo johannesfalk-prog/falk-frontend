@@ -1274,19 +1274,49 @@ export default function FalkB2BPortalPage() {
 
     const buildHumanB2bReply = (q: string): string => {
       const t = q.toLowerCase();
+      const repeatCount = b2bHelpMessages.filter(
+        (m) => m.role === "user" && m.text.trim().toLowerCase() === t
+      ).length;
+
+      const pick = (variants: string[]) => variants[repeatCount % variants.length];
+
       if (t.includes("anonym") || t.includes("resultat")) {
-        return "Anonymitet i resultat handlar om att skydda den enskilda rösten så att medarbetare vågar svara ärligt. I B2B-flödet är ett bra lintänk att hålla grupperna tillräckligt stora innan resultat visas och börja med ett tydligt syfte kring vad ni vill förbättra tillsammans. Vill du att vi tittar på hur ni lägger upp första mätningen eller uppföljningen?";
+        return pick([
+          "När folk litar på att svaren inte går att spåra till enskilda personer blir samtalen ärligare direkt. I ett lintänk håller vi det enkelt: hellre en liten grupp som ger trygghet och tydlig riktning än att samla in för mycket på en gång. Hur tänker ni kring grupperna hos er just nu?",
+          "Vi tog upp anonymiteten nyss – nästa lilla steg brukar vara att stämma av hur ni läser utfallet tillsammans i teamet, så att siffrorna leder till ett konkret samtal snarare än pekpinnar. Vill du att vi tittar på ett enkelt upplägg för uppföljningen?",
+          "Om vi skalar bort krånglet kring anonymitet och resultat kokar det ner till förtroende och tempo: gör det lätt att svara och kort väg till första lilla förbättringen. Vad känns mest oklart i ert flöde idag?"
+        ]);
       }
+
       if (t.includes("enkät") || t.includes("utskick")) {
-        return "För enkäter och utskick lönar det sig att börja litet och tydligt: ett kort syfte, en avgränsad grupp och en bestämd tid för uppföljning så att insikterna inte blir liggande. Ska vi skissa på ett enkelt första enkätutkast eller jämföra alternativ för er start?";
+        return pick([
+          "Ett bra lintänk vid enkäter och utskick är att hålla första vändan kort och skarp, så att ni snabbt ser vad som faktiskt händer i vardagen istället för att bygga en jätteenkät på förhand. Vilken grupp vill ni nå först?",
+          "Eftersom vi redan pratat om utskick kan nästa steg vara att testa ett litet utkast med bara ett par kärnfrågor och bestämma en kort svarsrunda. Ska vi forma ett enkelt första utkast här?",
+          "För att undvika att utskick blir tunga och stannar i planeringen hjälper det att se det som en liten hypotes och ett kort lärande varv. Vad vill ni helst få svar på den här veckan?"
+        ]);
       }
+
       if (t.includes("roll") || t.includes("kod") || t.includes("inbjud")) {
-        return "När det gäller roller och inbjudningskoder är det enklast att bara ge behörighet till det som behövs här och nu – tydliga roller för ansvariga och samlade koder per grupp minskar missförstånd. Vad vill du börja med att reda ut kring roller, koder eller säten?";
+        return pick([
+          "Med roller och inbjudningskoder vinner man mycket på att hålla behörigheterna avskalade till det som behövs i nuet. Då slipper man röra till ansvar och åtkomst när nya kommer in. Vem ska kunna se vad i ert startläge?",
+          "Ett litet steg i taget gäller även för koder och roller: börja med den grupp som ska testa först och låt resten vänta tills flödet sitter. Är det roller eller inbjudningskoder som skaver mest just nu?",
+          "När roller och koder är lätta att överblicka flyter onboarding mycket smidigare utan onödiga mellanled. Vill du bena ut ansvarsfördelningen eller hur ni delar ut koder?"
+        ]);
       }
+
       if (t.includes("samtal") || t.includes("puls") || t.includes("medarbetar")) {
-        return "I samtal och pulsuppföljning är flödet viktigast: korta, regelbundna avstämningar med ett konkret nästa steg gör större nytta än tunga processer. Vill du jämföra upplägg för pulssamtal, medarbetarsamtal eller ett avgränsat enkätutkast?";
+        return pick([
+          "I samtal och pulsuppföljning är korta intervaller med ett litet, tydligt nästa steg oftast mer levande än långa avstämningar som skjuts upp. Hur brukar ni ta pulsen på teamet idag?",
+          "Ett lintänk här är att hålla samtalet fokuserat på ett par konkreta saker som går att påverka nära inpå, i stället för att ta allt på en gång. Vill du jämföra ett lätt pulsupplägg mot ett mer strukturerat samtal?",
+          "När samtalen blir lätta att genomföra i vardagen blir det också enklare att följa upp vad man kom överens om. Vad vill ni få mer fart i – pulskollen eller själva samtalen?"
+        ]);
       }
-      return "Jag hjälper dig gärna att bena ut det här steg för steg. Ett bra lintänk i B2B-arbetet är att börja i ett avgränsat behov, jämföra ett par enkla alternativ (till exempel ett litet enkätutkast, pulssamtal eller en avgränsad onboarding) och stämma av innan vi ändrar något. Skriv gärna vad ni står inför just nu – eller säg \"Ställ in vår B2B-portal\" om du vill börja där.";
+
+      return pick([
+        "Jag bollar gärna det här med dig som ett litet lintänk i taget – börja i ett avgränsat behov, pröva en enkel väg framåt och stämma av innan vi gör större ändringar. Vad är det viktigaste som behöver fungera just nu?",
+        "Vi tar det steg för steg utan onödigt krångel. Om vi jämför ett litet enkätutkast, ett pulssamtal eller en avgränsad start för portalen – vad ligger närmast det ni behöver lösa idag?",
+        "Säg gärna med egna ord vad som händer i er vardag nu, så hjälper jag dig att ringa in minsta meningsfulla nästa steg."
+      ]);
     };
 
     setB2bHelpMessages((prev) => [
