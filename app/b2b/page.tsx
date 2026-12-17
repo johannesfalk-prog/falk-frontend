@@ -1223,6 +1223,7 @@ export default function FalkB2BPortalPage() {
 
   const handleB2bHelpSubmit = async (customQuestion?: string) => {
     const promptText = (customQuestion ?? b2bHelpInput).trim();
+    console.debug("[B2B FALK-Assistent submit]", { customQuestion, promptText, b2bHelpBusy });
     if (!promptText || b2bHelpBusy) return;
 
     setB2bHelpMessages((prev) => [...prev, { role: "user", text: promptText }]);
@@ -1271,11 +1272,28 @@ export default function FalkB2BPortalPage() {
       return;
     }
 
+    const buildHumanB2bReply = (q: string): string => {
+      const t = q.toLowerCase();
+      if (t.includes("anonym") || t.includes("resultat")) {
+        return "Anonymitet i resultat handlar om att skydda den enskilda rösten så att medarbetare vågar svara ärligt. I B2B-flödet är ett bra lintänk att hålla grupperna tillräckligt stora innan resultat visas och börja med ett tydligt syfte kring vad ni vill förbättra tillsammans. Vill du att vi tittar på hur ni lägger upp första mätningen eller uppföljningen?";
+      }
+      if (t.includes("enkät") || t.includes("utskick")) {
+        return "För enkäter och utskick lönar det sig att börja litet och tydligt: ett kort syfte, en avgränsad grupp och en bestämd tid för uppföljning så att insikterna inte blir liggande. Ska vi skissa på ett enkelt första enkätutkast eller jämföra alternativ för er start?";
+      }
+      if (t.includes("roll") || t.includes("kod") || t.includes("inbjud")) {
+        return "När det gäller roller och inbjudningskoder är det enklast att bara ge behörighet till det som behövs här och nu – tydliga roller för ansvariga och samlade koder per grupp minskar missförstånd. Vad vill du börja med att reda ut kring roller, koder eller säten?";
+      }
+      if (t.includes("samtal") || t.includes("puls") || t.includes("medarbetar")) {
+        return "I samtal och pulsuppföljning är flödet viktigast: korta, regelbundna avstämningar med ett konkret nästa steg gör större nytta än tunga processer. Vill du jämföra upplägg för pulssamtal, medarbetarsamtal eller ett avgränsat enkätutkast?";
+      }
+      return "Jag hjälper dig gärna att bena ut det här steg för steg. Ett bra lintänk i B2B-arbetet är att börja i ett avgränsat behov, jämföra ett par enkla alternativ (till exempel ett litet enkätutkast, pulssamtal eller en avgränsad onboarding) och stämma av innan vi ändrar något. Skriv gärna vad ni står inför just nu – eller säg \"Ställ in vår B2B-portal\" om du vill börja där.";
+    };
+
     setB2bHelpMessages((prev) => [
       ...prev,
       {
         role: "assistant",
-        text: ` mentorstöd för B2B: börja med ett avgränsat behov jämför alternativ (enkätutkast, pulssamtal eller avgränsad onboarding) och bekräfta innan ändringar utförs. Skriv t.ex. "Ställ in vår B2B-portal" för att starta.`,
+        text: buildHumanB2bReply(promptText),
       },
     ]);
   };
@@ -6051,6 +6069,9 @@ export default function FalkB2BPortalPage() {
         {activeNav === "hjalp-support" && (
           <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-5 max-w-5xl">
             <div className="lg:col-span-7 rounded-2xl bg-[#354331] text-white border border-[#2A3627] p-5 gap-3 shadow-sm flex flex-col min-h-[460px] lg:h-[calc(100dvh-16rem)] mb-6">
+              <div className="text-[10px] uppercase tracking-widest text-[#D5E1CE] font-semibold shrink-0">
+                FALK-Assistent
+              </div>
               <p className="text-xs text-[#F2F6EE] leading-relaxed shrink-0">
                 FALK kan hjälpa dig med frågor om enkäter, samtal, resultat organisationer, roller och inbjudningskoder.
               </p>
