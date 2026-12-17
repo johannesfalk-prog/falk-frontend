@@ -1121,16 +1121,25 @@ export default function FalkB2BPortalPage() {
 
   const [b2bPendingEmployeeInvite, setB2bPendingEmployeeInvite] =
     useState<B2bPendingEmployeeInvite | null>(null);
+  type B2bPendingDelete =
+    | { kind: "department"; name: string }
+    | { kind: "member"; id: string; name: string; department: string }
+    | { kind: "inviteCode"; id: string; code: string; department: string };
+  const [b2bPendingDelete, setB2bPendingDelete] = useState<B2bPendingDelete | null>(null);
   const [highlightedPulseId, setHighlightedPulseId] = useState<string | null>(null);
   const [customDepartments, setCustomDepartments] = useState<string[]>([]);
+  const [removedDepartments, setRemovedDepartments] = useState<string[]>([]);
+  const availableDepartments = useMemo(() => {
+    const merged = Array.from(new Set([...DEPARTMENTS, ...customDepartments]));
+    return merged.filter((d) => !removedDepartments.includes(d));
+  }, [customDepartments, removedDepartments]);
 
   const b2bCommandRunnerRef = useRef<((rawText: string) => { handled: boolean; reply?: string }) | null>(null);
 
   const sanitizeAssistantReply = (text: string): string =>
     text.replace(/\blintänk(?:en|et|ar|arna|tänk)?\b/gi, "arbetssätt").replace(/lintänk/gi, "arbetssätt");
 
-  const getAllDepartments = (): string[] =>
-    Array.from(new Set([...DEPARTMENTS, ...customDepartments]));
+  const getAllDepartments = (): string[] => availableDepartments;
 
   const cleanDepartmentCandidate = (rawName: string): string =>
     rawName
@@ -1178,21 +1187,33 @@ export default function FalkB2BPortalPage() {
   };
 
   const extractNamesFromEmployeeCommand = (raw: string): string[] => {
-    const cleaned = raw
-      .replace(/^(lägg till|lägga till|skapa|bjud in|bjuda in)\s+(en\s+|fler\s+|flera\s+)?(medarbetare|anställda|personer|person)\s*/i, "")
-      .replace(/\b(på|i|till)\s+(avdelning(?:en)?|team(?:et)?|enhet(?:en)?)\b.*$/i, "")
-      .replace(/\b(med roll(?:en)?|som roll|roll)\s+(admin|hr(?:\s*\/\s*arbetsmiljö)?|chef(?:\s*\/\s*teamledare)?|moderator|medarbetare)\b.*$/i, "")
+    const afterHeter = raw.match(/(?:som\s+heter|heter|namnet|namn)\s+([A-ZÅÄÖa-zåäö\s\-]{2,60}?)(?:\s+(?:på|i|till|med|som|som\s+roll|roll|och\s+(?:skapa|ta\s+bort|ändra|byt))|$)/i);
+    if (afterHeter && afterHeter[1]) {
+      const singleCandidate = afterHeter[1]
+        .replace(/\b(?:medarbetare|anställd|person|avdelning|team|enhet)\b/gi, "")
+        .trim();
+      if (singleCandidate.length >= 2) {
+        return [singleCandidate];
+      }
+    }
+
+    let cleaned = raw
+      .replace(/^(?:skapa\s+(?:en\s+)?(?:ny\s+)?(?:avdelning|team|enhet)\s+[a-zåäöA-ZÅÄÖ0-9 &\-/]+?\s+)?(?:med\s+)?(?:en\s+|fler\s+|flera\s+)?(?:ny(?:a)?\s+)?(?:medarbetare|anställda|personer|person)\s*/i, "")
+      .replace(/^(?:lägg till|lägga till|bjud in|bjuda in)\s+(?:en\s+|fler\s+|flera\s+)?(?:ny(?:a)?\s+)?(?:medarbetare|anställda|personer|person)\s*/i, "")
+      .replace(/^(?:som\s+heter|heter)\s+/i, "")
+      .replace(/\b(?:på|i|till)\s+(?:avdelning(?:en)?|team(?:et)?|enhet(?:en)?)\b.*$/i, "")
+      .replace(/\b(?:med roll(?:en)?|som roll|roll)\s+(?:admin|hr(?:\s*\/\s*arbetsmiljö)?|chef(?:\s*\/\s*teamledare)?|moderator|medarbetare)\b.*$/i, "")
       .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "");
 
-    for (const dept of DEPARTMENTS) {
-      cleaned.replace(new RegExp(dept.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "");
+    for (const dept of getAllDepartments()) {
+      cleaned = cleaned.replace(new RegExp(dept.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), " ");
     }
 
     const parts = cleaned
       .split(/,|;|\boch\b|\bsamt\b|\n/i)
       .map((p) =>
         p
-          .replace(/\b(medarbetare|anställd|person|avdelning|produkt\s*&\s*teknik|kundframgång\s*&\s*leverans|hr\s*&\s*arbetsmiljö|försäljning\s*&\s*marknad|ledningsgrupp)\b/gi, "")
+          .replace(/\b(?:skapa|avdelning|medarbetare|anställd|person|som\s+heter|heter)\b/gi, " ")
           .replace(/^[\s\-–—:]+|[\s\-–—:]+$/g, "")
           .trim()
       )
@@ -1460,6 +1481,277 @@ export default function FalkB2BPortalPage() {
       const trimmed = rawText.trim();
       const low = trimmed.toLowerCase();
 
+      // 0. Bekräfta eller avbryt väntande borttagning
+      if (b2bPendingDelete) {
+        if (isDeclineReply(trimmed)) {
+          setB2bPendingDelete(null);
+          return {
+            handled: true,
+            reply: "Okej, jag har avbrutit borttagningen så inget togs bort.",
+          };
+        }
+        if (isAffirmativeReply(trimmed)) {
+          const target = b2bPendingDelete;
+          setB2bPendingDelete(null);
+
+          if (target.kind === "department") {
+            setCustomDepartments((prev) => prev.filter((d) => d !== target.name));
+            setRemovedDepartments((prev) => Array.from(new Set([...prev, target.name])));
+            setAuditLogs((prev) => [
+              {
+                id: `aud-del-dept-${Date.now()}`,
+                timestamp: "Nyss",
+                actor: currentUserRole,
+                event: `Tog bort avdelningen "${target.name}" via FALK-Assistent`,
+                privacyNote: "Avdelningslistan uppdaterades i aktiv B2B-organisation.",
+              },
+              ...prev,
+            ]);
+            setActiveNav("organisation");
+            return {
+              handled: true,
+              reply: `Klart, jag har tagit bort avdelningen "${target.name}" från organisationens avdelningslista.`,
+            };
+          }
+
+          if (target.kind === "member") {
+            setMembers((prev) => prev.filter((m) => m.id !== target.id));
+            setAuditLogs((prev) => [
+              {
+                id: `aud-del-mem-${Date.now()}`,
+                timestamp: "Nyss",
+                actor: currentUserRole,
+                event: `Tog bort medarbetaren ${target.name} (${target.department}) via FALK-Assistent`,
+                privacyNote: "Medlemslistan uppdaterades i aktiv B2B-organisation.",
+              },
+              ...prev,
+            ]);
+            setActiveNav("organisation");
+            return {
+              handled: true,
+              reply: `Klart, ${target.name} har tagits bort från organisationen.`,
+            };
+          }
+
+          if (target.kind === "inviteCode") {
+            setInviteCodes((prev) => prev.filter((c) => c.id !== target.id));
+            setAuditLogs((prev) => [
+              {
+                id: `aud-del-inv-${Date.now()}`,
+                timestamp: "Nyss",
+                actor: currentUserRole,
+                event: `Tog bort inbjudningskod ${target.code} (${target.department}) via FALK-Assistent`,
+                privacyNote: "Inbjudningskoder uppdaterades i aktiv B2B-organisation.",
+              },
+              ...prev,
+            ]);
+            setActiveNav("organisation");
+            return {
+              handled: true,
+              reply: `Klart, inbjudningskoden ${target.code} har tagits bort.`,
+            };
+          }
+        }
+      }
+
+      // 0b. Ta bort (avdelning, medarbetare eller inbjudningskod)
+      const wantsDelete =
+        low.includes("ta bort") ||
+        low.includes("radera") ||
+        low.includes("avlägsna") ||
+        low.includes("säg upp");
+
+      if (wantsDelete) {
+        const codeMatch = trimmed.match(/\b([A-Z0-9]{3,12}-[A-Z0-9]{2,12}|FALK-[A-Z0-9]+)\b/i);
+        if (codeMatch || low.includes("inbjudningskod") || low.includes("kampanjkod") || low.includes("promocode")) {
+          const codeQuery = (codeMatch?.[1] ?? "").toLowerCase();
+          const foundCode =
+            (codeQuery ? inviteCodes.find((c) => c.code.toLowerCase() === codeQuery) : null) ??
+            inviteCodes[0] ??
+            null;
+          if (!foundCode) {
+            return {
+              handled: true,
+              reply: "Jag hittade ingen inbjudningskod att ta bort. Vilken kod vill du radera?",
+            };
+          }
+          setB2bPendingDelete({
+            kind: "inviteCode",
+            id: foundCode.id,
+            code: foundCode.code,
+            department: foundCode.department,
+          });
+          return {
+            handled: true,
+            reply: `Ska jag ta bort inbjudningskoden ${foundCode.code} (${foundCode.department}, ${foundCode.usesCount}/${foundCode.maxUses} nyttjanden)? Svara "Ja" för att bekräfta.`,
+          };
+        }
+
+        const foundMember = members.find((m) => low.includes(m.name.toLowerCase()));
+        if (foundMember || low.includes("medarbetare") || low.includes("anställd")) {
+          if (!foundMember) {
+            return {
+              handled: true,
+              reply: `Vilken medarbetare vill du ta bort? (${members.map((m) => m.name).join(", ")})`,
+            };
+          }
+          setB2bPendingDelete({
+            kind: "member",
+            id: foundMember.id,
+            name: foundMember.name,
+            department: foundMember.department,
+          });
+          return {
+            handled: true,
+            reply: `Ska jag ta bort ${foundMember.name} från ${foundMember.department}? Svara "Ja" för att bekräfta.`,
+          };
+        }
+
+        const deptCandidate = extractDepartmentName(trimmed);
+        if (deptCandidate || low.includes("avdelning") || low.includes("team") || low.includes("enhet")) {
+          const matchDept =
+            availableDepartments.find((d) => d.toLowerCase() === (deptCandidate ?? "").toLowerCase()) ??
+            availableDepartments.find((d) => low.includes(d.toLowerCase())) ??
+            deptCandidate;
+          if (!matchDept) {
+            return {
+              handled: true,
+              reply: `Vilken avdelning vill du ta bort? (${availableDepartments.join(", ")})`,
+            };
+          }
+          setB2bPendingDelete({ kind: "department", name: matchDept });
+          return {
+            handled: true,
+            reply: `Ska jag ta bort avdelningen "${matchDept}" från organisationens avdelningslista? Svara "Ja" för att bekräfta.`,
+          };
+        }
+      }
+
+      // 0c. Editera / ändra (avdelning, medarbetare eller inbjudningskod)
+      const wantsEdit =
+        low.includes("editera") ||
+        low.includes("redigera") ||
+        low.includes("ändra") ||
+        low.includes("byt namn") ||
+        low.includes("byta namn") ||
+        low.includes("flytta") ||
+        low.includes("aktivera") ||
+        low.includes("inaktivera");
+
+      if (wantsEdit && !low.includes("organisation")) {
+        const foundMember = members.find((m) => low.includes(m.name.toLowerCase()));
+        if (foundMember) {
+          const nextRole = extractRoleFromText(trimmed);
+          const mentionedDepts = extractDepartmentsList(trimmed);
+          const moveMatch = trimmed.match(/\b(?:till|avdelning(?:en)?|team(?:et)?)\s+([a-zåäöA-ZÅÄÖ0-9 &\-/]{2,40})$/i);
+          const targetDept =
+            mentionedDepts[0] ??
+            (moveMatch ? cleanDepartmentCandidate(moveMatch[1]) : null);
+
+          if (!nextRole && !targetDept) {
+            return {
+              handled: true,
+              reply: `Vad vill du ändra för ${foundMember.name} (nu i ${foundMember.department} som ${foundMember.role}) – ny avdelning eller ny roll?`,
+            };
+          }
+
+          const updatedRole = nextRole ?? foundMember.role;
+          const updatedDept = targetDept ?? foundMember.department;
+          if (targetDept && !availableDepartments.some((d) => d.toLowerCase() === targetDept.toLowerCase())) {
+            setCustomDepartments((prev) => [...prev, targetDept]);
+          }
+
+          setMembers((prev) =>
+            prev.map((m) =>
+              m.id === foundMember.id ? { ...m, role: updatedRole, department: updatedDept, lastActive: "Just nu" } : m
+            )
+          );
+          setAuditLogs((prev) => [
+            {
+              id: `aud-edit-mem-${Date.now()}`,
+              timestamp: "Nyss",
+              actor: currentUserRole,
+              event: `Uppdaterade ${foundMember.name} -> avdelning: ${updatedDept}, roll: ${updatedRole}`,
+              privacyNote: "Medlemsuppgifter uppdaterade i aktiv B2B-organisation.",
+            },
+            ...prev,
+          ]);
+          setActiveNav("organisation");
+          return {
+            handled: true,
+            reply: `Klart, jag har uppdaterat ${foundMember.name} till avdelningen ${updatedDept} med rollen ${updatedRole}.`,
+          };
+        }
+
+        const codeMatch = trimmed.match(/\b([A-Z0-9]{3,12}-[A-Z0-9]{2,12}|FALK-[A-Z0-9]+)\b/i);
+        if (codeMatch || low.includes("inbjudningskod") || low.includes("kod")) {
+          const codeQuery = (codeMatch?.[1] ?? "").toLowerCase();
+          const targetCode =
+            (codeQuery ? inviteCodes.find((c) => c.code.toLowerCase() === codeQuery) : null) ??
+            inviteCodes[0] ??
+            null;
+          if (targetCode) {
+            const maxUsesMatch = trimmed.match(/(?:max(?:imalt)?\s*(\d+)|(\d+)\s*(?:gånger|nyttjanden|platser))/i);
+            const nextMaxUses = maxUsesMatch ? Number(maxUsesMatch[1] ?? maxUsesMatch[2]) : targetCode.maxUses;
+            const nextActive = low.includes("inaktivera")
+              ? false
+              : low.includes("aktivera")
+                ? true
+                : targetCode.active;
+            const nextDept = extractDepartmentName(trimmed) ?? targetCode.department;
+
+            setInviteCodes((prev) =>
+              prev.map((c) =>
+                c.id === targetCode.id
+                  ? { ...c, maxUses: nextMaxUses, active: nextActive, department: nextDept }
+                  : c
+              )
+            );
+            setActiveNav("organisation");
+            return {
+              handled: true,
+              reply: `Klart, koden ${targetCode.code} är nu uppdaterad (${nextDept}, max ${nextMaxUses} nyttjanden, status: ${nextActive ? "Aktiv" : "Inaktiv"}).`,
+            };
+          }
+        }
+
+        const renameMatch = trimmed.match(/(?:avdelning(?:en)?|team(?:et)?|enhet(?:en)?)\s+([a-zåäöA-ZÅÄÖ0-9 &\-/]{2,40}?)\s+(?:till|heter)\s+([a-zåäöA-ZÅÄÖ0-9 &\-/]{2,40})$/i);
+        if (renameMatch) {
+          const oldNameCandidate = cleanDepartmentCandidate(renameMatch[1]);
+          const newNameCandidate = cleanDepartmentCandidate(renameMatch[2]);
+          const existingDept =
+            availableDepartments.find((d) => d.toLowerCase() === oldNameCandidate.toLowerCase()) ??
+            oldNameCandidate;
+
+          if (existingDept && newNameCandidate) {
+            setCustomDepartments((prev) =>
+              Array.from(new Set([...prev.filter((d) => d.toLowerCase() !== existingDept.toLowerCase()), newNameCandidate]))
+            );
+            if (!DEPARTMENTS.some((d) => d.toLowerCase() === existingDept.toLowerCase())) {
+              setRemovedDepartments((prev) => Array.from(new Set([...prev, existingDept])));
+            }
+            setMembers((prev) =>
+              prev.map((m) => (m.department.toLowerCase() === existingDept.toLowerCase() ? { ...m, department: newNameCandidate } : m))
+            );
+            setAuditLogs((prev) => [
+              {
+                id: `aud-ren-dept-${Date.now()}`,
+                timestamp: "Nyss",
+                actor: currentUserRole,
+                event: `Bytte namn på avdelning "${existingDept}" till "${newNameCandidate}"`,
+                privacyNote: "Avdelningsnamn uppdaterat i aktiv B2B-organisation.",
+              },
+              ...prev,
+            ]);
+            setActiveNav("organisation");
+            return {
+              handled: true,
+              reply: `Klart, avdelningen "${existingDept}" har bytt namn till "${newNameCandidate}" i organisationen.`,
+            };
+          }
+        }
+      }
+
       // 1. Organisationsbyte måste göras aktivt och manuellt av användaren
       if (
         (low.includes("byt") || low.includes("byta") || low.includes("växla") || low.includes("ändra")) &&
@@ -1503,36 +1795,87 @@ export default function FalkB2BPortalPage() {
         (low.includes("skapa") || low.includes("ny avdelning") || low.includes("nytt team") || low.includes("ny enhet")) &&
         (low.includes("avdelning") || low.includes("team") || low.includes("enhet") || low.startsWith("skapa bara "));
 
-      if (wantsCreateDepartment && !low.includes("medarbetare") && !low.includes("anställd")) {
-        const extractedDept = extractDepartmentName(trimmed);
+      if (wantsCreateDepartment) {
+        const deptBeforeMed = trimmed.split(/\b(?:med\s+(?:en\s+|fler\s+|flera\s+)?(?:medarbetare|anställd|person)|och\s+lägg\s+till)\b/i)[0];
+        const extractedDept = extractDepartmentName(deptBeforeMed);
         const fallbackDept = cleanDepartmentCandidate(
-          trimmed.replace(/^(skapa(?:\s+en\s+ny|\s+ny|\s+bara)?\s+(?:avdelning|team|enhet)?)/i, "")
+          deptBeforeMed.replace(/^(skapa(?:\s+en\s+ny|\s+ny|\s+bara)?\s+(?:avdelning|team|enhet)?)/i, "")
         );
         const deptName = extractedDept || (fallbackDept.length >= 2 ? fallbackDept : null);
 
-        if (!deptName) {
+        if (!deptName && !low.includes("medarbetare") && !low.includes("anställd")) {
           return {
             handled: true,
             reply: "Vad ska den nya avdelningen heta? Säg namnet så lägger jag in den direkt.",
           };
         }
 
-        const existingDepts = getAllDepartments();
-        const alreadyExists = existingDepts.some((d) => d.toLowerCase() === deptName.toLowerCase());
-        const finalDeptName = existingDepts.find((d) => d.toLowerCase() === deptName.toLowerCase()) ?? deptName;
+        let finalDeptName: string | null = null;
+        let alreadyExists = false;
+        if (deptName) {
+          const existingDepts = getAllDepartments();
+          alreadyExists = existingDepts.some((d) => d.toLowerCase() === deptName.toLowerCase());
+          finalDeptName = existingDepts.find((d) => d.toLowerCase() === deptName.toLowerCase()) ?? deptName;
 
-        if (!alreadyExists) {
-          setCustomDepartments((prev) => [...prev, finalDeptName]);
-          setAuditLogs((prev) => [
-            {
-              id: `aud-dept-${Date.now()}`,
-              timestamp: "Nyss",
-              actor: currentUserRole,
-              event: `Skapade avdelning "${finalDeptName}" via FALK-Assistent`,
-              privacyNote: "Avdelningslista uppdaterad i aktiv B2B-organisation.",
-            },
-            ...prev,
-          ]);
+          if (!alreadyExists) {
+            setCustomDepartments((prev) => [...prev, finalDeptName!]);
+            setRemovedDepartments((prev) => prev.filter((d) => d.toLowerCase() !== finalDeptName!.toLowerCase()));
+            setAuditLogs((prev) => [
+              {
+                id: `aud-dept-${Date.now()}`,
+                timestamp: "Nyss",
+                actor: currentUserRole,
+                event: `Skapade avdelning "${finalDeptName}" via FALK-Assistent`,
+                privacyNote: "Avdelningslista uppdaterad i aktiv B2B-organisation.",
+              },
+              ...prev,
+            ]);
+          }
+        }
+
+        const chainedNames = extractNamesFromEmployeeCommand(trimmed);
+        if (chainedNames.length > 0 || low.includes("medarbetare") || low.includes("anställd")) {
+          const role = extractRoleFromText(trimmed);
+          const emails = extractEmailsFromText(trimmed);
+          const initialEmployees = (chainedNames.length > 0 ? chainedNames : ["Ny medarbetare"]).map((name, idx) => ({
+            name,
+            department: finalDeptName ?? extractDepartmentsList(trimmed)[0] ?? null,
+            role,
+            email: emails[idx] ?? emails[0] ?? null,
+          }));
+
+          const activeDeptForCheck = initialEmployees[0]?.department ?? availableDepartments[0] ?? DEPARTMENTS[0];
+          const activeCodesForDept = inviteCodes.filter((c) => c.active && c.department === activeDeptForCheck);
+          const missing: string[] = [];
+          if (!role) {
+            missing.push(`• Vilken roll ska ${initialEmployees.map((e) => e.name).join(", ")} ha? (Admin, HR / Arbetsmiljö, Chef / Teamledare, Moderator eller Medarbetare)`);
+          }
+          missing.push(
+            activeCodesForDept.length > 0
+              ? `• Ska vi skicka ut befintlig aktiv inbjudningskod (${activeCodesForDept.map((c) => c.code).join(", ")}) för ${activeDeptForCheck}, eller skapa en ny kod?`
+              : `• Vill du skapa en ny inbjudningskod för ${activeDeptForCheck} (ingen befintlig aktiv kod finns för avdelningen)? Om ny: ange avdelning, max antal nyttjanden och när/hur koden blir inaktiv.`
+          );
+
+          setB2bPendingEmployeeInvite({
+            employees: initialEmployees,
+            codeDecision: "ask",
+            codeDepartment: initialEmployees[0]?.department ?? null,
+            codeMaxUses: null,
+            codeExpiryRule: null,
+            awaitingConfirm: false,
+          });
+          setActiveNav("organisation");
+
+          const deptIntro = finalDeptName
+            ? alreadyExists
+              ? `Avdelningen "${finalDeptName}" finns redan i listan`
+              : `Jag har skapat avdelningen "${finalDeptName}" och lagt till den i organisationens avdelningslista`
+            : "Jag förbereder medarbetartillägget";
+
+          return {
+            handled: true,
+            reply: `${deptIntro} och förbereder nu ${initialEmployees.map((e) => `${e.name}${e.department ? ` (${e.department})` : ""}`).join(", ")}. Innan jag slutför behöver vi stämma av:\n${missing.join("\n")}`,
+          };
         }
 
         setActiveNav("organisation");
@@ -1825,8 +2168,11 @@ export default function FalkB2BPortalPage() {
     };
   }, [
     b2bPendingEmployeeInvite,
+    b2bPendingDelete,
     conversations,
     inviteCodes,
+    members,
+    availableDepartments,
     currentUserRole,
   ]);
   const [supabaseAuth, setSupabaseAuth] = useState<SupabaseAuthState>({
@@ -4734,7 +5080,7 @@ export default function FalkB2BPortalPage() {
                     }}
                     className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
                   >
-                    {DEPARTMENTS.map((d) => (
+                    {availableDepartments.map((d) => (
                       <option key={d} value={d}>
                         {d}
                       </option>
@@ -5492,7 +5838,7 @@ export default function FalkB2BPortalPage() {
                       onChange={(e) => setModeratorDept(e.target.value)}
                       className="rounded-lg bg-white/12 border border-white/20 px-3 py-1.5 text-xs text-white"
                     >
-                      {DEPARTMENTS.map((d) => (
+                      {availableDepartments.map((d) => (
                         <option key={d} value={d} className="text-[#1D241C]">
                           {d}
                         </option>
@@ -5674,7 +6020,7 @@ export default function FalkB2BPortalPage() {
                     onChange={(e) => setConvDept(e.target.value)}
                     className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
                   >
-                    {DEPARTMENTS.map((d) => (
+                    {availableDepartments.map((d) => (
                       <option key={d} value={d}>
                         {d}
                       </option>
@@ -5775,7 +6121,7 @@ export default function FalkB2BPortalPage() {
                   className="rounded-xl border border-[#DDD3BE] bg-white px-3.5 py-2 text-xs font-medium text-[#1D241C]"
                 >
                   <option value="Alla">Alla avdelningar</option>
-                  {DEPARTMENTS.map((d) => (
+                  {availableDepartments.map((d) => (
                     <option key={d} value={d}>
                       {d}
                     </option>
@@ -6176,7 +6522,7 @@ export default function FalkB2BPortalPage() {
                   onChange={(e) => setNewActionDept(e.target.value)}
                   className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
                 >
-                  {DEPARTMENTS.map((d) => (
+                  {availableDepartments.map((d) => (
                     <option key={d} value={d}>
                       {d}
                     </option>
@@ -6290,7 +6636,7 @@ export default function FalkB2BPortalPage() {
                     onChange={(e) => setInviteDept(e.target.value)}
                     className="w-full rounded-xl border border-[#D6CCB8] bg-white px-3 py-2 text-xs text-[#1D241C]"
                   >
-                    {DEPARTMENTS.map((d) => (
+                    {availableDepartments.map((d) => (
                       <option key={d} value={d}>
                         {d}
                       </option>
