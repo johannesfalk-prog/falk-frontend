@@ -1226,17 +1226,120 @@ export default function FalkB2BPortalPage() {
     setDocImportNotice(`Dokumentet "${created.title}" har lagts till i organisationens dokumentbank.`);
   };
 
+  const extractTextFromPdfBuffer = (buffer: ArrayBuffer): string => {
+    const bytes = new Uint8Array(buffer);
+    const header = new TextDecoder("latin1").decode(bytes.slice(0, 8));
+    if (!header.startsWith("%PDF-")) {
+      throw new Error("Filen verkar inte vara en giltig PDF.");
+    }
+    const rawLatin = new TextDecoder("latin1").decode(bytes);
+    const chunks: string[] = [];
+
+    const decodePdfEscapes = (str: string) =>
+      str
+        .replace(/\\\(/g, "(")
+        .replace(/\\\)/g, ")")
+        .replace(/\\\\/g, "\\")
+        .replace(/\\r/g, "\n")
+        .replace(/\\n/g, "\n")
+        .replace(/\\t/g, " ");
+
+    const btEtRegex = /BT([\s\S]*?)ET/g;
+    let btMatch: RegExpExecArray | null;
+    while ((btMatch = btEtRegex.exec(rawLatin)) !== null) {
+      const block = btMatch[1];
+      const parenRegex = /\(([^()\\]*(?:\\.[^()\\]*)*)\)/g;
+      let pMatch: RegExpExecArray | null;
+      while ((pMatch = parenRegex.exec(block)) !== null) {
+        const cleaned = decodePdfEscapes(pMatch[1]).trim();
+        if (cleaned) chunks.push(cleaned);
+      }
+      const hexRegex = /<([0-9A-Fa-f\s]{4,})>/g;
+      let hMatch: RegExpExecArray | null;
+      while ((hMatch = hexRegex.exec(block)) !== null) {
+        const hex = hMatch[1].replace(/\s+/g, "");
+        if (hex.length % 2 === 0) {
+          let decoded = "";
+          for (let i = 0; i < hex.length; i += 2) {
+            const code = parseInt(hex.slice(i, i + 2), 16);
+            if (code >= 32 && code <= 126) {
+              decoded += String.fromCharCode(code);
+            }
+          }
+          if (decoded.trim().length >= 2) chunks.push(decoded.trim());
+        }
+      }
+    }
+
+    if (chunks.length === 0) {
+      const fallbackRegex = /\(([A-Za-zÅÄÖåäö0-9 .,;:!?\-\/()]{4,})\)/g;
+      let fMatch: RegExpExecArray | null;
+      while ((fMatch = fallbackRegex.exec(rawLatin)) !== null) {
+        const candidate = fMatch[1].trim();
+        if (/[A-Za-zÅÄÖåäö]{2,}/.test(candidate)) {
+          chunks.push(candidate);
+        }
+      }
+    }
+
+    return chunks
+      .join(" ")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+  };
+
   const handleDocumentFileUpload = async (file: File | undefined) => {
     if (!file) return;
     setDocImportError(null);
     setDocImportNotice(null);
-    const allowedExts = [".txt", ".md", ".markdown", ".csv", ".json", ".log"];
+    const allowedTextExts = [".txt", ".md", ".markdown", ".csv", ".json", ".log"];
     const lowerName = file.name.toLowerCase();
-    const hasAllowedExt = allowedExts.some((ext) => lowerName.endsWith(ext)) || file.type.startsWith("text/");
-    if (!hasAllowedExt) {
-      setDocImportError("Endast säkra textbaserade format (.txt, .md, .csv, .json, .log) tillåts.");
+    const isPdf = lowerName.endsWith(".pdf") || file.type === "application/pdf";
+    const isAllowedText =
+      allowedTextExts.some((ext) => lowerName.endsWith(ext)) || file.type.startsWith("text/");
+
+    if (!isPdf && !isAllowedText) {
+      setDocImportError("Endast PDF (max 5 MB) och säkra textformat (.txt, .md, .csv, .json, .log) tillåts.");
       return;
     }
+
+    if (isPdf) {
+      const maxPdfBytes = 5 * 1024 * 1024;
+      if (file.size > maxPdfBytes) {
+        setDocImportError("PDF-filen får vara högst 5 MB.");
+        return;
+      }
+      try {
+        const buf = await file.arrayBuffer();
+        const extractedText = extractTextFromPdfBuffer(buf);
+        if (!extractedText || extractedText.length < 15) {
+          setDocImportError("Kunde inte utvinna läsbar text ur PDF-filen (kontrollera att PDF:en har ett textlager och inte bara är en bild).");
+          return;
+        }
+        const inferredTitle = newDocTitle.trim() || file.name.replace(/\.pdf$/i, "");
+        const check = validateSafeTextDocument(inferredTitle, extractedText);
+        if (!check.ok) {
+          setDocImportError(check.error);
+          return;
+        }
+        const created: B2bOrgDocument = {
+          id: `doc-${Date.now()}`,
+          title: check.cleanTitle,
+          category: newDocCategory,
+          department: newDocDept || "Alla",
+          updatedAt: new Date().toISOString().slice(0, 10),
+          tags: [newDocCategory.toLowerCase(), "pdf", "uppladdad fil"],
+          content: check.cleanContent,
+        };
+        setB2bDocuments((prev) => [created, ...prev]);
+        setNewDocTitle("");
+        setDocImportNotice(`PDF-filen "${file.name}" (${(file.size / (1024 * 1024)).toFixed(2)} MB) lästes in och lades till under "${created.title}". FALK-Assistent kan nu analysera innehållet.`);
+      } catch (err) {
+        setDocImportError(err instanceof Error ? err.message : "Kunde inte läsa PDF-filen.");
+      }
+      return;
+    }
+
     if (file.size > 200 * 1024) {
       setDocImportError("Filen är större än maxgränsen på 200 KB för textdokument.");
       return;
@@ -7003,10 +7106,10 @@ ${lines.join("\n")}`;
                         className="rounded-xl bg-white border border-[#D8CCB6] px-3 py-2 text-xs text-[#1D241C]"
                       />
                       <label className="flex items-center justify-between rounded-xl bg-white border border-dashed border-[#CBBFA8] px-3 py-2 text-xs text-[#3C4639] cursor-pointer">
-                        <span>Ladda upp textfil (.txt, .md, .csv, .json, .log)</span>
+                        <span>Ladda upp PDF (max 5 MB) eller textfil (.txt, .md, .csv, .json, .log)</span>
                         <input
                           type="file"
-                          accept=".txt,.md,.markdown,.csv,.json,.log,text/plain"
+                          accept=".pdf,application/pdf,.txt,.md,.markdown,.csv,.json,.log,text/plain"
                           onChange={(e) => void handleDocumentFileUpload(e.target.files?.[0])}
                           className="hidden"
                         />
