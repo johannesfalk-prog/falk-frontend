@@ -1328,9 +1328,6 @@ export default function FalkB2BPortalPage() {
     if (cleanTitle.length > 140) {
       return { ok: false, error: "Titeln får vara högst 140 tecken." };
     }
-    if (cleanContent.length > 50000) {
-      return { ok: false, error: "Textinnehållet överstiger maxgränsen på 50 000 tecken." };
-    }
     if (cleanContent.includes("\u0000")) {
       return { ok: false, error: "Binärt eller ogiltigt teckeninnehåll avvisades av säkerhetskontrollen." };
     }
