@@ -1497,6 +1497,11 @@ export default function FalkB2BPortalPage() {
           if (target.kind === "department") {
             setCustomDepartments((prev) => prev.filter((d) => d !== target.name));
             setRemovedDepartments((prev) => Array.from(new Set([...prev, target.name])));
+            setB2bPendingEmployeeInvite((prev) =>
+              prev && prev.employees.some((e) => (e.department ?? "").toLowerCase() === target.name.toLowerCase())
+                ? null
+                : prev
+            );
             setAuditLogs((prev) => [
               {
                 id: `aud-del-dept-${Date.now()}`,

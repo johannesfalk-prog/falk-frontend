@@ -60,8 +60,27 @@ export default function B2bFloatingAssistant({
   } | null>(null);
 
   const prevAuthRef = useRef<boolean>(isAuthenticated);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const onResetChatRef = useRef(onResetChat);
   onResetChatRef.current = onResetChat;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const scrollToBottom = () => {
+      const el = messagesContainerRef.current;
+      if (el) {
+        el.scrollTop = el.scrollHeight;
+      }
+      messagesEndRef.current?.scrollIntoView({ block: "end", behavior: "auto" });
+    };
+    const raf = window.requestAnimationFrame(scrollToBottom);
+    const timer = window.setTimeout(scrollToBottom, 40);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [messages.length, busy, isOpen]);
 
   useEffect(() => {
     if (prevAuthRef.current && !isAuthenticated) {
@@ -299,7 +318,7 @@ export default function B2bFloatingAssistant({
         </button>
       </div>
 
-      <div className="p-3.5 flex-1 min-h-0 overflow-y-auto space-y-2 text-xs select-text">
+      <div ref={messagesContainerRef} className="p-3.5 flex-1 min-h-0 overflow-y-auto space-y-2 text-xs select-text">
         {messages.map((m, idx) => (
           <div
             key={idx}
@@ -312,6 +331,7 @@ export default function B2bFloatingAssistant({
             {m.text}
           </div>
         ))}
+        <div ref={messagesEndRef} />
       </div>
 
       {quickPrompts.length > 0 && (
