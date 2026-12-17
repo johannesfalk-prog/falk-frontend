@@ -122,25 +122,33 @@ export default function B2bFloatingAssistant({
         let nextOffsetX = startOffsetX;
         let nextOffsetY = startOffsetY;
 
+        // Med fixed bottom-5 right-5 och translate3d(offset.x, offset.y, 0):
+        // - Högerkant ligger vid (vw - 20) + offset.x, vänsterkant vid högerkant - width.
+        // - Underkant ligger vid (vh - 20) + offset.y, överkant vid underkant - height.
+        // För att motstående kant ska stå stilla när vi drar i en kant/ett hörn:
+        // - Dra i höger (e): behåll vänsterkant fast -> öka width och flytta högerkant med +deltaWidth.
+        // - Dra i vänster (w): behåll högerkant fast -> ändra width och behåll offset.x oförändrad.
+        // - Dra i botten (s): behåll överkant fast -> öka height och flytta underkant med +deltaHeight.
+        // - Dra i topp (n): behåll underkant fast -> ändra height och behåll offset.y oförändrad.
         if (dir.includes("e")) {
           const clampedWidth = Math.min(maxWidth, Math.max(MIN_WIDTH, startWidth + dx));
-          nextOffsetX = startOffsetX + (clampedWidth - startWidth);
           nextWidth = clampedWidth;
+          nextOffsetX = startOffsetX + (clampedWidth - startWidth);
         }
         if (dir.includes("w")) {
           const clampedWidth = Math.min(maxWidth, Math.max(MIN_WIDTH, startWidth - dx));
-          nextOffsetX = startOffsetX + (startWidth - clampedWidth);
           nextWidth = clampedWidth;
+          nextOffsetX = startOffsetX;
         }
         if (dir.includes("s")) {
           const clampedHeight = Math.min(maxHeight, Math.max(MIN_HEIGHT, startHeight + dy));
-          nextOffsetY = startOffsetY + (clampedHeight - startHeight);
           nextHeight = clampedHeight;
+          nextOffsetY = startOffsetY + (clampedHeight - startHeight);
         }
         if (dir.includes("n")) {
           const clampedHeight = Math.min(maxHeight, Math.max(MIN_HEIGHT, startHeight - dy));
-          nextOffsetY = startOffsetY + (startHeight - clampedHeight);
           nextHeight = clampedHeight;
+          nextOffsetY = startOffsetY;
         }
 
         setSize({ width: nextWidth, height: nextHeight });
