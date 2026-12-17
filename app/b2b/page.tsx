@@ -1277,45 +1277,51 @@ export default function FalkB2BPortalPage() {
       const repeatCount = b2bHelpMessages.filter(
         (m) => m.role === "user" && m.text.trim().toLowerCase() === t
       ).length;
+      const turnSeed = repeatCount * 3 + b2bHelpMessages.length;
 
-      const pick = (variants: string[]) => variants[repeatCount % variants.length];
+      const pick = (variants: string[]) => variants[turnSeed % variants.length];
 
       if (t.includes("anonym") || t.includes("resultat")) {
         return pick([
-          "När folk litar på att svaren inte går att spåra till enskilda personer blir samtalen ärligare direkt. I ett lintänk håller vi det enkelt: hellre en liten grupp som ger trygghet och tydlig riktning än att samla in för mycket på en gång. Hur tänker ni kring grupperna hos er just nu?",
-          "Vi tog upp anonymiteten nyss – nästa lilla steg brukar vara att stämma av hur ni läser utfallet tillsammans i teamet, så att siffrorna leder till ett konkret samtal snarare än pekpinnar. Vill du att vi tittar på ett enkelt upplägg för uppföljningen?",
-          "Om vi skalar bort krånglet kring anonymitet och resultat kokar det ner till förtroende och tempo: gör det lätt att svara och kort väg till första lilla förbättringen. Vad känns mest oklart i ert flöde idag?"
+          "Det är ofta där allt avgörs – känns det tryggt att svara anonymt brukar man få ärliga signaler direkt, utan att folk håller tillbaka. Hur ser grupperna ut hos er idag?",
+          "Om vi håller det enkelt: skydda individen ordentligt och låt utfallet bli ett underlag för samtal, inte en dom över enskilda. Vilken grupp funderar du över just nu?",
+          "Vi har redan nuddat vid anonymiteten, så en tanke vidare är att se till att vägen från resultat till en liten åtgärd är kort. Hinner ni prata ihop er kring det som kommer fram?",
+          "Ibland räcker det att backa ett steg och fråga vad ni faktiskt behöver veta i det här läget – ju färre onödiga detaljer, desto lättare att värna anonymiteten."
         ]);
       }
 
       if (t.includes("enkät") || t.includes("utskick")) {
         return pick([
-          "Ett bra lintänk vid enkäter och utskick är att hålla första vändan kort och skarp, så att ni snabbt ser vad som faktiskt händer i vardagen istället för att bygga en jätteenkät på förhand. Vilken grupp vill ni nå först?",
-          "Eftersom vi redan pratat om utskick kan nästa steg vara att testa ett litet utkast med bara ett par kärnfrågor och bestämma en kort svarsrunda. Ska vi forma ett enkelt första utkast här?",
-          "För att undvika att utskick blir tunga och stannar i planeringen hjälper det att se det som en liten hypotes och ett kort lärande varv. Vad vill ni helst få svar på den här veckan?"
+          "Börja litet och känn efter hur det landar. En kort enkät och ett avgränsat utskick ger dig snabbare lärdom än att försöka fånga allt på en gång. Vem vänder ni er till i första vändan?",
+          "Det brukar vara lättare att komma i mål när utskicket har en tydlig poäng här och nu och ett bestämt datum för uppföljning. Hur ser tidsplanen ut för er?",
+          "Eftersom vi varit inne på utskick förut: testa hellre en liten runda och justera efter vad ni ser, än att fila i veckor på en stor enkät. Vad vill ni helst få koll på först?",
+          "Ett kort utskick är snällt mot både mottagarna och er egen tid – ni slipper drunkna i underlag innan ni hunnit agera på något."
         ]);
       }
 
       if (t.includes("roll") || t.includes("kod") || t.includes("inbjud")) {
         return pick([
-          "Med roller och inbjudningskoder vinner man mycket på att hålla behörigheterna avskalade till det som behövs i nuet. Då slipper man röra till ansvar och åtkomst när nya kommer in. Vem ska kunna se vad i ert startläge?",
-          "Ett litet steg i taget gäller även för koder och roller: börja med den grupp som ska testa först och låt resten vänta tills flödet sitter. Är det roller eller inbjudningskoder som skaver mest just nu?",
-          "När roller och koder är lätta att överblicka flyter onboarding mycket smidigare utan onödiga mellanled. Vill du bena ut ansvarsfördelningen eller hur ni delar ut koder?"
+          "Håll roller och koder så avskalade som möjligt i början. När det är tydligt vem som ansvarar för vad och vem som ska in slipper man onödigt trassel.",
+          "Det är lätt att överkomplicera behörigheter i startskedet. Börja med den grupp som ska testa först och låt resten vänta tills rutinen sitter.",
+          "Om koder och roller är lätta att följa upp blir det mindre spring för dig som administrerar. Vad är det som känns rörigast kring åtkomsten just nu?",
+          "Ta det i takt med att gruppen växer – det som fungerar för ett litet startgäng behöver inte byggas ut i förtid."
         ]);
       }
 
       if (t.includes("samtal") || t.includes("puls") || t.includes("medarbetar")) {
         return pick([
-          "I samtal och pulsuppföljning är korta intervaller med ett litet, tydligt nästa steg oftast mer levande än långa avstämningar som skjuts upp. Hur brukar ni ta pulsen på teamet idag?",
-          "Ett lintänk här är att hålla samtalet fokuserat på ett par konkreta saker som går att påverka nära inpå, i stället för att ta allt på en gång. Vill du jämföra ett lätt pulsupplägg mot ett mer strukturerat samtal?",
-          "När samtalen blir lätta att genomföra i vardagen blir det också enklare att följa upp vad man kom överens om. Vad vill ni få mer fart i – pulskollen eller själva samtalen?"
+          "Korta, återkommande samtal med låg tröskel brukar leva längre i vardagen än stora avstämningar som lätt blir uppskjutna. Hur brukar ni få till dem idag?",
+          "Det kan räcka med ett par konkreta frågor och en sak att testa till nästa gång. Då blir samtalet levande snarare än ännu en punkt på att-göra-listan.",
+          "När uppföljningen sker nära inpå tappar man inte tråden från samtalet. Är det pulskollen eller själva samtalen ni vill få bättre snurr på?",
+          "Ibland är det mest hjälpsamt att hålla samtalet enkelt och lyssnande – låt det som faktiskt händer i arbetet styra vad ni tar upp."
         ]);
       }
 
       return pick([
-        "Jag bollar gärna det här med dig som ett litet lintänk i taget – börja i ett avgränsat behov, pröva en enkel väg framåt och stämma av innan vi gör större ändringar. Vad är det viktigaste som behöver fungera just nu?",
-        "Vi tar det steg för steg utan onödigt krångel. Om vi jämför ett litet enkätutkast, ett pulssamtal eller en avgränsad start för portalen – vad ligger närmast det ni behöver lösa idag?",
-        "Säg gärna med egna ord vad som händer i er vardag nu, så hjälper jag dig att ringa in minsta meningsfulla nästa steg."
+        "Jag finns här som ett bollplank – vi kan ta det i lugn takt och se vad som faktiskt behöver hända härnäst utan att krångla till det.",
+        "Vi behöver inte lösa allt på en gång. Berätta gärna vad ni står i just nu så kan vi ringa in ett litet, rimligt nästa steg.",
+        "Om du vill kan vi jämföra ett par enkla vägar framåt – till exempel ett litet enkätutkast, ett pulssamtal eller en avgränsad start – och stämma av innan vi ändrar något.",
+        "Säg gärna fritt vad ni funderar på nu, så tar vi det därifrån."
       ]);
     };
 

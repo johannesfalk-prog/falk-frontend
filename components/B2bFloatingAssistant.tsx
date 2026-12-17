@@ -123,7 +123,9 @@ export default function B2bFloatingAssistant({
         let nextOffsetY = startOffsetY;
 
         if (dir.includes("e")) {
-          nextWidth = Math.min(maxWidth, Math.max(MIN_WIDTH, startWidth + dx));
+          const clampedWidth = Math.min(maxWidth, Math.max(MIN_WIDTH, startWidth + dx));
+          nextOffsetX = startOffsetX + (clampedWidth - startWidth);
+          nextWidth = clampedWidth;
         }
         if (dir.includes("w")) {
           const clampedWidth = Math.min(maxWidth, Math.max(MIN_WIDTH, startWidth - dx));
@@ -131,7 +133,9 @@ export default function B2bFloatingAssistant({
           nextWidth = clampedWidth;
         }
         if (dir.includes("s")) {
-          nextHeight = Math.min(maxHeight, Math.max(MIN_HEIGHT, startHeight + dy));
+          const clampedHeight = Math.min(maxHeight, Math.max(MIN_HEIGHT, startHeight + dy));
+          nextOffsetY = startOffsetY + (clampedHeight - startHeight);
+          nextHeight = clampedHeight;
         }
         if (dir.includes("n")) {
           const clampedHeight = Math.min(maxHeight, Math.max(MIN_HEIGHT, startHeight - dy));
