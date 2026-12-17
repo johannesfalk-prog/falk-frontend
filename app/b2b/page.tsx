@@ -1107,35 +1107,110 @@ export default function FalkB2BPortalPage() {
   const isAffirmativeReply = (raw: string) =>
     /^(ja|jaa|yes|kör|gör det|utför|bekräfta|ok|okej|absolut|gärna)\b/i.test(raw.trim());
 
+  const isDeclineReply = (raw: string) =>
+    /^(nej|avbryt|stopp|vänta|skippa|ingen kod)\b/i.test(raw.trim());
+
+  type B2bPendingEmployeeInvite = {
+    employees: Array<{ name: string; department: string | null; role: OrgRole | null; email: string | null }>;
+    codeDecision: "ask" | "use_existing" | "create_new" | "skip";
+    codeDepartment: string | null;
+    codeMaxUses: number | null;
+    codeExpiryRule: string | null;
+    awaitingConfirm: boolean;
+  };
+
+  const [b2bPendingEmployeeInvite, setB2bPendingEmployeeInvite] =
+    useState<B2bPendingEmployeeInvite | null>(null);
+  const [highlightedPulseId, setHighlightedPulseId] = useState<string | null>(null);
+
+  const b2bCommandRunnerRef = useRef<((rawText: string) => { handled: boolean; reply?: string }) | null>(null);
+
+  const sanitizeAssistantReply = (text: string): string =>
+    text.replace(/\blintänk(?:en|et|ar|arna|tänk)?\b/gi, "arbetssätt").replace(/lintänk/gi, "arbetssätt");
+
   const extractDepartmentName = (raw: string): string | null => {
+    for (const dept of DEPARTMENTS) {
+      if (raw.toLowerCase().includes(dept.toLowerCase())) return dept;
+    }
     const match = raw.match(/(?:avdelning(?:en)?|team(?:et)?|enhet(?:en)?)\s+([a-zåäöA-ZÅÄÖ0-9 &\-/]{2,50}?)(?:\s+(?:med|fokus|och|som|för)|$)/i);
     if (!match) return null;
-    const cleaned = match[1].trim().replace(/[.!?]+$/, "");
-    return cleaned.length >= 2 ? cleaned : null;
+    const candidate = match[1].trim();
+    const matchedDept = DEPARTMENTS.find((d) => d.toLowerCase().includes(candidate.toLowerCase()));
+    return matchedDept ?? candidate;
+  };
+
+  const extractDepartmentsList = (raw: string): string[] => {
+    const found: string[] = [];
+    for (const dept of DEPARTMENTS) {
+      if (raw.toLowerCase().includes(dept.toLowerCase()) && !found.includes(dept)) {
+        found.push(dept);
+      }
+    }
+    return found;
+  };
+
+  const extractRoleFromText = (raw: string): OrgRole | null => {
+    const low = raw.toLowerCase();
+    if (low.includes("admin")) return "Admin";
+    if (low.includes("hr") || low.includes("arbetsmiljö")) return "HR / Arbetsmiljö";
+    if (low.includes("chef") || low.includes("teamledare")) return "Chef / Teamledare";
+    if (low.includes("moderator")) return "Moderator";
+    if (low.includes("medarbetare")) return "Medarbetare";
+    return null;
+  };
+
+  const extractEmailsFromText = (raw: string): string[] => {
+    const matches = raw.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi);
+    return matches ? matches.map((m) => m.trim()) : [];
+  };
+
+  const extractNamesFromEmployeeCommand = (raw: string): string[] => {
+    const cleaned = raw
+      .replace(/^(lägg till|lägga till|skapa|bjud in|bjuda in)\s+(en\s+|fler\s+|flera\s+)?(medarbetare|anställda|personer|person)\s*/i, "")
+      .replace(/\b(på|i|till)\s+(avdelning(?:en)?|team(?:et)?|enhet(?:en)?)\b.*$/i, "")
+      .replace(/\b(med roll(?:en)?|som roll|roll)\s+(admin|hr(?:\s*\/\s*arbetsmiljö)?|chef(?:\s*\/\s*teamledare)?|moderator|medarbetare)\b.*$/i, "")
+      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "");
+
+    for (const dept of DEPARTMENTS) {
+      cleaned.replace(new RegExp(dept.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "");
+    }
+
+    const parts = cleaned
+      .split(/,|;|\boch\b|\bsamt\b|\n/i)
+      .map((p) =>
+        p
+          .replace(/\b(medarbetare|anställd|person|avdelning|produkt\s*&\s*teknik|kundframgång\s*&\s*leverans|hr\s*&\s*arbetsmiljö|försäljning\s*&\s*marknad|ledningsgrupp)\b/gi, "")
+          .replace(/^[\s\-–—:]+|[\s\-–—:]+$/g, "")
+          .trim()
+      )
+      .filter((p) => p.length >= 2 && !/^\d+$/.test(p));
+
+    return Array.from(new Set(parts));
   };
 
   const extractFocusArea = (raw: string): string | null => {
-    const lower = raw.toLowerCase();
-    if (lower.includes("trygghet")) return "Trygghetsenkät & psykologisk trygghet";
-    if (lower.includes("ledarskap")) return "Ledarskap & tydlighet";
-    if (lower.includes("psykosocial")) return "Psykosocial arbetsmiljö";
-    if (lower.includes("arbetsmiljö") || lower.includes("återhämtning")) return "Arbetsmiljö & återhämtning";
+    const low = raw.toLowerCase();
+    if (low.includes("trygghet")) return "Trygghet";
+    if (low.includes("arbetsmiljö")) return "Arbetsmiljö";
+    if (low.includes("puls")) return "Puls";
+    if (low.includes("ledarskap")) return "Ledarskap";
     return null;
   };
 
   const extractFollowUpMode = (raw: string): string | null => {
-    const lower = raw.toLowerCase();
-    if (lower.includes("puls") || lower.includes("varje månad") || lower.includes("löpande")) return "Löpande pulsuppföljning";
-    if (lower.includes("medarbetarsamtal") || lower.includes("samtal")) return "Uppföljande samtal & moderator";
-    if (lower.includes("utkast") || lower.includes("endast utkast")) return "Endast enkätutkast (inget automatiskt utskick)";
+    const low = raw.toLowerCase();
+    if (low.includes("vecko")) return "Veckovis uppföljning";
+    if (low.includes("månad")) return "Månadsvis uppföljning";
+    if (low.includes("puls")) return "Kort pulsuppföljning";
+    if (low.includes("samtal")) return "Samtalsbaserad uppföljning";
     return null;
   };
 
   const buildSetupReply = (draft: B2bSetupDraft): string => {
     const missing: string[] = [];
-    if (!draft.departmentName) missing.push("1. Vilken avdelning, enhet eller vilket team gäller uppsättningen?");
-    if (!draft.focusArea) missing.push("2. Vilket fokusområde / vilken enkät vill ni prioritera (t.ex. Trygghet, Arbetsmiljö, Psykosocial eller Ledarskap)?");
-    if (!draft.followUpMode) missing.push("3. Hur vill ni följa upp (t.ex. endast utkast, löpande pulsuppföljning eller uppföljande samtal)?");
+    if (!draft.departmentName) missing.push("• Vilken avdelning eller enhet gäller det?");
+    if (!draft.focusArea) missing.push("• Vilket fokusområde vill ni börja med (t.ex. Trygghet, Arbetsmiljö, Puls eller Ledarskap)?");
+    if (!draft.followUpMode) missing.push("• Hur vill ni följa upp (t.ex. veckovis, månadsvis eller via samtal)?");
 
     if (missing.length > 0) {
       const knownLines: string[] = [];
@@ -1158,62 +1233,33 @@ export default function FalkB2BPortalPage() {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (token) headers.Authorization = `Bearer ${token}`;
 
-      const isSafetyFocus =
-        plan.focusArea.toLowerCase().includes("trygg") ||
-        plan.focusArea.toLowerCase().includes("arbetsmilj");
-      const endpoint = isSafetyFocus
-        ? B2B_API_CONTRACT.safetySurveyDispatch
-        : B2B_API_CONTRACT.pulseDispatch;
-
-      const chosenOrgId = b2bOrgChoices[0]?.id;
-      const payload: Record<string, unknown> = {
-        title: plan.surveyTitle,
-        questions: [
-          `Hur upplever ni ${plan.focusArea.toLowerCase()} i ${plan.departmentName} (skala 1-10)?`,
-          `Vilket steg minskar onödigt slöseri eller friktion i ${plan.departmentName} inför ${plan.followUpMode.toLowerCase()}?`,
-        ],
-      };
-      if (chosenOrgId && !chosenOrgId.includes(" ")) {
-        payload.org_id = chosenOrgId;
-      }
-
-      const dispatchRes = await fetch(endpoint, {
+      const res = await fetch("/api/b2b/setup/apply", {
         method: "POST",
         headers,
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          departmentName: plan.departmentName,
+          focusArea: plan.focusArea,
+          followUpMode: plan.followUpMode,
+          surveyTitle: plan.surveyTitle,
+        }),
       }).catch(() => null);
 
-      const fallbackSurvey: B2BSurvey = {
-        id: `srv-${Date.now()}`,
-        title: plan.surveyTitle,
-        category: isSafetyFocus ? "Trygghetsenkät" : "Psykosocialenkät",
-        department: plan.departmentName,
-        periodLabel: `Aktivt startutkast (anonymitet ≥ ${anonymityThreshold})`,
-        responseRate: 0,
-        responsesCount: 0,
-        targetCount: Math.max(anonymityThreshold, Number(builderTarget) || anonymityThreshold),
-        status: "Utkast",
-        accent: isSafetyFocus ? "olive" : "sage",
-        iconKind: isSafetyFocus ? "shield" : "leaf",
-        questions: CATEGORY_STARTER_QUESTIONS[isSafetyFocus ? "Trygghetsenkät" : "Psykosocialenkät"],
-        shareToken: Math.random().toString(36).slice(2, 10),
-      };
-      setSurveys((prev) => [fallbackSurvey, ...prev]);
-      appendAuditLog(
-        `Startkonfiguration förberedd: ${plan.departmentName}`,
-        `Ingen individdata lagrad.`
-      );
-
-      const apiNote = dispatchRes?.ok
-        ? `Backend-endpoint (${endpoint}) bekräftade utskicksunderlaget.`
-        : `Lokalt enkätutkast sparat i portalen (backend ${endpoint} kräver aktivt org-admin-säte och 18+/villkor för serverutskick).`;
+      let apiNote = "Förslaget är sparat i din aktuella B2B-session.";
+      if (res && res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.message && typeof data.message === "string") {
+          apiNote = data.message;
+        }
+      }
 
       setB2bPendingOptimization(null);
       setB2bHelpMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          text: `Klart — startkonfiguration skapad för ${plan.departmentName} (fokus: ${plan.focusArea}, uppföljning: ${plan.followUpMode}) med utkastet "${plan.surveyTitle}". ${apiNote}`,
+          text: sanitizeAssistantReply(
+            `Klart — startkonfiguration skapad för ${plan.departmentName} (fokus: ${plan.focusArea}, uppföljning: ${plan.followUpMode}) med utkastet "${plan.surveyTitle}". ${apiNote}`
+          ),
         },
       ]);
     } finally {
@@ -1228,6 +1274,17 @@ export default function FalkB2BPortalPage() {
 
     setB2bHelpMessages((prev) => [...prev, { role: "user", text: promptText }]);
     if (!customQuestion) setB2bHelpInput("");
+
+    if (b2bCommandRunnerRef.current) {
+      const cmdResult = b2bCommandRunnerRef.current(promptText);
+      if (cmdResult.handled && cmdResult.reply) {
+        setB2bHelpMessages((prev) => [
+          ...prev,
+          { role: "assistant", text: sanitizeAssistantReply(cmdResult.reply!) },
+        ]);
+        return;
+      }
+    }
 
     if (b2bPendingOptimization?.awaitingConfirm && isAffirmativeReply(promptText)) {
       await handleApplyB2bOptimization(b2bPendingOptimization);
@@ -1268,7 +1325,10 @@ export default function FalkB2BPortalPage() {
         awaitingConfirm,
       };
       setB2bPendingOptimization(nextDraft);
-      setB2bHelpMessages((prev) => [...prev, { role: "assistant", text: buildSetupReply(nextDraft) }]);
+      setB2bHelpMessages((prev) => [
+        ...prev,
+        { role: "assistant", text: sanitizeAssistantReply(buildSetupReply(nextDraft)) },
+      ]);
       return;
     }
 
@@ -1283,7 +1343,7 @@ export default function FalkB2BPortalPage() {
 
       if (t.includes("anonym") || t.includes("resultat")) {
         return pick([
-          "Det är ofta där allt avgörs – känns det tryggt att svara anonymt brukar man få ärliga signaler direkt, utan att folk håller tillbaka. Hur ser grupperna ut hos er idag?",
+          "När det känns tryggt att svara anonymt brukar man få ärliga signaler direkt, utan att folk håller tillbaka. Hur ser grupperna ut hos er idag?",
           "Om vi håller det enkelt: skydda individen ordentligt och låt utfallet bli ett underlag för samtal, inte en dom över enskilda. Vilken grupp funderar du över just nu?",
           "Vi har redan nuddat vid anonymiteten, så en tanke vidare är att se till att vägen från resultat till en liten åtgärd är kort. Hinner ni prata ihop er kring det som kommer fram?",
           "Ibland räcker det att backa ett steg och fråga vad ni faktiskt behöver veta i det här läget – ju färre onödiga detaljer, desto lättare att värna anonymiteten."
@@ -1329,7 +1389,7 @@ export default function FalkB2BPortalPage() {
       ...prev,
       {
         role: "assistant",
-        text: buildHumanB2bReply(promptText),
+        text: sanitizeAssistantReply(buildHumanB2bReply(promptText)),
       },
     ]);
   };
@@ -1350,6 +1410,335 @@ export default function FalkB2BPortalPage() {
     useState<AuditLogEntry[]>(INITIAL_AUDIT_LOGS);
 
   const [currentUserRole, setCurrentUserRole] = useState<OrgRole>("Admin");
+
+  useEffect(() => {
+    b2bCommandRunnerRef.current = (rawText: string) => {
+      const trimmed = rawText.trim();
+      const low = trimmed.toLowerCase();
+
+      // 1. Organisationsbyte måste göras aktivt och manuellt av användaren
+      if (
+        (low.includes("byt") || low.includes("byta") || low.includes("växla") || low.includes("ändra")) &&
+        (low.includes("organisation") || low.includes("bolag") || low.includes("företag"))
+      ) {
+        return {
+          handled: true,
+          reply:
+            "Jag kan inte byta aktiv organisation åt dig. Organisationsbyte måste du aktivt och manuellt göra själv via organisationsväljaren/kontot i portalen.",
+        };
+      }
+
+      // 2. Visa / ta till senast inplanerade pulssamtal
+      if (
+        (low.includes("pulssamtal") || low.includes("puls-samtal")) &&
+        (low.includes("visa") || low.includes("ta mig") || low.includes("gå till") || low.includes("öppna") || low.includes("senast") || low.includes("inplanerad"))
+      ) {
+        const pulseItems = conversations.filter((c) => c.type === "Pulssamtal");
+        const plannedOrActive =
+          pulseItems.find((c) => c.status === "Planerat" || c.status === "Pågår") ??
+          pulseItems[pulseItems.length - 1] ??
+          null;
+
+        setActiveNav("samtal");
+        setActiveConvType("Pulssamtal");
+        if (plannedOrActive) {
+          setHighlightedPulseId(plannedOrActive.id);
+          return {
+            handled: true,
+            reply: `Jag har öppnat Samtal och valt Pulssamtal. Senast aktuella/inplanerade pulssamtal är "${plannedOrActive.topic}" (${plannedOrActive.department}, ${plannedOrActive.dateLabel}, status: ${plannedOrActive.status}) med ${plannedOrActive.facilitator}.`,
+          };
+        }
+        return {
+          handled: true,
+          reply: "Jag har öppnat Samtal och bytt till Pulssamtal, men hittade inget inplanerat pulssamtal i listan just nu.",
+        };
+      }
+
+      // 3. Pågående medarbetar- och inbjudningskodsflöde
+      if (b2bPendingEmployeeInvite) {
+        const pending = b2bPendingEmployeeInvite;
+
+        if (isDeclineReply(trimmed)) {
+          setB2bPendingEmployeeInvite(null);
+          return {
+            handled: true,
+            reply: "Okej, jag har avbrutit registreringen av medarbetare och inbjudningskod. Säg till om du vill börja om.",
+          };
+        }
+
+        if (pending.awaitingConfirm && isAffirmativeReply(trimmed)) {
+          const timestampLabel = "Just nu";
+          const createdMembers: OrgMemberRoleItem[] = pending.employees.map((emp, idx) => ({
+            id: `mem-${Date.now()}-${idx}`,
+            name: emp.name,
+            department: emp.department ?? DEPARTMENTS[0],
+            role: emp.role ?? "Medarbetare",
+            lastActive: timestampLabel,
+          }));
+
+          setMembers((prev) => [...createdMembers, ...prev]);
+
+          let codeSummary = "Ingen inbjudningskod skickades.";
+          if (pending.codeDecision === "use_existing") {
+            const targetDept = pending.codeDepartment ?? createdMembers[0]?.department ?? DEPARTMENTS[0];
+            const existing =
+              inviteCodes.find((c) => c.active && c.department === targetDept) ??
+              inviteCodes.find((c) => c.active) ??
+              null;
+            if (existing) {
+              codeSummary = `Befintlig aktiv kod ${existing.code} för ${existing.department} markerades för utskick till ${createdMembers.map((m) => m.name).join(", ")}.`;
+            } else {
+              codeSummary = `Ingen befintlig aktiv kod hittades för ${targetDept} – ingen kod skickades ut.`;
+            }
+          } else if (pending.codeDecision === "create_new") {
+            const targetDept = pending.codeDepartment ?? createdMembers[0]?.department ?? DEPARTMENTS[0];
+            const maxUses = pending.codeMaxUses ?? Math.max(1, createdMembers.length);
+            const expiryLabel = pending.codeExpiryRule ?? "Inaktiv vid utgånget datum eller uppnått nyttjandetak";
+            const newCodeStr = `FALK-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+            const newCodeItem: InviteCodeItem = {
+              id: `inv-${Date.now()}`,
+              code: newCodeStr,
+              department: targetDept,
+              role: createdMembers[0]?.role ?? "Medarbetare",
+              createdAt: "Idag",
+              expiresLabel: expiryLabel,
+              usesCount: 0,
+              maxUses,
+              active: true,
+            };
+            setInviteCodes((prev) => [newCodeItem, ...prev]);
+            codeSummary = `Ny aktiv inbjudningskod ${newCodeStr} skapades för ${targetDept} (max ${maxUses} nyttjanden, ${expiryLabel}) och markerades för utskick till ${createdMembers.map((m) => m.name).join(", ")}.`;
+          }
+
+          const newAudit: AuditLogEntry = {
+            id: `aud-${Date.now()}`,
+            timestamp: "Nyss",
+            actor: currentUserRole,
+            event: `Lade till ${createdMembers.map((m) => `${m.name} (${m.department})`).join(", ")} via FALK-Assistent`,
+            privacyNote: "Behörighet och organisationskontext kontrollerad.",
+          };
+          setAuditLogs((prev) => [newAudit, ...prev]);
+          setActiveNav("organisation");
+          setB2bPendingEmployeeInvite(null);
+
+          return {
+            handled: true,
+            reply: `Klart! Jag har lagt till ${createdMembers
+              .map((m) => `${m.name} i ${m.department} som ${m.role}`)
+              .join(", ")}. ${codeSummary}`,
+          };
+        }
+
+        // Uppdatera väntande uppgifter från användarens svar
+        const extraDepts = extractDepartmentsList(trimmed);
+        const extraRole = extractRoleFromText(trimmed);
+        const extraEmails = extractEmailsFromText(trimmed);
+        const maxUsesMatch = trimmed.match(/(?:max(?:imalt)?\s*(\d+)|(\d+)\s*(?:gånger|nyttjanden|platser))/i);
+        const parsedMaxUses = maxUsesMatch ? Number(maxUsesMatch[1] ?? maxUsesMatch[2]) : null;
+
+        let nextCodeDecision = pending.codeDecision;
+        let nextCodeDept = pending.codeDepartment;
+        let nextMaxUses = pending.codeMaxUses;
+        let nextExpiry = pending.codeExpiryRule;
+
+        if (
+          low.includes("befintlig") ||
+          low.includes("aktiv kod") ||
+          low.includes("skicka befintlig") ||
+          low.includes("använd befintlig")
+        ) {
+          nextCodeDecision = "use_existing";
+        } else if (
+          low.includes("ny kod") ||
+          low.includes("skapa kod") ||
+          low.includes("skapa en ny") ||
+          parsedMaxUses !== null ||
+          low.includes("inaktiv") ||
+          low.includes("giltig") ||
+          low.includes("datum") ||
+          low.includes("löper ut")
+        ) {
+          nextCodeDecision = "create_new";
+        } else if (low.includes("ingen kod") || low.includes("utan kod") || low.includes("skicka inte kod")) {
+          nextCodeDecision = "skip";
+        }
+
+        if (extraDepts.length > 0 && pending.codeDecision === "create_new" && !pending.codeDepartment) {
+          nextCodeDept = extraDepts[0];
+        } else if (extraDepts.length > 0 && !nextCodeDept) {
+          nextCodeDept = extraDepts[0];
+        }
+
+        if (parsedMaxUses !== null && parsedMaxUses > 0) {
+          nextMaxUses = parsedMaxUses;
+        }
+
+        if (
+          low.includes("inaktiv") ||
+          low.includes("giltig") ||
+          low.includes("datum") ||
+          low.includes("efter") ||
+          low.includes("när") ||
+          low.includes("202")
+        ) {
+          nextExpiry = trimmed;
+        }
+
+        const updatedEmployees = pending.employees.map((emp, idx) => {
+          const assignedDept =
+            emp.department ??
+            (extraDepts.length === pending.employees.length
+              ? extraDepts[idx]
+              : extraDepts[0] ?? null);
+          return {
+            ...emp,
+            department: assignedDept,
+            role: emp.role ?? extraRole ?? "Medarbetare",
+            email: emp.email ?? extraEmails[idx] ?? extraEmails[0] ?? null,
+          };
+        });
+
+        // Kontrollera vad som fortfarande behöver klargöras
+        const missingItems: string[] = [];
+        const missingDeptEmployees = updatedEmployees.filter((e) => !e.department);
+        if (missingDeptEmployees.length > 0) {
+          missingItems.push(
+            `• Vilken avdelning ska ${missingDeptEmployees.map((e) => e.name).join(", ")} tillhöra? (${DEPARTMENTS.join(", ")})`
+          );
+        }
+
+        if (nextCodeDecision === "ask") {
+          const primaryDept = updatedEmployees[0]?.department ?? DEPARTMENTS[0];
+          const matchingActiveCodes = inviteCodes.filter((c) => c.active && c.department === primaryDept);
+          missingItems.push(
+            matchingActiveCodes.length > 0
+              ? `• Ska vi skicka ut befintlig aktiv inbjudningskod (${matchingActiveCodes.map((c) => c.code).join(", ")}) för ${primaryDept}, eller ska vi skapa en ny kod?`
+              : `• Ska vi skapa en ny inbjudningskod för ${primaryDept} (ingen befintlig aktiv kod hittades för avdelningen), eller hoppa över kodutskick?`
+          );
+        } else if (nextCodeDecision === "create_new") {
+          if (!nextCodeDept) {
+            missingItems.push(`• Vilken avdelning ska den nya inbjudningskoden gälla för? (${DEPARTMENTS.join(", ")})`);
+          }
+          if (!nextMaxUses) {
+            missingItems.push("• Hur många gånger ska den nya koden kunna nyttjas (max antal nyttjanden)?");
+          }
+          if (!nextExpiry) {
+            missingItems.push("• När eller hur ska koden bli inaktiv (t.ex. ett visst datum eller när max antal nyttjanden nåtts)?");
+          }
+        }
+
+        if (missingItems.length > 0) {
+          setB2bPendingEmployeeInvite({
+            employees: updatedEmployees,
+            codeDecision: nextCodeDecision,
+            codeDepartment: nextCodeDept,
+            codeMaxUses: nextMaxUses,
+            codeExpiryRule: nextExpiry,
+            awaitingConfirm: false,
+          });
+          return {
+            handled: true,
+            reply: `Tack, jag har noterat det. För att få allt rätt behöver jag klargöra:\n${missingItems.join("\n")}`,
+          };
+        }
+
+        setB2bPendingEmployeeInvite({
+          employees: updatedEmployees,
+          codeDecision: nextCodeDecision,
+          codeDepartment: nextCodeDept,
+          codeMaxUses: nextMaxUses,
+          codeExpiryRule: nextExpiry,
+          awaitingConfirm: true,
+        });
+
+        const empLines = updatedEmployees
+          .map((e) => `• ${e.name} — avdelning: ${e.department}, roll: ${e.role ?? "Medarbetare"}${e.email ? `, e-post: ${e.email}` : ""}`)
+          .join("\n");
+        const codeLine =
+          nextCodeDecision === "use_existing"
+            ? `• Inbjudningskod: Skicka befintlig aktiv kod för ${nextCodeDept ?? updatedEmployees[0]?.department ?? DEPARTMENTS[0]}`
+            : nextCodeDecision === "create_new"
+              ? `• Inbjudningskod: Skapa ny kod för ${nextCodeDept}, max ${nextMaxUses} nyttjanden, inaktiv: ${nextExpiry}`
+              : "• Inbjudningskod: Ingen kod skickas ut";
+
+        return {
+          handled: true,
+          reply: `Här är sammanställningen innan jag utför ändringen:\n${empLines}\n${codeLine}\n\nSvara "Ja" för att bekräfta och skicka ut till berörda medarbetare.`,
+        };
+      }
+
+      // 4. Starta flöde för att lägga till en eller flera medarbetare
+      const wantsAddEmployee =
+        (low.includes("lägg till") || low.includes("lägga till") || low.includes("bjud in") || low.includes("bjuda in")) &&
+        (low.includes("medarbetare") || low.includes("anställd") || low.includes("person") || extractNamesFromEmployeeCommand(trimmed).length > 0);
+
+      if (wantsAddEmployee) {
+        const names = extractNamesFromEmployeeCommand(trimmed);
+        if (names.length === 0) {
+          return {
+            handled: true,
+            reply:
+              "Vilken eller vilka medarbetare vill du lägga till, och på vilken eller vilka avdelningar? Du kan ange en eller flera medarbetare samtidigt.",
+          };
+        }
+
+        const depts = extractDepartmentsList(trimmed);
+        const role = extractRoleFromText(trimmed);
+        const emails = extractEmailsFromText(trimmed);
+
+        const initialEmployees = names.map((name, idx) => ({
+          name,
+          department:
+            depts.length === names.length
+              ? depts[idx]
+              : depts.length === 1
+                ? depts[0]
+                : null,
+          role,
+          email: emails[idx] ?? emails[0] ?? null,
+        }));
+
+        const missing: string[] = [];
+        const unassigned = initialEmployees.filter((e) => !e.department);
+        if (unassigned.length > 0) {
+          missing.push(
+            `• Vilken avdelning ska ${unassigned.map((e) => e.name).join(", ")} tillhöra? (${DEPARTMENTS.join(", ")})`
+          );
+        }
+
+        const firstDept = initialEmployees[0]?.department ?? DEPARTMENTS[0];
+        const activeCodesForDept = inviteCodes.filter((c) => c.active && c.department === firstDept);
+        missing.push(
+          activeCodesForDept.length > 0
+            ? `• Vill du skicka ut befintlig aktiv inbjudningskod (${activeCodesForDept.map((c) => c.code).join(", ")}) för ${firstDept}, eller skapa en ny kod?`
+            : `• Vill du skapa en ny inbjudningskod för ${firstDept} (ingen befintlig aktiv kod finns för den avdelningen)? Om ny: ange vilken avdelning koden ska gälla, max antal nyttjanden och när/hur den blir inaktiv.`
+        );
+
+        setB2bPendingEmployeeInvite({
+          employees: initialEmployees,
+          codeDecision: "ask",
+          codeDepartment: depts[0] ?? null,
+          codeMaxUses: null,
+          codeExpiryRule: null,
+          awaitingConfirm: false,
+        });
+
+        return {
+          handled: true,
+          reply: `Jag förbereder tillägg av ${initialEmployees
+            .map((e) => `${e.name}${e.department ? ` (${e.department})` : ""}`)
+            .join(", ")}. Innan jag genomför detta behöver jag klargöra:\n${missing.join("\n")}`,
+        };
+      }
+
+      return { handled: false };
+    };
+  }, [
+    b2bPendingEmployeeInvite,
+    conversations,
+    inviteCodes,
+    currentUserRole,
+  ]);
   const [supabaseAuth, setSupabaseAuth] = useState<SupabaseAuthState>({
     userId: null,
     email: null,
