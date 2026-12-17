@@ -1167,6 +1167,157 @@ export default function FalkB2BPortalPage() {
   const [newDocContent, setNewDocContent] = useState("");
   const [docImportNotice, setDocImportNotice] = useState<string | null>(null);
   const [docImportError, setDocImportError] = useState<string | null>(null);
+  const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
+  const [editingDocId, setEditingDocId] = useState<string | null>(null);
+  const [editDocTitle, setEditDocTitle] = useState("");
+  const [editDocCategory, setEditDocCategory] = useState<B2bDocCategory>("Arbetsmiljöpolicy");
+  const [editDocDept, setEditDocDept] = useState("Alla");
+  const [editDocTags, setEditDocTags] = useState("");
+  const [editDocContent, setEditDocContent] = useState("");
+  const [confirmDeleteDocId, setConfirmDeleteDocId] = useState<string | null>(null);
+  const [lastDeletedDoc, setLastDeletedDoc] = useState<B2bOrgDocument | null>(null);
+
+  const isManagedDocument = (docId: string) => b2bDocuments.some((d) => d.id === docId);
+
+  const startEditingDocument = (doc: B2bOrgDocument) => {
+    setDocImportError(null);
+    setDocImportNotice(null);
+    setConfirmDeleteDocId(null);
+    setEditingDocId(doc.id);
+    setEditDocTitle(doc.title);
+    setEditDocCategory(doc.category);
+    setEditDocDept(doc.department || "Alla");
+    setEditDocTags(doc.tags.join(", "));
+    setEditDocContent(doc.content);
+  };
+
+  const handleSaveEditedDocument = (docId: string) => {
+    setDocImportError(null);
+    setDocImportNotice(null);
+    const check = validateSafeTextDocument(editDocTitle, editDocContent);
+    if (!check.ok) {
+      setDocImportError(check.error);
+      return;
+    }
+    const parsedTags = editDocTags
+      .split(",")
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean)
+      .slice(0, 8);
+    const updatedFields = {
+      title: check.cleanTitle,
+      category: editDocCategory,
+      department: editDocDept || "Alla",
+      updatedAt: new Date().toISOString().slice(0, 10),
+      tags: parsedTags.length > 0 ? parsedTags : [editDocCategory.toLowerCase()],
+      content: check.cleanContent,
+    };
+
+    if (isManagedDocument(docId)) {
+      setB2bDocuments((prev) =>
+        prev.map((d) => (d.id === docId ? { ...d, ...updatedFields } : d))
+      );
+      setDocImportNotice(`Dokumentet "${check.cleanTitle}" har uppdaterats.`);
+    } else {
+      const sourceDoc = allB2bDocuments.find((d) => d.id === docId);
+      if (!sourceDoc) return;
+      const cloned: B2bOrgDocument = {
+        ...sourceDoc,
+        ...updatedFields,
+        id: `doc-copy-${Date.now()}`,
+      };
+      setB2bDocuments((prev) => [cloned, ...prev]);
+      setSelectedDocId(cloned.id);
+      setDocImportNotice(`Sparade en redigerad kopia som "${cloned.title}" i dokumentbanken.`);
+    }
+    setEditingDocId(null);
+  };
+
+  const handleMoveDocument = (docId: string, direction: "up" | "down") => {
+    setDocImportError(null);
+    setDocImportNotice(null);
+    setB2bDocuments((prev) => {
+      const idx = prev.findIndex((d) => d.id === docId);
+      if (idx === -1) return prev;
+      const targetIdx = direction === "up" ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(idx, 1);
+      next.splice(targetIdx, 0, moved);
+      return next;
+    });
+  };
+
+  const handleQuickRelocateDocument = (
+    doc: B2bOrgDocument,
+    nextCategory: B2bDocCategory,
+    nextDepartment: string
+  ) => {
+    setDocImportError(null);
+    setDocImportNotice(null);
+    const check = validateSafeTextDocument(doc.title, doc.content);
+    if (!check.ok) {
+      setDocImportError(check.error);
+      return;
+    }
+    const updatedAt = new Date().toISOString().slice(0, 10);
+    if (isManagedDocument(doc.id)) {
+      setB2bDocuments((prev) =>
+        prev.map((d) =>
+          d.id === doc.id
+            ? {
+                ...d,
+                category: nextCategory,
+                department: nextDepartment || "Alla",
+                updatedAt,
+              }
+            : d
+        )
+      );
+      setDocImportNotice(
+        `Flyttade "${doc.title}" till ${nextCategory} · ${nextDepartment || "Alla"}.`
+      );
+    } else {
+      const cloned: B2bOrgDocument = {
+        ...doc,
+        id: `doc-moved-${Date.now()}`,
+        category: nextCategory,
+        department: nextDepartment || "Alla",
+        updatedAt,
+      };
+      setB2bDocuments((prev) => [cloned, ...prev]);
+      setSelectedDocId(cloned.id);
+      setDocImportNotice(
+        `Flyttade en redigerbar version av "${doc.title}" till ${nextCategory} · ${nextDepartment || "Alla"}.`
+      );
+    }
+  };
+
+  const handleDeleteDocument = (docId: string) => {
+    setDocImportError(null);
+    setDocImportNotice(null);
+    const target = b2bDocuments.find((d) => d.id === docId);
+    if (!target) {
+      setDocImportError("Systemgenererade arkivposter kan inte raderas direkt – redigera eller spara en egen kopia i stället.");
+      setConfirmDeleteDocId(null);
+      return;
+    }
+    setLastDeletedDoc(target);
+    setB2bDocuments((prev) => prev.filter((d) => d.id !== docId));
+    if (selectedDocId === docId) setSelectedDocId(null);
+    if (editingDocId === docId) setEditingDocId(null);
+    setConfirmDeleteDocId(null);
+    setDocImportNotice(`Dokumentet "${target.title}" raderades.`);
+  };
+
+  const handleUndoDeleteDocument = () => {
+    if (!lastDeletedDoc) return;
+    const restored = lastDeletedDoc;
+    setLastDeletedDoc(null);
+    setDocImportError(null);
+    setB2bDocuments((prev) => [restored, ...prev]);
+    setDocImportNotice(`Återställde dokumentet "${restored.title}".`);
+  };
 
   const validateSafeTextDocument = (title: string, content: string): { ok: true; cleanTitle: string; cleanContent: string } | { ok: false; error: string } => {
     const cleanTitle = title.trim();
@@ -7144,42 +7295,291 @@ ${lines.join("\n")}`;
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {filteredB2bDocuments.map((doc) => (
-                    <div
-                      key={doc.id}
-                      className="rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-5 space-y-2"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="text-[11px] font-medium uppercase tracking-wider text-[#5C6658]">
-                            {doc.category} · {doc.department} · {doc.updatedAt}
-                          </div>
-                          <h3 className="font-serif text-base font-medium text-[#1D241C] mt-0.5">
-                            {doc.title}
-                          </h3>
-                        </div>
-                      </div>
-                      <p className="text-xs text-[#2E382C] leading-relaxed whitespace-pre-line">
-                        {doc.content}
-                      </p>
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {doc.tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="rounded-md bg-[#EFE7D6] px-2 py-0.5 text-[11px] text-[#3F4A3D]"
-                          >
-                            #{tag}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                  {filteredB2bDocuments.length === 0 && (
-                    <div className="md:col-span-2 rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] p-6 text-xs text-[#5C6658]">
-                      Inga dokument matchade nuvarande sökning eller filter.
+                <div className="space-y-3">
+                  {lastDeletedDoc && (
+                    <div className="rounded-xl bg-[#FDFBF6] border border-[#DFD4BE] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#2E382C]">
+                      <span>Senast raderat dokument: <strong>{lastDeletedDoc.title}</strong></span>
+                      <button
+                        type="button"
+                        onClick={handleUndoDeleteDocument}
+                        className="rounded-lg bg-[#354331] text-white px-3 py-1 text-xs font-medium hover:bg-[#2B3728]"
+                      >
+                        Ångra radering
+                      </button>
                     </div>
                   )}
+
+                  {(() => {
+                    const activeOpenedDoc = allB2bDocuments.find((d) => d.id === selectedDocId) || null;
+                    if (!activeOpenedDoc) return null;
+                    return (
+                      <div className="rounded-2xl bg-[#FDFBF6] border border-[#CBBFA8] p-5 space-y-3 shadow-sm">
+                        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E8DEC9] pb-3">
+                          <div>
+                            <div className="text-[11px] font-medium uppercase tracking-wider text-[#5C6658]">
+                              Öppnat dokument · {activeOpenedDoc.category} · {activeOpenedDoc.department} · {activeOpenedDoc.updatedAt}
+                            </div>
+                            <h3 className="font-serif text-lg font-medium text-[#1D241C] mt-0.5">
+                              {activeOpenedDoc.title}
+                            </h3>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => startEditingDocument(activeOpenedDoc)}
+                              className="rounded-lg bg-[#354331] text-white px-3 py-1.5 text-xs font-medium hover:bg-[#2B3728]"
+                            >
+                              Editera
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedDocId(null)}
+                              className="rounded-lg bg-[#EFE7D6] text-[#263024] border border-[#D8CCB6] px-3 py-1.5 text-xs font-medium hover:bg-[#E5DCC8]"
+                            >
+                              Stäng läsvy
+                            </button>
+                          </div>
+                        </div>
+                        <div className="text-xs text-[#252E23] leading-relaxed whitespace-pre-line max-h-80 overflow-y-auto pr-1">
+                          {activeOpenedDoc.content}
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {activeOpenedDoc.tags.map((tag) => (
+                            <span
+                              key={tag}
+                              className="rounded-md bg-[#EFE7D6] px-2 py-0.5 text-[11px] text-[#3F4A3D]"
+                            >
+                              #{tag}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  <div className="rounded-2xl bg-[#F9F5EC] border border-[#E4DAC7] divide-y divide-[#E8DEC9]">
+                    {filteredB2bDocuments.map((doc, index) => {
+                      const canReorder = isManagedDocument(doc.id);
+                      const isEditing = editingDocId === doc.id;
+                      const isConfirmingDelete = confirmDeleteDocId === doc.id;
+                      const excerpt =
+                        doc.content.length > 170
+                          ? `${doc.content.slice(0, 170).trim()}…`
+                          : doc.content;
+
+                      return (
+                        <div key={doc.id} className="p-4 space-y-3">
+                          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-[#5C6658]">
+                                <span>{doc.category}</span>
+                                <span>·</span>
+                                <span>{doc.department}</span>
+                                <span>·</span>
+                                <span>{doc.updatedAt}</span>
+                                {!canReorder && (
+                                  <span className="rounded bg-[#EFE7D6] px-1.5 py-0.5 text-[10px] text-[#4B5648] normal-case">
+                                    Systemarkiv
+                                  </span>
+                                )}
+                              </div>
+                              <h3 className="font-serif text-base font-medium text-[#1D241C] truncate">
+                                {doc.title}
+                              </h3>
+                              <p className="text-xs text-[#3B4538] leading-relaxed">
+                                {excerpt}
+                              </p>
+                              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                {doc.tags.map((tag) => (
+                                  <span
+                                    key={tag}
+                                    className="rounded-md bg-[#EFE7D6] px-2 py-0.5 text-[11px] text-[#3F4A3D]"
+                                  >
+                                    #{tag}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedDocId(doc.id)}
+                                className="rounded-lg bg-[#EFE7D6] hover:bg-[#E4DAC7] text-[#1D241C] border border-[#D8CCB6] px-3 py-1.5 text-xs font-medium"
+                              >
+                                Öppna
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => startEditingDocument(doc)}
+                                className="rounded-lg bg-white hover:bg-[#F3ECE0] text-[#1D241C] border border-[#D8CCB6] px-3 py-1.5 text-xs font-medium"
+                              >
+                                Editera
+                              </button>
+
+                              <select
+                                aria-label={`Flytta kategori för ${doc.title}`}
+                                value={doc.category}
+                                onChange={(e) =>
+                                  handleQuickRelocateDocument(
+                                    doc,
+                                    e.target.value as B2bDocCategory,
+                                    doc.department
+                                  )
+                                }
+                                className="rounded-lg bg-white border border-[#D8CCB6] px-2.5 py-1.5 text-xs text-[#1D241C]"
+                              >
+                                <option value="Arbetsmiljöpolicy">Flytta: Arbetsmiljöpolicy</option>
+                                <option value="Personalhandbok">Flytta: Personalhandbok</option>
+                                <option value="Arkiverad rapport">Flytta: Arkiverad rapport</option>
+                                <option value="Arkiverad enkät">Flytta: Arkiverad enkät</option>
+                                <option value="Övrig dokumentation">Flytta: Övrig dokumentation</option>
+                              </select>
+
+                              <select
+                                aria-label={`Flytta avdelning för ${doc.title}`}
+                                value={doc.department}
+                                onChange={(e) =>
+                                  handleQuickRelocateDocument(doc, doc.category, e.target.value)
+                                }
+                                className="rounded-lg bg-white border border-[#D8CCB6] px-2.5 py-1.5 text-xs text-[#1D241C]"
+                              >
+                                <option value="Alla">Avd: Alla</option>
+                                {availableDepartments.map((d) => (
+                                  <option key={d} value={d}>
+                                    Avd: {d}
+                                  </option>
+                                ))}
+                              </select>
+
+                              {canReorder && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={index === 0}
+                                    onClick={() => handleMoveDocument(doc.id, "up")}
+                                    className="rounded-lg bg-white disabled:opacity-40 hover:bg-[#F3ECE0] text-[#1D241C] border border-[#D8CCB6] px-2.5 py-1.5 text-xs font-medium"
+                                    title="Flytta upp"
+                                  >
+                                    ↑
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={index === filteredB2bDocuments.length - 1}
+                                    onClick={() => handleMoveDocument(doc.id, "down")}
+                                    className="rounded-lg bg-white disabled:opacity-40 hover:bg-[#F3ECE0] text-[#1D241C] border border-[#D8CCB6] px-2.5 py-1.5 text-xs font-medium"
+                                    title="Flytta ner"
+                                  >
+                                    ↓
+                                  </button>
+                                  {!isConfirmingDelete ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteDocId(doc.id)}
+                                      className="rounded-lg bg-[#FBEAE3] hover:bg-[#F5D6C9] text-[#8A2E12] border border-[#E5B8A6] px-3 py-1.5 text-xs font-medium"
+                                    >
+                                      Radera
+                                    </button>
+                                  ) : (
+                                    <div className="flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteDocument(doc.id)}
+                                        className="rounded-lg bg-[#8A2E12] text-white px-2.5 py-1.5 text-xs font-medium"
+                                      >
+                                        Bekräfta radera
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteDocId(null)}
+                                        className="rounded-lg bg-white border border-[#D8CCB6] px-2.5 py-1.5 text-xs text-[#1D241C]"
+                                      >
+                                        Avbryt
+                                      </button>
+                                    </div>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          {isEditing && (
+                            <div className="rounded-xl bg-[#FDFBF6] border border-[#D8CCB6] p-4 space-y-3">
+                              <div className="text-xs font-semibold text-[#1D241C]">
+                                {canReorder ? "Redigera dokument" : "Redigera som ny kopia i dokumentbanken"}
+                              </div>
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                                <input
+                                  type="text"
+                                  value={editDocTitle}
+                                  onChange={(e) => setEditDocTitle(e.target.value)}
+                                  placeholder="Titel"
+                                  className="rounded-lg bg-white border border-[#D8CCB6] px-3 py-1.5 text-xs text-[#1D241C]"
+                                />
+                                <select
+                                  value={editDocCategory}
+                                  onChange={(e) => setEditDocCategory(e.target.value as B2bDocCategory)}
+                                  className="rounded-lg bg-white border border-[#D8CCB6] px-3 py-1.5 text-xs text-[#1D241C]"
+                                >
+                                  <option value="Arbetsmiljöpolicy">Arbetsmiljöpolicy</option>
+                                  <option value="Personalhandbok">Personalhandbok</option>
+                                  <option value="Arkiverad rapport">Arkiverad rapport</option>
+                                  <option value="Arkiverad enkät">Arkiverad enkät</option>
+                                  <option value="Övrig dokumentation">Övrig dokumentation</option>
+                                </select>
+                                <select
+                                  value={editDocDept}
+                                  onChange={(e) => setEditDocDept(e.target.value)}
+                                  className="rounded-lg bg-white border border-[#D8CCB6] px-3 py-1.5 text-xs text-[#1D241C]"
+                                >
+                                  <option value="Alla">Alla avdelningar</option>
+                                  {availableDepartments.map((d) => (
+                                    <option key={d} value={d}>
+                                      {d}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <input
+                                type="text"
+                                value={editDocTags}
+                                onChange={(e) => setEditDocTags(e.target.value)}
+                                placeholder="Taggar kommaseparerade"
+                                className="w-full rounded-lg bg-white border border-[#D8CCB6] px-3 py-1.5 text-xs text-[#1D241C]"
+                              />
+                              <textarea
+                                rows={5}
+                                value={editDocContent}
+                                onChange={(e) => setEditDocContent(e.target.value)}
+                                className="w-full rounded-lg bg-white border border-[#D8CCB6] p-3 text-xs text-[#1D241C]"
+                              />
+                              <div className="flex justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingDocId(null)}
+                                  className="rounded-lg bg-white border border-[#D8CCB6] px-3 py-1.5 text-xs text-[#1D241C]"
+                                >
+                                  Avbryt
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSaveEditedDocument(doc.id)}
+                                  className="rounded-lg bg-[#354331] hover:bg-[#2B3728] text-white px-3.5 py-1.5 text-xs font-medium"
+                                >
+                                  Spara ändringar
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                    {filteredB2bDocuments.length === 0 && (
+                      <div className="p-6 text-xs text-[#5C6658]">
+                        Inga dokument matchade nuvarande sökning eller filter.
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
