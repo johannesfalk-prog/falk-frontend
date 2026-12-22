@@ -192,6 +192,13 @@ const [cardContext, setCardContext] = useState<{
     string | null
   >(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  // Nya reflektioner känns igen direkt. Sparade reflektioner hämtas med samtalslistan.
+  const [wheelThreads, setWheelThreads] = useState<Set<string>>(() => new Set());
+  const wheelEpoch = useRef(0);
+  const isWheelThread = String(messages[0]?.id ?? '').startsWith('wheel-intro-') ||
+    (activeConversationId !== null && (wheelThreads.has(activeConversationId) ||
+      conversations.some(row => row.id === activeConversationId &&
+        'is_compass_reflection' in row && row.is_compass_reflection === true)));
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const copyResetTimerRef = useRef<number | null>(null);
 
@@ -691,7 +698,7 @@ const [cardContext, setCardContext] = useState<{
     // Hämta konversationer
     const { data: convRows } = await supabase
       .from('conversations')
-      .select('id, title, is_pinned, created_at, updated_at')
+      .select('id, title, is_pinned, created_at, updated_at, is_compass_reflection')
       .eq('user_id', user.id)
       .order('is_pinned', { ascending: false })
       .order('updated_at', { ascending: false });
@@ -778,6 +785,7 @@ const [cardContext, setCardContext] = useState<{
     const cleanConvId = String(convId || '').trim();
     if (!cleanConvId) return;
 
+    const wheelAtSelection = ++wheelEpoch.current;
     setActiveConversationId(cleanConvId);
     setMessages([]);
     setActiveView('chat');
@@ -791,6 +799,7 @@ const [cardContext, setCardContext] = useState<{
         .eq('conversation_id', cleanConvId)
         .order('created_at', { ascending: true });
 
+      if (wheelAtSelection !== wheelEpoch.current) return;
       if (error) {
         console.error('Kunde inte ladda meddelanden från Supabase:', error.message);
         setMessages([
@@ -845,6 +854,7 @@ const [cardContext, setCardContext] = useState<{
       window.speechSynthesis.cancel();
       setSpeakingMessageId(null);
     }
+    wheelEpoch.current += 1;
     setActiveConversationId(null);
     setMessages([]);
     setSessionMode(null);
@@ -950,6 +960,65 @@ const [cardContext, setCardContext] = useState<{
   };
 
   // Öppna FALKs sammanfattning direkt efter kompasskalibrering (utan användarbubbla)
+  // Starta en personlig reflektion lokalt. Första användarvalet går via handleSendMessage.
+  const openWheelReflection: NonNullable<React.ComponentProps<typeof DashboardView>['onWheelReflection']> =
+    ({ key, title, score, areas }) => {
+      if (isGuest || !isPremium) {
+        openPaywall('Kompassreflektion kräver FALK Premium.');
+        return;
+      }
+      if (isSending || isListening) {
+        window.alert('Vänta tills FALK har svarat och röstinmatningen är avslutad.');
+        return;
+      }
+      if (inputText.trim() || editingUserDraft.trim()) {
+        window.alert('Du har ett utkast i chatten. Avsluta det innan du öppnar en kompassreflektion.');
+        return;
+      }
+      const compass = COMPASS_FOUR.find(c => c.key === key);
+      if (!compass || !Number.isFinite(score) || score < 0 || score > 100) return;
+      const badges: AreaBadge[] = [];
+      for (const name of compass.areas) {
+        const area = areas.find(a => a.name === name);
+        if (area && Number.isFinite(area.score) && area.score >= 0 && area.score <= 100) {
+          badges.push({ name, score: Math.round(area.score), compass: key });
+        }
+      }
+      const [a, b] = badges;
+      const values = badges.map(item => item.name + ' ' + item.score + ' %').join(' · ');
+      const question = a && b
+        ? a.score === b.score
+          ? 'Båda områdena har samma värde. Vilket av dem skulle du vilja ge mer utrymme den här veckan?'
+          : (a.score < b.score ? a.name : b.name) + ' har det lägre värdet. Vad skulle göra störst skillnad för dig där?'
+        : compass.question;
+      const content = [
+        '**' + title + ' – ' + Math.round(score) + ' %**',
+        values,
+        key === 'Liv' ? 'Livsvärdet väger även in övriga kompasser och insikter.' : '',
+        question,
+        badges.length ? 'Välj ett område nedan eller skriv med egna ord.' : 'Skriv vad du vill utforska tillsammans med FALK.',
+      ].filter(Boolean).join('\n\n');
+      const intro: Message = {
+        id: 'wheel-intro-' + Date.now(),
+        sender: 'falk',
+        content,
+        timestamp: new Date().toISOString(),
+        variants: [{ content, mode: 'default' }],
+        activeVariantIndex: 0,
+        feedback: null,
+        areaBadges: badges,
+      };
+      stopAllSpeech();
+      handleNewChat();
+      setShowWelcomeCard(false);
+      setIsFocusOpen(false);
+      setShowHumanConsultPrompt(false);
+      setEditingUserMsgId(null);
+      setInputText('');
+      setMessages([intro]);
+    };
+
+
   const handleExploreCalibration = (data: CalibrationExploreData) => {
     const { compassScores, areaScores, segment } = data;
     const isB2b = segment === 'b2b';
@@ -994,6 +1063,7 @@ const [cardContext, setCardContext] = useState<{
       areaBadges: sortedBadges,
     };
 
+    wheelEpoch.current += 1;
     setActiveConversationId(null);
     setInputText('');
     setIsFocusOpen(false);
@@ -1190,6 +1260,11 @@ const [cardContext, setCardContext] = useState<{
   ) => {
     const text = (overrideText ?? inputText).trim();
     if (!text || isSending) return;
+    const epochAtSend = wheelEpoch.current;
+    if (isWheelThread && (isGuest || !isPremium)) {
+      openPaywall('Kompassreflektion kräver FALK Premium.');
+      return;
+    }
 
     // Lokal snabbkontroll för gäst (6 meddelanden/dygn) innan anrop
     const todayKey = `falk_guest_msg_count_${new Date().toISOString().slice(0, 10)}`;
@@ -1248,7 +1323,7 @@ const [cardContext, setCardContext] = useState<{
       const isFinalCompassTrigger =
         text.startsWith("Avsluta med The Final Compass") ||
         text.includes("[FINAL_COMPASS]");
-      const computedSessionMode = sessionMode
+      const computedSessionMode = !isWheelThread && sessionMode
         ? (() => {
             const elapsedMin = (Date.now() - sessionMode.startedAtMs) / 60000;
             const expired = sessionMode.time_expired || elapsedMin >= sessionMode.duration_minutes;
@@ -1277,14 +1352,15 @@ const [cardContext, setCardContext] = useState<{
         message: text,
         display_name: displayName.trim() || undefined,
         session_mode: computedSessionMode,
-        card_context: cardContext || undefined,
-        final_compass: isFinalCompassTrigger || undefined,
+        card_context: isWheelThread ? undefined : cardContext || undefined,
+        final_compass: (!isWheelThread && isFinalCompassTrigger) || undefined,
+        ...(isWheelThread ? { is_compass_reflection: true } : {}),
         conversation_id: activeConversationId,
         session_id: activeConversationId,
         focus_sliders: focusSliders,
         is_guest: isGuest,
         guest_uuid: guestUuid || getOrCreateGuestUuid(),
-        ...(b2bContext?.active ? { b2b_context: b2bContext } : {}),
+        ...(!isWheelThread && b2bContext?.active ? { b2b_context: b2bContext } : {}),
         max_tokens: 8192,
         falk_wayjs_policy: 'leadership_only_internal_general_public_safe',
         history: nextHistory.slice(-10).map((m) => ({
@@ -1311,6 +1387,11 @@ const [cardContext, setCardContext] = useState<{
       }
 
       const data = await res.json().catch(() => ({}));
+      if (isWheelThread && epochAtSend !== wheelEpoch.current) {
+        const savedId = data.conversation_id || data.session_id;
+        if (res.ok && savedId) setWheelThreads(prev => new Set(prev).add(savedId));
+        return;
+      }
 
       if (res.status === 403 || res.status === 429) {
         setMessages((prev) => prev.filter((m) => m.id !== userMsg.id));
@@ -1333,6 +1414,7 @@ const [cardContext, setCardContext] = useState<{
       const returnedConvId: string | null =
         data.conversation_id || data.session_id || activeConversationId;
 
+      if (isWheelThread && returnedConvId) setWheelThreads(prev => new Set(prev).add(returnedConvId));
       if (returnedConvId && returnedConvId !== activeConversationId) {
         setActiveConversationId(returnedConvId);
       }
@@ -1364,6 +1446,7 @@ const [cardContext, setCardContext] = useState<{
         }
       }
     } catch (err) {
+      if (isWheelThread && epochAtSend !== wheelEpoch.current) return;
       const isTimeout =
         err instanceof Error &&
         (err.name === 'AbortError' || err.message.toLowerCase().includes('abort'));
@@ -1973,7 +2056,7 @@ const [cardContext, setCardContext] = useState<{
       </header>
 
       {/* HUVUDINNEHÅLL */}
-      <main className="flex-1 w-full max-w-3xl mx-auto px-4 pt-[calc(5.5rem+env(safe-area-inset-top,0px))] pb-44 flex flex-col">
+      <main className="flex-1 w-full max-w-3xl lg:max-w-6xl mx-auto px-4 sm:px-6 pt-[calc(5.5rem+env(safe-area-inset-top,0px))] pb-44 flex flex-col">
         {/* IN-APP-LARM FÖR FÖRFALLEN PÅMINNELSE */}
         {activeDueReminder && (() => {
           const dueRaw = activeDueReminder as unknown as Record<string, unknown>;
@@ -2990,6 +3073,7 @@ const [cardContext, setCardContext] = useState<{
             darkMode={darkMode}
             savedCompassScores={savedCompassScores}
             insights={insights}
+            onWheelReflection={openWheelReflection}
             onOpenCalibration={() => {
               setCalibrationView('wizard');
               if (!isPremium || isGuest) {

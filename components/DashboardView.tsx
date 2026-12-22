@@ -47,6 +47,12 @@ interface DashboardViewProps {
   savedCompassScores: Record<string, number> | null;
   insights: DashboardInsightPreview[];
   onOpenCalibration: () => void;
+  onWheelReflection?: (data: {
+    key: 'Personlig' | 'Relation' | 'Arbete' | 'Liv';
+    title: string;
+    score: number;
+    areas: { name: string; score: number }[];
+  }) => void;
   onStartReflection: (promptText: string) => void;
   onBackToChat: () => void;
   onSyncLatestScores?: (scores: Record<string, number>) => void;
@@ -113,7 +119,7 @@ const FALK_PROFILE_TOPICS = [
   'Förmågor',
 ] as const;
 
-type CompassChartViewMode = 'default' | 'circle' | 'bar' | 'line';
+type CompassChartViewMode = 'compass4' | 'default' | 'circle' | 'bar' | 'line';
 
 const COMPASS_CHART_STORAGE_KEY = 'falk_compass_chart_mode_v1';
 
@@ -168,6 +174,7 @@ export default function DashboardView({
   savedCompassScores,
   insights,
   onOpenCalibration,
+  onWheelReflection,
   onStartReflection,
   onBackToChat,
   onSyncLatestScores,
@@ -193,17 +200,19 @@ export default function DashboardView({
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [deletingMemoryId, setDeletingMemoryId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'overview' | 'journal' | 'memories'>('overview');
+  const [wheelIndex, setWheelIndex] = useState<number | null>(null);
+  const wheelId = React.useId();
   const [chartViewMode, setChartViewMode] = useState<CompassChartViewMode>(() => {
-    if (typeof window === 'undefined') return 'default';
+    if (typeof window === 'undefined') return 'compass4';
     try {
       const saved = window.localStorage.getItem(COMPASS_CHART_STORAGE_KEY);
-      if (saved === 'default' || saved === 'circle' || saved === 'bar' || saved === 'line') {
+      if (saved === 'compass4' || saved === 'default' || saved === 'circle' || saved === 'bar' || saved === 'line') {
         return saved;
       }
     } catch {
       // ignorerar lagringsfel
     }
-    return 'default';
+    return 'compass4';
   });
   const [selectedCompassKey, setSelectedCompassKey] = useState<string | null>('Personlig');
   const [compassModuleMode, setCompassModuleMode] = useState<'grid' | 'bars'>('grid');
@@ -920,6 +929,7 @@ export default function DashboardView({
 
 
       {/* MODUL 1: DINA 4 KOMPASSER (EGEN RAM, FULL BREDD) */}
+      {false && (
       <section className={`w-full rounded-2xl p-5 sm:p-6 border space-y-3 ${cardSurface}`}>
         <div>
           <h3 className="text-sm font-bold uppercase tracking-wider">
@@ -990,17 +1000,21 @@ export default function DashboardView({
           {selectedCompassKey && (() => {
             const activeCompass = COMPASS_FOUR.find((item) => item.key === selectedCompassKey);
             if (!activeCompass) return null;
-            const rawScore = compassValues ? compassValues[activeCompass.key as keyof typeof compassValues] : null;
-            const score = typeof rawScore === 'number' ? Math.max(0, Math.min(100, rawScore)) : null;
+            const values = compassValues;
+            if (!activeCompass || !values) return null;
+            const compass = activeCompass as NonNullable<typeof activeCompass>;
+            const rawScore: unknown = (values as Record<string, unknown>)[compass.key];
+            const numericScore = typeof rawScore === 'number' && Number.isFinite(rawScore) ? rawScore : null;
+            const score = numericScore !== null ? Math.max(0, Math.min(100, Number(numericScore))) : null;
 
             return (
               <div className="mt-1 rounded-xl border border-current/15 bg-black/[0.02] dark:bg-white/[0.03] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h4 className="text-sm sm:text-base font-bold">
-                      {activeCompass.label}
+                      {compass.label}
                     </h4>
-                    <p className="text-xs opacity-75">{activeCompass.question}</p>
+                    <p className="text-xs opacity-75">{compass.question}</p>
                   </div>
                   <span className="text-lg sm:text-xl font-bold text-[#C57B57]">
                     {score !== null ? `${score}%` : '—'}
@@ -1016,7 +1030,7 @@ export default function DashboardView({
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                   <span className="text-[11px] opacity-65">
-                    Områden: {activeCompass.areas.join(' · ')}
+                    Områden: {compass.areas.join(' · ')}
                   </span>
                   <button
                     type="button"
@@ -1024,7 +1038,7 @@ export default function DashboardView({
                     className="px-3 py-1.5 rounded-xl bg-[#4E5C4B] text-white text-xs font-semibold flex items-center gap-1.5 hover:opacity-95 transition-opacity"
                   >
                     <Compass className="w-3.5 h-3.5" />
-                    <span>Kalibrera {activeCompass.label.toLowerCase()}</span>
+                    <span>Kalibrera {compass.label.toLowerCase()}</span>
                   </button>
                 </div>
               </div>
@@ -1033,6 +1047,7 @@ export default function DashboardView({
         </div>
         </div>
       </section>
+      )}
 
       {/* MODUL 2: KOMPASSHJULET (EGEN RAM, FULL BREDD) */}
       <section className={`w-full rounded-2xl p-5 sm:p-6 border space-y-4 ${cardSurface}`}>
@@ -1061,7 +1076,7 @@ export default function DashboardView({
               if (startX === null || endX === null) return;
               const deltaX = endX - startX;
               if (Math.abs(deltaX) < 48) return;
-              const order: Array<'default' | 'circle' | 'bar' | 'line'> = ['default', 'circle', 'bar', 'line'];
+              const order: Array<'compass4' | 'default' | 'circle' | 'bar' | 'line'> = ['compass4', 'default', 'circle', 'bar', 'line'];
               const currentIdx = order.indexOf(chartViewMode);
               const nextIdx =
                 deltaX < 0
@@ -1072,6 +1087,297 @@ export default function DashboardView({
             className="w-full flex flex-col items-center justify-between min-h-[270px] pt-1 select-none touch-pan-y"
           >
             <div className="w-full flex-1 flex items-center justify-center py-2">
+              {chartViewMode === 'compass4' && (() => {
+                const paper = darkMode ? '#202723' : '#faf7f0';
+                const ink = darkMode ? '#d5dfce' : '#435342';
+                const panels = [
+                  {
+                    title: 'Personlig Kompass',
+                    description: 'Fokus på hälsa, träning, återhämtning och din inre personliga utveckling.',
+                    tint: '#adc4a5', accent: '#566951',
+                    icon: <><circle cx="24" cy="27" r="18" /><circle cx="24" cy="6" r="3" /><path d="M15 36l6-12 12-6-6 12zM21 24l6 6M24 13v2m0 24v2M10 27h2m24 0h2" /></>,
+                  },
+                  {
+                    title: 'Relationskompassen',
+                    description: 'Dynamiken i familjelivet, vänner, föräldraskap och intima relationer.',
+                    tint: '#eadcc0', accent: '#a48858',
+                    icon: <path d="M18 28C-9 1 11-5 30 18M30 20C57 47 37 53 18 30M20 18C47-9 53 11 30 30M28 30C1 57-5 37 18 18" />,
+                  },
+                  {
+                    title: 'Arbetskompassen',
+                    description: 'Ditt jobb, din karriärutveckling, ledarskap och personlig ekonomi.',
+                    tint: '#dc8c66', accent: '#b46542',
+                    icon: <><circle cx="24" cy="24" r="15" /><path d="M7 41l14-20L41 7 27 27zM24 1v5m0 36v5M1 24h5m36 0h5M8 8l4 4m24 24 4 4" /><circle cx="24" cy="24" r="2" /></>,
+                  },
+                  {
+                    title: 'Livskompassen',
+                    description: 'Din spiritualitet, övergripande meningsskapande och den totala livsbalansen.',
+                    tint: '#788875', accent: '#45563f',
+                    icon: <><ellipse cx="24" cy="24" rx="22" ry="9" transform="rotate(45 24 24)" /><ellipse cx="24" cy="24" rx="22" ry="9" transform="rotate(-45 24 24)" /><path d="M21 5l3-4 3 4m-6 38 3 4 3-4M5 21l-4 3 4 3m38-6 4 3-4 3" /></>,
+                  },
+                ];
+                const keys = ['Personlig', 'Relation', 'Arbete', 'Liv'] as const;
+                type Key = typeof keys[number];
+                type Scores = Record<string, number>;
+                const aliases = { Personlig: 'personal', Relation: 'relation', Arbete: 'work', Liv: 'life' };
+                const valid = (value: unknown): value is number =>
+                  typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100;
+                const read = (scores: Scores | null, name: string) => {
+                  const value = scores?.[name];
+                  return valid(value) ? value : null;
+                };
+                const personal = (scores: Scores) =>
+                  !Object.keys(scores).some(k => k.startsWith('b2b_')) &&
+                  (keys.some(k => valid(scores[k]) || valid(scores[aliases[k]])) ||
+                   DEVELOPMENT_AREAS.some(a => valid(scores[a.name])));
+                const history = calibrations.filter(c => personal(c.scores));
+                const current = history[0]?.scores ?? (savedCompassScores && personal(savedCompassScores) ? savedCompassScores : null);
+                const previous = history[1]?.scores ?? null;
+                const baseScore = (scores: Scores | null, key: Key) => {
+                  const direct = read(scores, key) ?? read(scores, aliases[key]);
+                  if (direct !== null) return Math.round(direct);
+                  const pair = COMPASS_FOUR.find(c => c.key === key)?.areas;
+                  if (!pair) return null;
+                  const a = read(scores, pair[0]), b = read(scores, pair[1]);
+                  return a === null || b === null ? null : Math.round((a + b) / 2);
+                };
+                const scores = keys.map(key => {
+                  const base = baseScore(current, key);
+                  if (key !== 'Liv' || base === null) return base;
+                  if (keys.some(k => baseScore(current, k) === null)) return null;
+                  if (current === activeScores && compassValues) return compassValues.Liv;
+                  const sum = keys.slice(0, 3).reduce((n,k) => n + (baseScore(current,k) ?? 0), 0);
+                  return Math.min(100, Math.round((base + Math.round(sum / 3)) / 2 + Math.min(5, insights?.length ?? 0)));
+                });
+                const percent = (n: number | null | undefined) => valid(n) ? Math.round(n) + ' %' : '—';
+                const advice: Record<string, [string, string, string]> = {
+                  'Personlig utveckling': ['Välj en situation där du vill agera annorlunda. Skriv ned ett litet steg att prova.', 'Prova steget en gång och anteckna vad du lärde dig.', 'När känner du dig trygg i dina egna beslut?'],
+                  'Spiritualitet': ['Välj en värdering du vill ge mer plats i vardagen.', 'Avsätt tio minuter för något som uttrycker den värderingen.', 'När kände du senast att det du gjorde var meningsfullt?'],
+                  'Intim relation': ['Sätt ord på ett behov av närhet eller eget utrymme.', 'Om det känns tryggt, dela det med någon du litar på.', 'Vad hjälper dig att känna tillit?'],
+                  'Familj': ['Välj en stund då du vill vara mer närvarande med någon i familjen.', 'Lägg undan skärmen och lyssna en stund utan att lösa något.', 'Vilken liten förändring skulle göra kontakten lättare?'],
+                  'Jobb och karriär': ['Skriv ned en uppgift som ger energi och en som tar energi.', 'Boka en ostörd stund för det som känns viktigast.', 'Vad skulle du vilja prioritera om du fick välja?'],
+                  'Finans': ['Samla dina återkommande utgifter på ett ställe.', 'Gå igenom en kostnad och fundera på om den passar dina prioriteringar.', 'Vad skulle ge dig lite bättre ekonomisk överblick?'],
+                  'Hälsa och träning': ['Lägg märke till när under dagen energin sjunker.', 'Prova en kort paus, vila eller en promenad då och följ upp hur det känns.', 'Vilken sorts återhämtning fungerar för dig?'],
+                  'Ägodelar': ['Välj en plats eller vardagsrutin som ofta skapar stress.', 'Avsätt tio minuter för att förenkla just den rutinen.', 'Vad skulle göra din vardag lite lugnare?'],
+                };
+                const toggle = (i: number) => setWheelIndex(old => old === i ? null : i);
+                const renderPanel = (i: number) => {
+                  const panel = panels[i], key = keys[i];
+                  if (!panel || !key) return null;
+                  const { title, description, tint, accent, icon } = panel;
+                  const open = wheelIndex === i;
+                  return (
+                    <section key={key} className="fw-panel" data-open={open} id={wheelId + key}
+                      style={{
+                        color: darkMode ? '#f5f2e9' : '#191c19',
+                        borderColor: (darkMode ? tint : accent) + (open ? 'ff' : '88'),
+                        background: 'linear-gradient(' + (i % 2 ? 270 : 90) + 'deg,' + tint + (darkMode ? '42' : '80') + ',' + paper + ' 98%)',
+                      }}>
+                      <button type="button" className="fw-head" onClick={onOpenCalibration}
+                        aria-label={'Kalibrera kompassen – ' + title + '. ' + description}>
+                          <span style={{ display: 'flex', flex: 1, minWidth: 0, gap: 'inherit', flexDirection: 'inherit', alignItems: 'flex-start' }}>
+                            <svg viewBox="0 0 48 48" className="fw-icon" aria-hidden="true" fill="none" stroke={darkMode ? tint : accent} strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{icon}</svg>
+                            <span style={{ minWidth: 0, flex: 1, overflowWrap: 'anywhere' }}>
+                              <strong style={{ color: darkMode ? '#fffaf0' : '#102535' }}>{title}</strong>
+                              <span className="fw-description">{description}</span>
+                            </span>
+                          </span>
+                      </button>
+                    </section>
+                  );
+                };
+                const renderDetail = (i: number) => {
+                  const panel = panels[i], key = keys[i];
+                  if (!panel || !key) return null;
+                  const { title, tint, accent } = panel;
+                  const meta = COMPASS_FOUR.find(c => c.key === key);
+                  const areas = (meta?.areas ?? []).map(name => ({ name, score: read(current, name) }));
+                  const known = areas.filter((a): a is {name: typeof a.name; score: number} => a.score !== null);
+                  const [a,b] = known;
+                  const focus = a && b && a.score !== b.score ? (a.score < b.score ? a : b) : null;
+                  const prior = baseScore(previous, key);
+                  const score = scores[i];
+                  const delta = key !== 'Liv' && prior !== null && valid(score) &&
+                    history[0]?.created_at && history[1]?.created_at &&
+                    Date.parse(history[0].created_at) > Date.parse(history[1].created_at) &&
+                    areas.every(area => area.score !== null && read(previous, area.name) !== null)
+                    ? score - prior : null;
+                  const tip = focus && advice[focus.name];
+                  const close = () => {
+                    document.getElementById(wheelId + '-sector-' + key)?.focus();
+                    toggle(i);
+                  };
+                  return (
+                    <section key={key} className="fw-detail" aria-label={title}
+                      onKeyDown={e => { if (e.key === 'Escape') close(); }}
+                      style={{
+                        background: 'linear-gradient(115deg,' + tint + (darkMode ? '28' : '48') + ',transparent 85%)',
+                        borderColor: (darkMode ? tint : accent) + '88',
+                        borderTopColor: darkMode ? tint : accent,
+                        color: darkMode ? '#f5f2e9' : '#172b34',
+                      }}>
+                      <div className="fw-row">
+                        <h4>{title} <span>{percent(score)}</span></h4>
+                        <button type="button" aria-label="Stäng detaljkort" onClick={close}>Stäng ×</button>
+                      </div>
+                      <div className="fw-columns">
+                        <div>
+                          <b>Dina delområden</b>
+                          {areas.map(area => (
+                            <div key={area.name}>
+                              <div className="fw-row"><span>{area.name}</span><b>{percent(area.score)}</b></div>
+                              {area.score !== null && <div className="fw-track"><div style={{width: area.score + '%', background: darkMode ? tint : accent}} /></div>}
+                            </div>
+                          ))}
+                        </div>
+                        <div>
+                          <b>Din utveckling</b>
+                          {delta !== null && <p>{delta > 0 ? '+' : ''}{delta} procentenhet{Math.abs(delta) === 1 ? '' : 'er'} sedan föregående kalibrering</p>}
+                          {key === 'Liv' && <p>Livsvärdet väger även in övriga kompasser och insikter.</p>}
+                          {known.length < 2 ? (
+                            <p>Kalibrera för att få råd utifrån båda delområdena.</p>
+                          ) : focus && tip ? (
+                              <p><b>{focus.name}</b> har det lägre av de två sparade värdena. {tip[0]}</p>
+                          ) : (
+                            <p>Områdena har samma värde. Välj det som är viktigast för dig just nu.</p>
+                          )}
+                        </div>
+                        <div>
+                          <b>{known.length < 2 ? 'Inför kalibreringen' : 'Veckans fokus'}</b>
+                          {focus && tip ? (
+                            <><p>{tip[1]}</p><p><i>{tip[2]}</i></p></>
+                          ) : (
+                            <p>{meta?.question} {known.length === 2 && 'Skriv ned ett litet steg och följ upp det om en vecka.'}</p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="fw-actions">
+                          <button type="button" onClick={onOpenCalibration}>Kalibrera kompassen</button>
+                          {onWheelReflection && valid(score) && (
+                            <button type="button" className="fw-action"
+                              onClick={() => onWheelReflection({ key, title, score, areas: known })}>
+                              Utforska med FALK →
+                            </button>
+                          )}
+                      </div>
+                    </section>
+                  );
+                };
+                return (
+                  <div className="falk-wheel" style={{ color: ink }}>
+                    <style>{`
+                      .falk-wheel {container:falkWheel / inline-size;width:100%;isolation:isolate;position:relative}
+                      .falk-wheel .fw-grid {position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:5px}
+                      .falk-wheel .fw-dial {width:min(100%,360px);height:auto;grid-row:1;justify-self:center;align-self:center;pointer-events:none;z-index:1}
+                      .falk-wheel .fw-side {display:contents}
+                      .falk-wheel .fw-panel {display:flex;flex-direction:column;justify-content:center;min-width:0;padding:16px;border:1px solid;line-height:1.35;font-size:14px;overflow-wrap:anywhere}
+                      .falk-wheel .fw-head {display:flex;width:100%;text-align:left;gap:12px;cursor:pointer}
+                      .falk-wheel .fw-slot {grid-column:1/-1;order:-1;min-width:0}
+                      .falk-wheel .fw-slot:empty {display:none}
+                      .falk-wheel .fw-detail {display:grid;gap:18px;padding:clamp(14px,2.4cqw,32px);border:1px solid;border-top-width:3px;border-radius:12px;line-height:1.45;font-size:clamp(14px,1.4cqw,18px);overflow-wrap:anywhere}
+                      .falk-wheel .fw-detail h4 {font-size:1.28em;font-weight:700;margin:0}
+                      .falk-wheel .fw-detail h4 span {white-space:nowrap;margin-left:.35em}
+                      .falk-wheel .fw-detail p {margin:0}
+                      .falk-wheel .fw-columns {display:grid;gap:18px}
+                      .falk-wheel .fw-columns>div {display:grid;align-content:start;gap:10px;min-width:0}
+                      .falk-wheel .fw-actions {display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px}
+                      .falk-wheel .fw-detail .fw-actions button {border:1px solid;border-radius:10px;padding:9px 16px;text-decoration:none}
+                      .falk-wheel .fw-detail button:hover {opacity:.8}
+                      @container falkWheel (min-width: 760px) {
+                        .falk-wheel .fw-columns {grid-template-columns:repeat(3,minmax(0,1fr));gap:3cqw}
+                      }
+                      .falk-wheel .fw-row {display:flex;align-items:center;justify-content:space-between;gap:8px}
+                      .falk-wheel .fw-row b {white-space:nowrap}
+                      .falk-wheel .fw-detail button {text-decoration:underline;text-underline-offset:3px;min-height:40px;cursor:pointer}
+                      .falk-wheel .fw-detail .fw-action {background:#354a36;color:white;border-radius:10px;padding:10px;text-decoration:none}
+                      .falk-wheel .fw-track {margin-top:5px;height:5px;background:#8884;border-radius:6px;overflow:hidden}
+                      .falk-wheel .fw-track div {height:100%}
+                      .falk-wheel .fw-sector {pointer-events:all;cursor:pointer;outline:none}
+                      .falk-wheel .fw-sector:is(:focus-visible,:hover,[aria-expanded=true]) {stroke:currentColor;stroke-width:3}
+                      .falk-wheel button:focus-visible {outline:3px solid currentColor;outline-offset:2px}
+                      @media (prefers-reduced-motion:no-preference) {
+                        @keyframes falkReveal {from {opacity:0;transform:translateY(-6px)}}
+                        .falk-wheel .fw-detail {animation:falkReveal .22s ease-out}
+                      }
+                      .falk-wheel .fw-head:is(:hover,:focus-visible) strong {text-decoration:underline;text-underline-offset:4px}
+                      .falk-wheel .fw-panel strong {display:block;font-size:1.2em;line-height:1.16;letter-spacing:-.025em;margin-bottom:.45em;overflow-wrap:anywhere}
+                      .falk-wheel .fw-icon {width:34px;flex:none;margin-top:-.3em}
+                      @container falkWheel (min-width: 610px) {
+                        .falk-wheel .fw-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+                        .falk-wheel .fw-dial {grid-column:1/-1}
+                      }
+                      @container falkWheel (min-width: 930px) {
+
+                        .falk-wheel .fw-grid {grid-template-columns:30% 40% 30%;gap:0;padding:4.6cqw 1.3cqw;align-items:start}
+                        .falk-wheel .fw-side {display:grid;gap:2.4cqw;grid-template-columns:minmax(0,1fr)}
+                        .falk-wheel .fw-dial {grid-area:1/2;width:108%;margin-block:-4.6cqw;align-self:start}
+                        .falk-wheel .fw-panel {min-height:15.24cqw;padding:1.55cqw 6cqw 1.55cqw 1.55cqw;margin-right:-6cqw;border-right:0;font-size:clamp(14px,1.58cqw,24px)}
+                        .falk-wheel .fw-slot {order:1;margin-top:6cqw}
+                        .falk-wheel .fw-head {gap:1.3cqw}
+                        .falk-wheel .fw-right .fw-panel {padding-inline:6cqw 1.55cqw;margin:0 0 0 -6cqw;border-left:0;border-right:1px solid}
+                        .falk-wheel .fw-right .fw-head {flex-direction:row-reverse}
+                        .falk-wheel .fw-panel strong {font-size:1.22em}
+                        .falk-wheel .fw-icon {width:3.6cqw}
+                        .falk-wheel .fw-description {display:block;min-height:3.96em}
+                      }
+                    `}</style>
+                    <div className="fw-grid">
+                      <div className="fw-side">{renderPanel(0)}{renderPanel(2)}</div>
+                      <div className="fw-side fw-right">{renderPanel(1)}{renderPanel(3)}</div>
+                      <svg className="fw-dial" viewBox="-192 -192 384 384" role="group" aria-label="Kompassros N Ö S V">
+                        <defs>
+                          {['#abc0a2', '#e9dbbf', '#cb7950', '#4b5c48'].map((color, i) => (
+                            <radialGradient key={color} id={'falk-wheel-q' + i} gradientUnits="userSpaceOnUse" cx="0" cy="0" r="115">
+                              <stop stopColor={paper} /><stop offset=".84" stopColor={color} />
+                            </radialGradient>
+                          ))}
+                        </defs>
+                        <circle r="163" fill={paper} stroke={ink} strokeWidth="1.7" />
+                        <circle r="156" fill="none" stroke={ink} strokeWidth="1.5" />
+                        {Array.from({ length: 180 }, (_, i) => (
+                          <line key={i} transform={'rotate(' + i * 2 + ')'} x1="155.5" x2={i % 5 ? 149 : i % 15 ? 142 : 137}
+                            stroke={ink} strokeWidth={i % 5 ? .85 : 1.4} opacity={i % 5 ? .55 : 1} />
+                        ))}
+                        {[0, 1, 3, 2].map((q, i) => (
+                          <g key={q} transform={'rotate(' + i * 90 + ')'}>
+                            <path className="fw-sector" role="button" tabIndex={0}
+                              aria-label={panels[q]?.title + ' ' + (valid(scores[q]) ? percent(scores[q]) : 'värde saknas')}
+                              id={wheelId + '-sector-' + keys[q]}
+                              aria-expanded={wheelIndex === q} aria-controls={wheelId + '-detail'}
+                              onClick={() => toggle(q)}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  if (!e.repeat) toggle(q);
+                                }
+                              }}
+                              d="M-9-9H-129.69A130 130 0 0 1-9-129.69Z" fill={'url(#falk-wheel-q' + q + ')'} />
+                            <text transform={'rotate(' + (-i * 90) + ' -61 -61)'} x="-61" y="-61"
+                              textAnchor="middle" dy=".34em" fontSize="18" fontWeight="700"
+                              fill={q === 3 ? '#fff' : '#15251c'} aria-hidden="true">{percent(scores[q])}</text>
+                            <path d="M-53-9A53.76 53.76 0 0 1-9-53" fill="none" stroke={panels[q]?.accent} strokeWidth="1.3" opacity=".65" />
+                            <path d="M0-163V-76M-115-115l-11-11" stroke={ink} strokeWidth="1.6" />
+                            <path d="M-36-36L-7-17 0 0Z" fill="#43533e" />
+                            <path d="M-36-36L-17-7 0 0Z" fill="#ede3c8" stroke="#43533e" strokeWidth="1.3" />
+                          </g>
+                        ))}
+                        {[0, 90, 180, 270].map(angle => (
+                          <g key={angle} transform={'rotate(' + angle + ')'}>
+                            <path d="M0-69L-11-11 0 0Z" fill="#f3d9b8" stroke="#bd704b" strokeWidth="1.1" />
+                            <path d="M0-69L11-11 0 0Z" fill="#cf7a50" />
+                          </g>
+                        ))}
+                        <g textAnchor="middle" fill={ink} fontSize="18" fontWeight="700">
+                          <text y="-171">N</text><text x="178" y="6">Ö</text>
+                          <text y="184">S</text><text x="-178" y="6">V</text>
+                        </g>
+                      </svg>
+                      <div className="fw-slot" id={wheelId + '-detail'} aria-live="polite">{wheelIndex !== null && renderDetail(wheelIndex)}</div>
+                    </div>
+                  </div>
+                );
+              })()}
+
               {chartViewMode === 'default' && (
                 <div className="w-full flex items-center justify-center">
                   <svg
@@ -1311,7 +1617,7 @@ export default function DashboardView({
               role="tablist"
               aria-label="Karusellindikator för diagram"
             >
-              {(['default', 'circle', 'bar', 'line'] as const).map((modeId, idx) => {
+              {(['compass4', 'default', 'circle', 'bar', 'line'] as const).map((modeId, idx) => {
                 const isActive = chartViewMode === modeId;
                 return (
                   <button
