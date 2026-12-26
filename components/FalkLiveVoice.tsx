@@ -2,7 +2,7 @@
 
 import { getFalkVoice } from '../lib/falkVoice';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Headphones, PhoneOff, LoaderCircle } from 'lucide-react';
+import { Headphones, LoaderCircle } from 'lucide-react';
 import { getAuthHeaders } from '@/lib/supabase';
 import type { FocusSliders } from '@/lib/types';
 
@@ -116,7 +116,9 @@ export default function FalkLiveVoice({
 
       if (!sessionResponse.ok) {
         throw new Error(
-          sessionData.message || 'Kunde inte skapa röstsamtalet.'
+          sessionData.code === 'VOICE_ELIGIBILITY_REQUIRED'
+            ? 'Röstsamtalet kunde inte startas.'
+            : sessionData.message || 'Kunde inte skapa röstsamtalet.'
         );
       }
 
@@ -155,11 +157,15 @@ export default function FalkLiveVoice({
 
       peer.onconnectionstatechange = () => {
         if (!isCurrentAttempt()) return;
+        if (peer?.connectionState === 'connected') {
+          setStatus('connected');
+        }
 
         if (
           peer?.connectionState === 'failed' ||
           peer?.connectionState === 'closed'
         ) {
+          stopVoice();
           setStatus('error');
           setErrorMessage('Röstanslutningen bröts. Försök igen.');
         }
@@ -248,7 +254,9 @@ export default function FalkLiveVoice({
 
       if (!isCurrentAttempt()) return;
 
-      setStatus('connected');
+      if (peer.connectionState === 'connected') {
+        setStatus('connected');
+      }
 
     } catch (error) {
       microphone?.getTracks().forEach((track) => track.stop());
@@ -280,7 +288,7 @@ export default function FalkLiveVoice({
       <button
         type="button"
         onClick={
-          status === 'connected' || status === 'error'
+          status === 'connected'
             ? stopVoice
             : startVoice
         }
@@ -300,7 +308,7 @@ export default function FalkLiveVoice({
         }
         className={`${buttonClass} ${
           status === 'connected'
-            ? 'bg-[#C57B57] text-white'
+            ? 'text-[#16A34A]'
             : status === 'connecting'
               ? 'text-[#C57B57]'
               : darkMode
@@ -310,8 +318,6 @@ export default function FalkLiveVoice({
       >
         {status === 'connecting' ? (
           <LoaderCircle className="w-5 h-5 animate-spin" />
-        ) : status === 'connected' ? (
-          <PhoneOff className="w-5 h-5" />
         ) : (
           <Headphones className="w-5 h-5" />
         )}
@@ -323,7 +329,7 @@ export default function FalkLiveVoice({
         <span
           role="status"
           aria-live="polite"
-          className="text-xs"
+          className="sr-only"
         >
           {status === 'connecting'
             ? 'Ansluter till FALK...'
