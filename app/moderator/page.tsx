@@ -77,12 +77,21 @@ interface PublicRoomMessage {
   ts: number;
 }
 
+type ModeratorConnectionState =
+  | 'idle'
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting';
+
 interface PublicModeratorRoom {
   room_code: string;
+  room_version?: number;
+  received_message_ids?: string[];
   context: 'private' | 'b2b';
   part_1_name: string;
   part_2_name: string;
   guest_joined: boolean;
+  moderation_paused?: boolean;
   active_turn_role?: 'part_1' | 'part_2' | string;
   active_turn_speaker?: string;
   last_speaker_role?: string;
@@ -120,6 +129,7 @@ interface BrowserSpeechRecognition {
   onend: (() => void) | null;
   start: () => void;
   stop: () => void;
+  abort?: () => void;
 }
 
 const PHASES: { key: ModeratorPhase; label: string }[] = [
@@ -344,6 +354,107 @@ function downloadFinalCompassPdf(params: {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+// Gemensam feloversattning for delade Moderator-rum.
+function resolveModeratorApiError(
+  data: unknown,
+  status: number,
+  fallback: string
+): string {
+  const payload =
+    data && typeof data === 'object'
+      ? (data as Record<string, unknown>)
+      : {};
+
+  switch (payload.code) {
+    case 'MODERATION_PAUSED':
+      return 'Det gemensamma samtalet har pausats av trygghetsskäl. Ingen fortsatt gemensam bearbetning kan genomföras. Prioritera din trygghet.';
+    case 'AI_OPERATION_BUSY':
+      return 'FALK bearbetar redan samtalet. Avvakta och kontrollera samtalsstatus innan du skickar något igen.';
+    case 'AI_OPERATION_CONFLICT':
+      return 'Samtalet har uppdaterats under bearbetningen. Kontrollera aktuell samtalsstatus innan du fortsätter.';
+    case 'AI_PROCESSING_UNAVAILABLE':
+      return 'FALK kunde inte slutföra bearbetningen just nu. Ditt underlag kan redan vara sparat. Kontrollera samtalsstatus innan du försöker igen.';
+    case 'SAFETY_ASSESSMENT_UNAVAILABLE':
+      return 'Trygghetsbedömningen kunde inte slutföras. Bearbetningen har därför stoppats.';
+    case 'CHECKIN_ALREADY_SYNTHESIZED':
+      return 'Den privata incheckningen är avslutad. Ny privat text har inte sparats.';
+    case 'UNAUTHORIZED_PARTICIPANT':
+      return 'Du saknar giltig deltagarbehörighet till samtalsrummet.';
+    case 'ROOM_NOT_FOUND':
+      return 'Samtalsrummet finns inte längre eller har löpt ut.';
+    case 'PREMIUM_REQUIRED':
+      return 'FALK Premium krävs för att skapa ett delat samtalsrum.';
+  }
+
+  if (status === 401 || status === 403) {
+    return 'Åtgärden kunde inte genomföras med din nuvarande behörighet.';
+  }
+
+  if (status === 404) {
+    return 'Samtalsrummet kunde inte hittas.';
+  }
+
+  if (status === 429) {
+    return 'För många förfrågningar just nu. Avvakta en stund.';
+  }
+
+  if (status >= 500) {
+    return 'Ett tillfälligt serverfel har uppstått. Kontrollera samtalsstatus innan du försöker igen.';
+  }
+
+  return fallback;
+}
+
+// Gemensam versionspolicy for inkommande rumstillstand.
+function shouldAcceptModeratorRoom(
+  previous: PublicModeratorRoom | null,
+  incoming: PublicModeratorRoom,
+  expectedRoomCode: string
+): boolean {
+  if (incoming.room_code !== expectedRoomCode) {
+    return false;
+  }
+
+  const incomingVersion = incoming.room_version;
+
+  if (
+    incomingVersion !== undefined &&
+    (
+      !Number.isSafeInteger(incomingVersion) ||
+      incomingVersion < 0
+    )
+  ) {
+    return false;
+  }
+
+  if (!previous) return true;
+
+  if (previous.room_code !== expectedRoomCode) {
+    return false;
+  }
+
+  if (
+    previous.moderation_paused === true &&
+    incoming.moderation_paused !== true
+  ) {
+    return false;
+  }
+
+  const previousVersion = previous.room_version;
+
+  if (previousVersion !== undefined) {
+    if (incomingVersion === undefined) {
+      return false;
+    }
+
+    if (incomingVersion < previousVersion) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 export default function ModeratorPage() {
   const router = useRouter();
   const [hasPremiumSession, setHasPremiumSession] = useState<boolean>(false);
@@ -535,6 +646,7 @@ export default function ModeratorPage() {
   // UI-paneler, skrivfält, röst & TTS
   const [showTriangle, setShowTriangle] = useState<boolean>(true);
   const [input, setInput] = useState<string>('');
+  const inputRevisionRef = useRef(0);
   const [isSending, setIsSending] = useState<boolean>(false);
   const [isGeneratingCompass, setIsGeneratingCompass] = useState<boolean>(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -551,13 +663,177 @@ export default function ModeratorPage() {
     ts: number;
   } | null>(null);
 
+  const [roomConnectionState, setRoomConnectionState] =
+    useState<ModeratorConnectionState>('idle');
+
+  // Aktuell sessionsidentitet for asynkrona rumsanrop.
+  const roomSessionRef = useRef<{
+    code: string;
+    token: string;
+  } | null>(null);
+
+  // Sessionsbunden sakerhetspaus utan permanent klientlagring.
+  const roomSafetyPauseRef = useRef<
+    typeof roomSessionRef.current
+  >(null);
+
+  const [roomSafetyPauseSession, setRoomSafetyPauseSession] =
+    useState<typeof roomSessionRef.current>(null);
+
+  // Sessionsbundet las for verifierat rumsavslut.
+  const roomTerminationRef = useRef<
+    typeof roomSessionRef.current
+  >(null);
+
+  // Sessionsbundet meddelandeunderlag utan permanent klientlagring.
+  const pendingRoomMessageRef = useRef<{
+    session: NonNullable<typeof roomSessionRef.current>;
+    clientMessageId: string;
+    draft: string;
+    draftRevision: number;
+    content: string;
+    finalCompass: boolean;
+    overlapDetected: boolean;
+    identityConflict: boolean;
+    received: boolean;
+    inFlight: boolean;
+  } | null>(null);
+
+  // Senast accepterade rumstillstand per sessionsidentitet.
+  const authoritativeRoomRef = useRef<{
+    session: NonNullable<typeof roomSessionRef.current>;
+    room: PublicModeratorRoom;
+  } | null>(null);
+
+  useEffect(() => {
+    const session = roomCode && participantToken
+      ? { code: roomCode, token: participantToken }
+      : null;
+
+    const accepted = authoritativeRoomRef.current;
+    const pausedSession = roomSafetyPauseRef.current;
+
+    roomSessionRef.current = session;
+
+    const retainedSafetyPause =
+      session &&
+      pausedSession &&
+      pausedSession.code === session.code &&
+      pausedSession.token === session.token
+        ? session
+        : null;
+
+    roomSafetyPauseRef.current = retainedSafetyPause;
+    setRoomSafetyPauseSession(retainedSafetyPause);
+
+    setRoomConnectionState(
+      session ? 'connecting' : 'idle'
+    );
+
+    authoritativeRoomRef.current =
+      session &&
+      accepted &&
+      accepted.session.code === session.code &&
+      accepted.session.token === session.token
+        ? { session, room: accepted.room }
+        : null;
+
+    setIsDrawingOverlap(false);
+    setIsSubmittingCheckin(false);
+    setIsSending(false);
+    setIsGeneratingCompass(false);
+
+    return () => {
+      if (pendingRoomMessageRef.current?.session === session) {
+        pendingRoomMessageRef.current = null;
+      }
+
+      if (roomSessionRef.current === session) {
+        roomSessionRef.current = null;
+      }
+
+      if (authoritativeRoomRef.current?.session === session) {
+        authoritativeRoomRef.current = null;
+      }
+    };
+  }, [roomCode, participantToken]);
+
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+
+  // Tvingande integritetsstopp utan kvarvarande transkriptioner.
+  const abortMicrophone = useCallback(() => {
+    const recognition = recognitionRef.current;
+
+    recognitionRef.current = null;
+
+    if (recognition) {
+      recognition.onresult = null;
+      recognition.onerror = null;
+      recognition.onend = null;
+
+      try {
+        if (typeof recognition.abort === 'function') {
+          recognition.abort();
+        } else {
+          recognition.stop();
+        }
+      } catch {
+        try {
+          recognition.stop();
+        } catch {
+          // Webblasaren kan redan ha avslutat taligenkanningen.
+        }
+      }
+    }
+
+    setIsListening(false);
+  }, []);
+
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
   const ttsUrlRef = useRef<string | null>(null);
   const ttsAbortRef = useRef<AbortController | null>(null);
 
+  // Varje ljudstopp ogiltigforklarar tidigare uppspelningsanrop.
+  const speechGenerationRef = useRef(0);
+
+  // Frigor ljudresurser utan att ogiltigforklara uppspelningsgenerationen.
+  const releaseTtsAudio = useCallback(() => {
+    const audio = ttsAudioRef.current;
+    const url = ttsUrlRef.current;
+
+    ttsAudioRef.current = null;
+    ttsUrlRef.current = null;
+
+    if (audio) {
+      audio.onended = null;
+      audio.onerror = null;
+
+      try {
+        audio.pause();
+      } catch {
+        // Ignorera
+      }
+
+      try {
+        audio.src = '';
+      } catch {
+        // Ignorera
+      }
+    }
+
+    if (url) {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // Ignorera
+      }
+    }
+  }, []);
+
   const stopAllSpeech = useCallback(() => {
+    speechGenerationRef.current += 1;
+
     if (ttsAbortRef.current) {
       try {
         ttsAbortRef.current.abort();
@@ -566,27 +842,15 @@ export default function ModeratorPage() {
       }
       ttsAbortRef.current = null;
     }
-    if (ttsAudioRef.current) {
-      try {
-        ttsAudioRef.current.pause();
-        ttsAudioRef.current.src = '';
-      } catch {
-        // Ignorera
+    releaseTtsAudio();
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
       }
-      ttsAudioRef.current = null;
+    } catch {
+      // Ett webblasarfel far inte avbryta ovriga sakerhetsatgarder.
     }
-    if (ttsUrlRef.current) {
-      try {
-        URL.revokeObjectURL(ttsUrlRef.current);
-      } catch {
-        // Ignorera
-      }
-      ttsUrlRef.current = null;
-    }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-  }, []);
+  }, [releaseTtsAudio]);
 
   // Läs URL-parametrar (?room=XXXXXX, ?join=1, ?context=b2b) vid laddning
   useEffect(() => {
@@ -620,14 +884,19 @@ export default function ModeratorPage() {
   // Rensa tal/mikrofon vid unmount
   useEffect(() => {
     return () => {
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        // Ignorera
-      }
+      abortMicrophone();
       stopAllSpeech();
     };
-  }, [stopAllSpeech]);
+  }, [abortMicrophone, stopAllSpeech]);
+
+  // Ljudresurser far inte folja med mellan deltagarsessioner.
+  useEffect(() => {
+    return () => {
+      abortMicrophone();
+      stopAllSpeech();
+      setSpeakingMessageId(null);
+    };
+  }, [roomCode, participantToken, abortMicrophone, stopAllSpeech]);
 
   const activeMessages: ModeratorMessage[] = roomData
     ? [
@@ -650,6 +919,36 @@ export default function ModeratorPage() {
       ]
     : messages;
 
+  // Auktoritativ sakerhetsstatus maste tillhora ratt deltagarsession.
+  const hasAuthoritativeRoomSafetyPause = () => {
+    const accepted = authoritativeRoomRef.current;
+
+    return (
+      accepted !== null &&
+      accepted.session.code === roomCode &&
+      accepted.session.token === participantToken &&
+      accepted.room.room_code === roomCode &&
+      accepted.room.moderation_paused === true
+    );
+  };
+
+  const isRoomModerationPaused =
+    hasAuthoritativeRoomSafetyPause() ||
+    (
+      roomSafetyPauseSession !== null &&
+      roomSafetyPauseSession.code === roomCode &&
+      roomSafetyPauseSession.token === participantToken
+    );
+
+  // Synkron sakerhetssparr oberoende av Reacts renderingscykel.
+  const isCurrentRoomSafetyPaused = () =>
+    isRoomModerationPaused ||
+    hasAuthoritativeRoomSafetyPause() ||
+    (
+      roomSessionRef.current !== null &&
+      roomSafetyPauseRef.current === roomSessionRef.current
+    );
+
   const activeMeta: ModeratorMeta = roomData ? roomData.moderator_meta : localMeta;
   const activeCounts = roomData ? roomData.speaker_counts : localSpeakerCounts;
   const part1Label = roomData ? roomData.part_1_name : participants[0] || 'Deltagare 1';
@@ -659,50 +958,400 @@ export default function ModeratorPage() {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [activeMessages.length, isSending]);
 
-  // Polling för synkat samtalsrum (var 3:e sekund)
+  // Central sessionsbunden aktivering av sakerhetspaus.
+  const activateRoomSafetyPause = useCallback(
+    (
+      expectedSession: NonNullable<typeof roomSessionRef.current>
+    ): boolean => {
+      if (roomSessionRef.current !== expectedSession) {
+        return false;
+      }
+
+      // Samma session behover endast aktiveras en gang.
+      if (roomSafetyPauseRef.current === expectedSession) {
+        return true;
+      }
+
+      roomSafetyPauseRef.current = expectedSession;
+      setRoomSafetyPauseSession(expectedSession);
+
+      abortMicrophone();
+      stopAllSpeech();
+      setSpeakingMessageId(null);
+
+      setRoomPrivateText('');
+      setRoomCheckinOpen(false);
+
+      return true;
+    },
+    [abortMicrophone, stopAllSpeech]
+  );
+
+  // Central sakerhetsaktivering aven vid initial rumsanslutning.
+  useEffect(() => {
+    const session = roomSessionRef.current;
+    const accepted = authoritativeRoomRef.current;
+
+    if (
+      !session ||
+      session.code !== roomCode ||
+      session.token !== participantToken ||
+      accepted?.session !== session ||
+      accepted.room.room_code !== session.code ||
+      accepted.room.moderation_paused !== true
+    ) {
+      return;
+    }
+
+    activateRoomSafetyPause(session);
+  }, [
+    roomCode,
+    participantToken,
+    roomData,
+    activateRoomSafetyPause,
+  ]);
+
+  const acceptModeratorRoom = useCallback(
+    (
+      incoming: PublicModeratorRoom,
+      expectedSession: NonNullable<typeof roomSessionRef.current>
+    ): boolean => {
+      if (roomSessionRef.current !== expectedSession) {
+        return false;
+      }
+
+      if (
+        !incoming ||
+        typeof incoming !== 'object' ||
+        !Array.isArray(incoming.messages) ||
+        !incoming.checkin_status ||
+        !incoming.moderator_meta ||
+        !incoming.speaker_counts
+      ) {
+        return false;
+      }
+
+      const accepted = authoritativeRoomRef.current;
+
+      const previous =
+        accepted?.session === expectedSession
+          ? accepted.room
+          : null;
+
+      if (
+        !shouldAcceptModeratorRoom(
+          previous,
+          incoming,
+          expectedSession.code
+        )
+      ) {
+        return false;
+      }
+
+      authoritativeRoomRef.current = {
+        session: expectedSession,
+        room: incoming,
+      };
+
+      // Aktivera gemensam sakerhetspaus vid accepterat rumstillstand.
+      if (incoming.moderation_paused === true) {
+        activateRoomSafetyPause(expectedSession);
+      }
+
+      setRoomData(incoming);
+
+      // Bekrafta endast serverregistrerade meddelanden i aktuell session.
+      const pending = pendingRoomMessageRef.current;
+
+      if (
+        pending &&
+        !pending.identityConflict &&
+        !pending.received &&
+        pending.session === expectedSession &&
+        Array.isArray(incoming.received_message_ids) &&
+        incoming.received_message_ids.includes(
+          pending.clientMessageId
+        )
+      ) {
+        pending.received = true;
+
+        // Rensa endast information om tidigare osaker mottagning.
+        setErrorBanner((current) =>
+          current ===
+          'Mottagningen har ännu inte kunnat bekräftas. Ditt utkast finns kvar och FALK kontrollerar samtalet.'
+            ? null
+            : current
+        );
+
+        if (!pending.inFlight) {
+          pendingRoomMessageRef.current = null;
+        }
+
+        if (
+          !pending.finalCompass &&
+          inputRevisionRef.current === pending.draftRevision
+        ) {
+          setInput((current) =>
+            current === pending.draft ? '' : current
+          );
+        }
+      }
+
+      return true;
+    },
+    [activateRoomSafetyPause]
+  );
+
+  // Synkronisera auktoritativt rumstillstand aven vid API-fel.
+  const applyModeratorErrorRoom = (
+    data: unknown,
+    expectedSession: NonNullable<typeof roomSessionRef.current>
+  ) => {
+    if (roomSessionRef.current !== expectedSession) return;
+    if (!data || typeof data !== 'object') return;
+
+    const payload = data as {
+      code?: unknown;
+      room?: PublicModeratorRoom;
+    };
+
+    // En uttrycklig sakerhetspaus galler aven utan rumssnapshot.
+    if (payload.code === 'MODERATION_PAUSED') {
+      activateRoomSafetyPause(expectedSession);
+    }
+
+    const incoming = payload.room;
+
+    if (!incoming) return;
+
+    if (!acceptModeratorRoom(incoming, expectedSession)) {
+      return;
+    }
+
+    if (
+      incoming.moderation_paused === true ||
+      incoming.checkin_status.synthesized === true
+    ) {
+      setRoomPrivateText('');
+      setRoomCheckinOpen(false);
+    }
+  };
+
+  // Tillat endast ett aktivt pollinganrop per session.
+  const roomPollingRef = useRef<
+    typeof roomSessionRef.current
+  >(null);
+
+  // Gemensam och sessionsbunden ogiltigforklaring.
+  const invalidateRoomSession = useCallback(
+    (
+      expectedSession: NonNullable<typeof roomSessionRef.current>,
+      status: number
+    ) => {
+      if (roomSessionRef.current !== expectedSession) return;
+
+      // Lat ett aktivt raderingsanrop avgora avslutsresultatet.
+      if (roomTerminationRef.current === expectedSession) return;
+
+      pendingRoomMessageRef.current = null;
+      roomSessionRef.current = null;
+      authoritativeRoomRef.current = null;
+      roomSafetyPauseRef.current = null;
+      setRoomSafetyPauseSession(null);
+      setRoomConnectionState('idle');
+
+      setRoomData(null);
+      setRoomCode('');
+      setParticipantToken('');
+      setViewerRole('');
+
+      setRoomPrivateText('');
+      setRoomPrivateSubmitted(false);
+      setRoomCheckinOpen(false);
+      setInput('');
+
+      abortMicrophone();
+      stopAllSpeech();
+      setSpeakingMessageId(null);
+
+      try {
+        window.sessionStorage.removeItem(
+          `falk_mod_token_${expectedSession.code}`
+        );
+        window.sessionStorage.removeItem(
+          `falk_mod_role_${expectedSession.code}`
+        );
+      } catch {
+        // Lokal lagring far inte blockera sessionsavslut.
+      }
+
+      setErrorBanner(
+        status === 404
+          ? 'Samtalsrummet har avslutats eller löpt ut.'
+          : 'Din deltagarbehörighet är inte längre giltig. Samtalsrummet har stängts för dig.'
+      );
+
+    },
+    [abortMicrophone, stopAllSpeech]
+  );
+
+  // Adaptiv polling med sessionsbundet anslutningstillstand.
   const fetchRoomState = useCallback(
     async (codeToFetch: string, tokenToUse: string) => {
-      if (!codeToFetch) return;
+      const requestSession = roomSessionRef.current;
+
+      if (
+        !requestSession ||
+        requestSession.code !== codeToFetch ||
+        requestSession.token !== tokenToUse
+      ) return;
+
+      if (roomTerminationRef.current === requestSession) return;
+      if (roomPollingRef.current === requestSession) return;
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+      roomPollingRef.current = requestSession;
+
       try {
         const res = await fetch(
           `${backendUrl}/api/moderator/room/${encodeURIComponent(codeToFetch)}`,
           {
             headers: tokenToUse ? { 'X-Moderator-Token': tokenToUse } : {},
+            signal: controller.signal,
           }
         );
-        if (res.status === 404) {
-          setRoomData(null);
-          setRoomCode('');
-          setParticipantToken('');
-          setViewerRole('');
-          setErrorBanner(
-            'Samtalsrummet har avslutats eller löpt ut (raderas automatiskt efter 4 timmar av integritetsskäl).'
-          );
+        if (roomSessionRef.current !== requestSession) return;
+
+        if (
+          res.status === 401 ||
+          res.status === 403 ||
+          res.status === 404
+        ) {
+          invalidateRoomSession(requestSession, res.status);
           return;
         }
         const data = await res.json().catch(() => ({}));
+
+        if (roomSessionRef.current !== requestSession) return;
+        if (!res.ok || !data.room) {
+          setRoomConnectionState('reconnecting');
+          return false;
+        }
+
         if (res.ok && data.room) {
-          setRoomData(data.room);
+          if (!acceptModeratorRoom(data.room, requestSession)) {
+            const accepted = authoritativeRoomRef.current;
+            const incoming = data.room;
+
+            const isValidOlderSnapshot =
+              accepted?.session === requestSession &&
+              incoming.room_code === requestSession.code &&
+              Array.isArray(incoming.messages) &&
+              Boolean(incoming.checkin_status) &&
+              Boolean(incoming.moderator_meta) &&
+              Boolean(incoming.speaker_counts) &&
+              typeof incoming.room_version === 'number' &&
+              Number.isSafeInteger(incoming.room_version) &&
+              incoming.room_version >= 0 &&
+              typeof accepted.room.room_version === 'number' &&
+              incoming.room_version < accepted.room.room_version;
+
+            if (isValidOlderSnapshot) {
+              setRoomConnectionState('connected');
+              return true;
+            }
+
+            setRoomConnectionState('reconnecting');
+            return false;
+          }
+
+          setRoomConnectionState('connected');
+
           setParticipants((prev) => {
             const n0 = data.room.part_1_name || prev[0] || "Deltagare 1";
             const n1 = data.room.part_2_name || prev[1] || "Deltagare 2";
             return prev[0] === n0 && prev[1] === n1 ? prev : [n0, n1];
           });
         }
+        return true;
       } catch {
-        // Tyst vid tillfälligt nätverksavbrott under polling
+        if (roomSessionRef.current !== requestSession) {
+          return;
+        }
+
+        setRoomConnectionState('reconnecting');
+        return false;
+      } finally {
+        clearTimeout(timeoutId);
+
+        if (roomPollingRef.current === requestSession) {
+          roomPollingRef.current = null;
+        }
       }
     },
-    [backendUrl]
+    [backendUrl, invalidateRoomSession, acceptModeratorRoom]
   );
 
   useEffect(() => {
     if (!roomCode || !participantToken) return;
-    fetchRoomState(roomCode, participantToken);
-    const timer = setInterval(() => {
-      fetchRoomState(roomCode, participantToken);
-    }, 3000);
-    return () => clearInterval(timer);
+
+    const session = roomSessionRef.current;
+
+    if (
+      !session ||
+      session.code !== roomCode ||
+      session.token !== participantToken
+    ) return;
+
+    let cancelled = false;
+    let failures = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const poll = async () => {
+      if (
+        cancelled ||
+        roomSessionRef.current !== session
+      ) return;
+
+      const result = await fetchRoomState(
+        roomCode,
+        participantToken
+      );
+
+      if (
+        cancelled ||
+        roomSessionRef.current !== session
+      ) return;
+
+      if (result === true) {
+        failures = 0;
+      } else if (result === false) {
+        failures = Math.min(failures + 1, 5);
+      }
+
+      const delay = failures === 0
+        ? 3000
+        : Math.min(
+            30000,
+            3000 * Math.pow(2, failures - 1)
+          );
+
+      timer = setTimeout(() => {
+        void poll();
+      }, delay);
+    };
+
+    void poll();
+
+    return () => {
+      cancelled = true;
+
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    };
   }, [roomCode, participantToken, fetchRoomState]);
 
   const latestOverlapId = roomData?.overlap_event?.id || '';
@@ -719,7 +1368,12 @@ export default function ModeratorPage() {
     : participants[activeSpeakerIndex] || 'Deltagare 1';
 
   // TTS Uppläsning per FALK-meddelande (OpenAI TTS för Premium/B2B, Web Speech fallback för gäst)
-  const speakWithWebSpeech = (msg: ModeratorMessage) => {
+  const speakWithWebSpeech = (
+    msg: ModeratorMessage,
+    isCurrentPlayback: () => boolean
+  ) => {
+    if (!isCurrentPlayback()) return;
+
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       setSpeakingMessageId(null);
       setErrorBanner('Din webbläsare saknar stöd för uppläsning (TTS).');
@@ -729,14 +1383,40 @@ export default function ModeratorPage() {
     const utter = new SpeechSynthesisUtterance(msg.content);
     utter.lang = 'sv-SE';
     utter.rate = 0.96;
-    utter.onend = () => setSpeakingMessageId(null);
-    utter.onerror = () => setSpeakingMessageId(null);
+    utter.onend = () => {
+      if (isCurrentPlayback()) setSpeakingMessageId(null);
+    };
+    utter.onerror = () => {
+      if (isCurrentPlayback()) setSpeakingMessageId(null);
+    };
     setSpeakingMessageId(msg.id);
     window.speechSynthesis.speak(utter);
   };
 
   const handleToggleSpeak = async (msg: ModeratorMessage) => {
     if (typeof window === 'undefined') return;
+
+    const requestSession = roomSessionRef.current;
+
+    if (
+      isCurrentRoomSafetyPaused() ||
+      (
+        requestSession !== null &&
+        authoritativeRoomRef.current?.session === requestSession &&
+        authoritativeRoomRef.current.room.moderation_paused === true
+      )
+    ) return;
+
+    if (
+      (roomCode || participantToken) &&
+      (
+        !requestSession ||
+        requestSession.code !== roomCode ||
+        requestSession.token !== participantToken ||
+        roomTerminationRef.current === requestSession
+      )
+    ) return;
+
     if (speakingMessageId === msg.id) {
       stopAllSpeech();
       setSpeakingMessageId(null);
@@ -744,6 +1424,28 @@ export default function ModeratorPage() {
     }
 
     stopAllSpeech();
+
+    const generation = speechGenerationRef.current;
+
+    const isCurrentPlayback = () =>
+      speechGenerationRef.current === generation &&
+      roomSessionRef.current === requestSession &&
+      (
+        requestSession === null ||
+        roomSafetyPauseRef.current !== requestSession
+      ) &&
+      !(
+        requestSession !== null &&
+        authoritativeRoomRef.current?.session === requestSession &&
+        authoritativeRoomRef.current.room.moderation_paused === true
+      ) &&
+      (
+        requestSession === null ||
+        roomTerminationRef.current !== requestSession
+      );
+
+    // Aven vantande autentisering ska kunna avbrytas.
+    setSpeakingMessageId(msg.id);
 
     let accessToken = '';
     if (hasPremiumSession) {
@@ -757,8 +1459,10 @@ export default function ModeratorPage() {
       }
     }
 
+    if (!isCurrentPlayback()) return;
+
     if (!hasPremiumSession || !accessToken) {
-      speakWithWebSpeech(msg);
+      speakWithWebSpeech(msg, isCurrentPlayback);
       return;
     }
 
@@ -782,14 +1486,15 @@ export default function ModeratorPage() {
         signal: controller.signal,
       });
 
+      if (!isCurrentPlayback() || controller.signal.aborted) return;
+
       if (!res.ok) {
-        if (controller.signal.aborted) return;
-        speakWithWebSpeech(msg);
+        speakWithWebSpeech(msg, isCurrentPlayback);
         return;
       }
 
       const blob = await res.blob();
-      if (controller.signal.aborted) return;
+      if (!isCurrentPlayback() || controller.signal.aborted) return;
 
       const url = URL.createObjectURL(blob);
       ttsUrlRef.current = url;
@@ -797,41 +1502,57 @@ export default function ModeratorPage() {
       ttsAudioRef.current = audio;
 
       audio.onended = () => {
-        if (ttsUrlRef.current === url) {
-          URL.revokeObjectURL(url);
-          ttsUrlRef.current = null;
-        }
-        if (ttsAudioRef.current === audio) {
-          ttsAudioRef.current = null;
-        }
+        if (!isCurrentPlayback() || ttsAudioRef.current !== audio) return;
+
+        releaseTtsAudio();
         setSpeakingMessageId(null);
       };
 
       audio.onerror = () => {
-        if (ttsUrlRef.current === url) {
-          URL.revokeObjectURL(url);
-          ttsUrlRef.current = null;
-        }
-        if (ttsAudioRef.current === audio) {
-          ttsAudioRef.current = null;
-        }
+        if (!isCurrentPlayback() || ttsAudioRef.current !== audio) return;
+
+        releaseTtsAudio();
         setSpeakingMessageId(null);
       };
 
       await audio.play();
     } catch {
-      if (controller.signal.aborted) return;
-      speakWithWebSpeech(msg);
+      if (!isCurrentPlayback() || controller.signal.aborted) return;
+
+      releaseTtsAudio();
+      speakWithWebSpeech(msg, isCurrentPlayback);
     }
   };
 
   // Röstinmatning med omedelbart röstavbrott (barge-in) om FALK talar
   const handleToggleMic = () => {
     if (typeof window === 'undefined') return;
-    if (speakingMessageId) {
-      stopAllSpeech();
-      setSpeakingMessageId(null);
-    }
+
+    const requestSession = roomSessionRef.current;
+
+    if (
+      isCurrentRoomSafetyPaused() ||
+      (
+        requestSession !== null &&
+        authoritativeRoomRef.current?.session === requestSession &&
+        authoritativeRoomRef.current.room.moderation_paused === true
+      )
+    ) return;
+
+    if (
+      (roomCode || participantToken) &&
+      (
+        !requestSession ||
+        requestSession.code !== roomCode ||
+        requestSession.token !== participantToken ||
+        roomTerminationRef.current === requestSession
+      )
+    ) return;
+
+    // Avbryt aven TTS som fortfarande vantar pa autentisering.
+    stopAllSpeech();
+    setSpeakingMessageId(null);
+
     if (isListening) {
       try {
         recognitionRef.current?.stop();
@@ -852,35 +1573,88 @@ export default function ModeratorPage() {
       return;
     }
 
+    // En tidigare taligenkanning far inte paverka en ny.
+    abortMicrophone();
+
     try {
       const rec = new SpeechRec();
+
+      const isCurrentRecognition = () =>
+        recognitionRef.current === rec &&
+        roomSessionRef.current === requestSession &&
+        (
+          requestSession === null ||
+          roomSafetyPauseRef.current !== requestSession
+        ) &&
+        !(
+          requestSession !== null &&
+          authoritativeRoomRef.current?.session === requestSession &&
+          authoritativeRoomRef.current.room.moderation_paused === true
+        ) &&
+        (
+          requestSession === null ||
+          roomTerminationRef.current !== requestSession
+        );
+
+      const finishRecognition = () => {
+        if (!isCurrentRecognition()) return;
+
+        recognitionRef.current = null;
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+
+        setIsListening(false);
+      };
+
       rec.lang = 'sv-SE';
       rec.interimResults = false;
       rec.maxAlternatives = 1;
       rec.onresult = (event: BrowserSpeechRecognitionEvent) => {
+        if (!isCurrentRecognition()) return;
+
         const transcript = event.results?.[0]?.[0]?.transcript || '';
         if (transcript.trim()) {
+          inputRevisionRef.current += 1;
           setInput((prev) => (prev ? `${prev.trim()} ${transcript.trim()}` : transcript.trim()));
         }
       };
-      rec.onerror = () => setIsListening(false);
-      rec.onend = () => setIsListening(false);
+      rec.onerror = () => {
+        if (!isCurrentRecognition()) return;
+        abortMicrophone();
+      };
+      rec.onend = finishRecognition;
       recognitionRef.current = rec;
       setIsListening(true);
       rec.start();
     } catch {
-      setIsListening(false);
+      abortMicrophone();
     }
   };
 
   // Randomiserad ordfördelning när deltagare talar i mun på varandra
   const handleTriggerOverlapDraw = async () => {
+    if (isCurrentRoomSafetyPaused()) return;
+    if (
+      roomCode &&
+      participantToken &&
+      roomSessionRef.current &&
+      roomTerminationRef.current === roomSessionRef.current
+    ) return;
+
     if (isDrawingOverlap || isSending) return;
     stopAllSpeech();
     setSpeakingMessageId(null);
     setErrorBanner(null);
 
     if (roomCode && participantToken) {
+      const requestSession = roomSessionRef.current;
+      if (
+        !requestSession ||
+        requestSession.code !== roomCode ||
+        requestSession.token !== participantToken
+      ) return;
+
       setIsDrawingOverlap(true);
       try {
         const res = await fetch(
@@ -898,22 +1672,47 @@ export default function ModeratorPage() {
           }
         );
         const data = await res.json().catch(() => ({}));
+        if (roomSessionRef.current !== requestSession) return;
+
+        if (
+          requestSession && (
+            res.status === 401 ||
+            res.status === 403 ||
+            res.status === 404
+          )
+        ) {
+          invalidateRoomSession(requestSession, res.status);
+          return;
+        }
+
         if (!res.ok) {
-          throw new Error(data.message || data.error || 'Kunde inte fördela ordet.');
+          if (requestSession) applyModeratorErrorRoom(data, requestSession);
+          throw new Error(resolveModeratorApiError(data, res.status, 'Kunde inte fördela ordet.'));
         }
         if (data.room) {
-          setRoomData(data.room);
+          if (!requestSession || !acceptModeratorRoom(data.room, requestSession)) {
+            return;
+          }
           setParticipants((prev) => {
             const n0 = data.room.part_1_name || prev[0] || "Deltagare 1";
             const n1 = data.room.part_2_name || prev[1] || "Deltagare 2";
             return prev[0] === n0 && prev[1] === n1 ? prev : [n0, n1];
           });
         }
+        // Ett forsenat svar far inte ateraktivera samtalsfunktioner.
+        if (
+          requestSession !== null &&
+          roomSafetyPauseRef.current === requestSession
+        ) return;
+
         setDismissedOverlapId('');
       } catch (err: unknown) {
+        if (roomSessionRef.current !== requestSession) return;
         setErrorBanner(err instanceof Error ? err.message : 'Kunde inte slumpa ordet.');
       } finally {
-        setIsDrawingOverlap(false);
+        if (roomSessionRef.current === requestSession) {
+          setIsDrawingOverlap(false);
+        }
       }
       return;
     }
@@ -1003,13 +1802,17 @@ export default function ModeratorPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.message || data.error || 'Kunde inte skapa delat samtalsrum.');
+        throw new Error(resolveModeratorApiError(data, res.status, 'Kunde inte skapa delat samtalsrum.'));
       }
       const createdRoom: PublicModeratorRoom = data.room;
       const tok: string = data.participant_token;
       setRoomCode(createdRoom.room_code);
       setParticipantToken(tok);
       setViewerRole('part_1');
+      authoritativeRoomRef.current = {
+        session: { code: createdRoom.room_code, token: tok },
+        room: createdRoom,
+      };
       setRoomData(createdRoom);
       setRoomPrivateSubmitted(false);
       setRoomPrivateText('');
@@ -1044,13 +1847,17 @@ export default function ModeratorPage() {
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.message || data.error || 'Kunde inte ansluta till rummet.');
+        throw new Error(resolveModeratorApiError(data, res.status, 'Kunde inte ansluta till rummet.'));
       }
       const joinedRoom: PublicModeratorRoom = data.room;
       const tok: string = data.participant_token;
       setRoomCode(joinedRoom.room_code);
       setParticipantToken(tok);
       setViewerRole('part_2');
+      authoritativeRoomRef.current = {
+        session: { code: joinedRoom.room_code, token: tok },
+        room: joinedRoom,
+      };
       setRoomData(joinedRoom);
       if (joinedRoom) {
         setParticipants((prev) => {
@@ -1082,8 +1889,21 @@ export default function ModeratorPage() {
 
   // Dold enskild incheckning i delat rum
   const handleSubmitRoomCheckin = async (forceSynthesize = false) => {
+    if (isCurrentRoomSafetyPaused()) return;
+    if (
+      roomSessionRef.current &&
+      roomTerminationRef.current === roomSessionRef.current
+    ) return;
+
     if (!roomCode || !participantToken || isSubmittingCheckin) return;
     if (!forceSynthesize && !roomPrivateText.trim()) return;
+    const requestSession = roomSessionRef.current;
+    if (
+      !requestSession ||
+      requestSession.code !== roomCode ||
+      requestSession.token !== participantToken
+    ) return;
+
     setIsSubmittingCheckin(true);
     setErrorBanner(null);
     try {
@@ -1103,26 +1923,51 @@ export default function ModeratorPage() {
         }
       );
       const data = await res.json().catch(() => ({}));
+      if (roomSessionRef.current !== requestSession) return;
+
+      if (
+        requestSession && (
+          res.status === 401 ||
+          res.status === 403 ||
+          res.status === 404
+        )
+      ) {
+        invalidateRoomSession(requestSession, res.status);
+        return;
+      }
+
       if (!res.ok) {
-        throw new Error(data.message || data.error || 'Kunde inte skicka incheckning.');
+        if (requestSession) applyModeratorErrorRoom(data, requestSession);
+        throw new Error(resolveModeratorApiError(data, res.status, 'Kunde inte skicka incheckning.'));
       }
       if (data.room) {
-        setRoomData(data.room);
+        if (!requestSession || !acceptModeratorRoom(data.room, requestSession)) {
+          return;
+        }
         setParticipants((prev) => {
           const n0 = data.room.part_1_name || prev[0] || "Deltagare 1";
           const n1 = data.room.part_2_name || prev[1] || "Deltagare 2";
           return prev[0] === n0 && prev[1] === n1 ? prev : [n0, n1];
         });
       }
+      // Ett forsenat svar far inte ateraktivera samtalsfunktioner.
+      if (
+        requestSession !== null &&
+        roomSafetyPauseRef.current === requestSession
+      ) return;
+
       setRoomPrivateSubmitted(true);
       setRoomPrivateText('');
       if (data.room?.checkin_status?.synthesized) {
         setRoomCheckinOpen(false);
       }
     } catch (err: unknown) {
+      if (roomSessionRef.current !== requestSession) return;
       setErrorBanner(err instanceof Error ? err.message : 'Fel vid enskild incheckning.');
     } finally {
-      setIsSubmittingCheckin(false);
+      if (roomSessionRef.current === requestSession) {
+        setIsSubmittingCheckin(false);
+      }
     }
   };
 
@@ -1202,24 +2047,116 @@ export default function ModeratorPage() {
 
   // Nollställ / Radera rum
   const handleResetSession = async () => {
-    if (roomCode && participantToken) {
+    if (roomCode || participantToken) {
+      const requestSession = roomSessionRef.current;
+
+      if (
+        !requestSession ||
+        !roomCode ||
+        !participantToken ||
+        requestSession.code !== roomCode ||
+        requestSession.token !== participantToken
+      ) return;
+
+      if (roomTerminationRef.current === requestSession) return;
+
+      roomTerminationRef.current = requestSession;
+
+      abortMicrophone();
+      stopAllSpeech();
+      setSpeakingMessageId(null);
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+      setErrorBanner(null);
+
       try {
-        await fetch(`${backendUrl}/api/moderator/room/${encodeURIComponent(roomCode)}`, {
-          method: 'DELETE',
-          headers: { 'X-Moderator-Token': participantToken },
-        });
+        const res = await fetch(
+          `${backendUrl}/api/moderator/room/${encodeURIComponent(roomCode)}`,
+          {
+            method: 'DELETE',
+            headers: { 'X-Moderator-Token': participantToken },
+            signal: controller.signal,
+          }
+        );
+
+        if (roomSessionRef.current !== requestSession) return;
+
+        // Behorighetsfel ar inte en raderingsbekraftelse.
+        if (res.status === 401 || res.status === 403) {
+          if (roomTerminationRef.current === requestSession) {
+            roomTerminationRef.current = null;
+          }
+
+          invalidateRoomSession(requestSession, res.status);
+
+          setErrorBanner(
+            'Din deltagarbehörighet är inte längre giltig. Samtalsrummets radering har inte kunnat bekräftas.'
+          );
+
+          return;
+        }
+
+        const data = await res.json();
+
+        if (roomSessionRef.current !== requestSession) return;
+
+        if (
+          !res.ok ||
+          data?.status !== 'success' ||
+          data?.deleted !== true
+        ) {
+          setErrorBanner(
+            'Samtalsrummets radering kunde inte bekräftas. Försök avsluta rummet igen.'
+          );
+          return;
+        }
+
+        // Endast verifierad radering tillater lokal sessionsrensning.
+        pendingRoomMessageRef.current = null;
+        roomSessionRef.current = null;
+        authoritativeRoomRef.current = null;
+        roomSafetyPauseRef.current = null;
+        setRoomSafetyPauseSession(null);
+
+        if (typeof window !== 'undefined') {
+          try {
+            window.sessionStorage.removeItem(`falk_mod_token_${roomCode}`);
+            window.sessionStorage.removeItem(`falk_mod_role_${roomCode}`);
+          } catch {
+            // Lokal lagringsbegransning far inte andra serverns resultat.
+          }
+        }
       } catch {
-        // Ignorera
+        if (roomSessionRef.current !== requestSession) return;
+
+        setErrorBanner(
+          'Samtalsrummets radering kunde inte bekräftas. Kontrollera anslutningen och försök avsluta rummet igen.'
+        );
+        return;
+      } finally {
+        clearTimeout(timeoutId);
+
+        if (roomTerminationRef.current === requestSession) {
+          roomTerminationRef.current = null;
+        }
       }
-      if (typeof window !== 'undefined') {
-        window.sessionStorage.removeItem(`falk_mod_token_${roomCode}`);
-        window.sessionStorage.removeItem(`falk_mod_role_${roomCode}`);
-      }
+    } else {
+      abortMicrophone();
+      stopAllSpeech();
+      setSpeakingMessageId(null);
     }
     if (!hasPremiumSession) {
       router.replace('/');
       return;
     }
+    pendingRoomMessageRef.current = null;
+    roomSessionRef.current = null;
+    authoritativeRoomRef.current = null;
+    roomSafetyPauseRef.current = null;
+    setRoomSafetyPauseSession(null);
+    setRoomConnectionState('idle');
     setRoomCode('');
     setParticipantToken('');
     setViewerRole('');
@@ -1273,9 +2210,31 @@ export default function ModeratorPage() {
   // Skicka meddelande (antingen till delat rum eller lokalt /api/chat)
   const handleSendMessage = async (e?: React.FormEvent, requestFinalCompass = false) => {
     if (e) e.preventDefault();
+    if (isCurrentRoomSafetyPaused()) return;
+    const requestSession = roomSessionRef.current;
+
+    if (
+      roomCode &&
+      participantToken &&
+      requestSession &&
+      roomTerminationRef.current === requestSession
+    ) return;
+    if (roomCode && participantToken && (
+      !requestSession ||
+      requestSession.code !== roomCode ||
+      requestSession.token !== participantToken
+    )) return;
+
     const trimmed = input.trim();
     if (!requestFinalCompass && (!trimmed || isSending)) return;
     if (requestFinalCompass && (isGeneratingCompass || isSending)) return;
+
+    if (
+      roomCode &&
+      participantToken &&
+      pendingRoomMessageRef.current?.session === requestSession &&
+      pendingRoomMessageRef.current?.inFlight
+    ) return;
 
     setErrorBanner(null);
 
@@ -1291,45 +2250,221 @@ export default function ModeratorPage() {
 
       // LÄGE A: Delat samtalsrum
       if (roomCode && participantToken) {
-        if (!requestFinalCompass) setInput('');
-        const isOutOfTurn = Boolean(
-          !requestFinalCompass &&
-            roomData?.active_turn_role &&
-            viewerRole &&
-            roomData.active_turn_role !== viewerRole
-        );
-        const res = await fetch(
-          `${backendUrl}/api/moderator/room/${encodeURIComponent(roomCode)}/message`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Moderator-Token': participantToken,
-            },
-            body: JSON.stringify({
-              participant_token: participantToken,
-              content: requestFinalCompass
-                ? trimmed || 'Vi vill avsluta och sammanfatta samtalet med The Final Compass™.'
-                : trimmed,
-              request_falk: true,
-              final_compass: requestFinalCompass,
-              overlap_detected: isOutOfTurn,
-            }),
-          }
-        );
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(data.message || data.error || 'Kunde inte skicka inlägg till rummet.');
+        if (!requestSession) return;
+
+        if (
+          pendingRoomMessageRef.current &&
+          pendingRoomMessageRef.current.session !== requestSession
+        ) {
+          pendingRoomMessageRef.current = null;
         }
-        if (data.room) {
-          setRoomData(data.room);
-          setParticipants((prev) => {
-            const n0 = data.room.part_1_name || prev[0] || "Deltagare 1";
-            const n1 = data.room.part_2_name || prev[1] || "Deltagare 2";
-            return prev[0] === n0 && prev[1] === n1 ? prev : [n0, n1];
+
+        const content = requestFinalCompass
+          ? trimmed || 'Vi vill avsluta och sammanfatta samtalet med The Final Compass™.'
+          : trimmed;
+
+        let pending = pendingRoomMessageRef.current;
+
+        if (pending?.identityConflict) {
+          setErrorBanner(
+            'Meddelandets identitet har hamnat i konflikt. FALK kan inte bekräfta att rätt innehåll har tagits emot. Kontrollera samtalet med Uppdatera. Ta tillvara din text innan du lämnar rummet. För att fortsätta behöver ni starta ett nytt samtalsrum.'
+          );
+          return;
+        }
+
+        if (
+          pending &&
+          (
+            pending.content !== content ||
+            pending.finalCompass !== requestFinalCompass
+          )
+        ) {
+          setErrorBanner(
+            'Ett tidigare meddelande väntar på mottagningsbekräftelse. Din nuvarande text finns kvar. Invänta bekräftelse eller kontrollera samtalet med Uppdatera.'
+          );
+          return;
+        }
+
+        if (!pending) {
+          pending = {
+            session: requestSession,
+            clientMessageId: crypto.randomUUID(),
+            draft: input,
+            draftRevision: inputRevisionRef.current,
+            content,
+            finalCompass: requestFinalCompass,
+            overlapDetected: Boolean(
+              !requestFinalCompass &&
+                roomData?.active_turn_role &&
+                viewerRole &&
+                roomData.active_turn_role !== viewerRole
+            ),
+            identityConflict: false,
+            received: false,
+            inFlight: false,
+          };
+
+          pendingRoomMessageRef.current = pending;
+        }
+
+        const messageController = new AbortController();
+        const messageTimeoutId = setTimeout(
+          () => messageController.abort(),
+          60000
+        );
+
+        pending.inFlight = true;
+
+        try {
+          const res = await fetch(
+            `${backendUrl}/api/moderator/room/${encodeURIComponent(roomCode)}/message`,
+            {
+              method: 'POST',
+              signal: messageController.signal,
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Moderator-Token': participantToken,
+              },
+              body: JSON.stringify({
+                participant_token: participantToken,
+                client_message_id: pending.clientMessageId,
+                content: pending.content,
+                request_falk: true,
+                final_compass: pending.finalCompass,
+                overlap_detected: pending.overlapDetected,
+              }),
+            }
+          );
+          const data = await res.json().catch((error: unknown) => {
+            if (messageController.signal.aborted) {
+              throw error;
+            }
+
+            return {};
           });
+
+          if (roomSessionRef.current !== requestSession) return;
+
+          if (
+            requestSession && (
+              res.status === 401 ||
+              res.status === 403 ||
+              res.status === 404
+            )
+          ) {
+            invalidateRoomSession(requestSession, res.status);
+            return;
+          }
+
+          if (!res.ok) {
+            if (
+              res.status === 409 &&
+              data?.code === 'MESSAGE_ID_CONFLICT'
+            ) {
+              pending.identityConflict = true;
+
+              // Aterstall endast ett utkast som tidigare rensats
+              // av kvittens for den nu konfliktbelagda identiteten.
+              if (
+                pending.received &&
+                !pending.finalCompass &&
+                inputRevisionRef.current === pending.draftRevision
+              ) {
+                setInput((current) =>
+                  current === '' ? pending.draft : current
+                );
+              }
+
+              pending.received = false;
+
+              throw new Error(
+                'Meddelandets identitet har hamnat i konflikt. FALK kan inte bekräfta att rätt innehåll har tagits emot. Kontrollera samtalet med Uppdatera. Ta tillvara din text innan du lämnar rummet. För att fortsätta behöver ni starta ett nytt samtalsrum.'
+              );
+            }
+
+            if (requestSession) applyModeratorErrorRoom(data, requestSession);
+
+            // Frigor endast identiteten vid uttrycklig avvisning.
+            const definitivelyRejected =
+              (
+                res.status === 400 &&
+                data?.code === 'INVALID_CLIENT_MESSAGE_ID'
+              ) ||
+              (
+                res.status === 409 &&
+                data?.code === 'MESSAGE_RECEIPT_LIMIT_REACHED'
+              ) ||
+              (
+                res.status === 503 &&
+                data?.code === 'SAFETY_ASSESSMENT_UNAVAILABLE'
+              );
+
+            if (
+              definitivelyRejected &&
+              !pending.received &&
+              pendingRoomMessageRef.current === pending
+            ) {
+              pendingRoomMessageRef.current = null;
+            }
+
+            if (
+              res.status === 409 &&
+              data?.code === 'MESSAGE_RECEIPT_LIMIT_REACHED'
+            ) {
+              throw new Error(
+                'Samtalsrummet har nått sin meddelandegräns. Ditt utkast finns kvar. För att fortsätta behöver ni starta ett nytt samtalsrum.'
+              );
+            }
+
+            throw new Error(resolveModeratorApiError(data, res.status, 'Kunde inte skicka inlägg till rummet.'));
+          }
+          if (data.room) {
+            if (!requestSession || !acceptModeratorRoom(data.room, requestSession)) {
+              if (!pending.received) {
+                setErrorBanner(
+                  'Mottagningen har ännu inte kunnat bekräftas. Ditt utkast finns kvar och FALK kontrollerar samtalet.'
+                );
+              }
+              return;
+            }
+            setParticipants((prev) => {
+              const n0 = data.room.part_1_name || prev[0] || "Deltagare 1";
+              const n1 = data.room.part_2_name || prev[1] || "Deltagare 2";
+              return prev[0] === n0 && prev[1] === n1 ? prev : [n0, n1];
+            });
+          }
+          if (!pending.received) {
+            setErrorBanner(
+              'Mottagningen har ännu inte kunnat bekräftas. Ditt utkast finns kvar och FALK kontrollerar samtalet.'
+            );
+          }
+
+          return;
+        } catch (error: unknown) {
+          if (roomSessionRef.current !== requestSession) return;
+
+          if (messageController.signal.aborted) {
+            setErrorBanner(
+              pending.received
+                ? 'Meddelandet har tagits emot, men FALK:s svar har ännu inte kunnat bekräftas.'
+                : 'Mottagningen har ännu inte kunnat bekräftas. Ditt utkast finns kvar och FALK kontrollerar samtalet.'
+            );
+            return;
+          }
+
+          throw error;
+        } finally {
+          clearTimeout(messageTimeoutId);
+
+          pending.inFlight = false;
+
+          if (
+            pending.received &&
+            pendingRoomMessageRef.current === pending
+          ) {
+            pendingRoomMessageRef.current = null;
+          }
         }
-        return;
       }
 
       // LÄGE B: Lokalt delat gränssnitt
@@ -1430,14 +2565,24 @@ export default function ModeratorPage() {
         },
       ]);
     } catch (err: unknown) {
+      if (
+        roomCode && participantToken &&
+        roomSessionRef.current !== requestSession
+      ) return;
+
       const message =
         err instanceof Error
           ? err.message
           : 'Ett oväntat fel uppstod i anslutningen till FALK.';
       setErrorBanner(message);
     } finally {
-      setIsSending(false);
-      setIsGeneratingCompass(false);
+      if (
+        !(roomCode && participantToken) ||
+        roomSessionRef.current === requestSession
+      ) {
+        setIsSending(false);
+        setIsGeneratingCompass(false);
+      }
     }
   };
 
@@ -1490,6 +2635,24 @@ export default function ModeratorPage() {
                 ? 'Flyktigt samtalsrum · Raderas automatiskt efter avslutat samtal'
                 : 'Neutralt samtalsrum · Sparas inte i privat minne'}
             </span>
+            {roomCode && participantToken && (
+              roomConnectionState === 'connecting' ||
+              roomConnectionState === 'reconnecting'
+            ) && (
+              <span
+                role="status"
+                aria-live="polite"
+                className="text-[11px] text-[#4E5C4B] flex items-center justify-center gap-1 mt-1"
+              >
+                <RefreshCw
+                  className="w-3 h-3 shrink-0"
+                  aria-hidden="true"
+                />
+                {roomConnectionState === 'connecting'
+                  ? 'Ansluter till samtalet...'
+                  : 'Anslutningen är tillfälligt störd. FALK försöker återansluta.'}
+              </span>
+            )}
           </div>
 
           <button
@@ -1595,7 +2758,9 @@ export default function ModeratorPage() {
             <div className="flex flex-wrap items-center gap-2">
               <span
                 className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-medium ${
-                  roomData
+                  isRoomModerationPaused
+                    ? 'bg-[#C57B57]/15 text-[#9c5a38]'
+                    : roomData
                     ? isSharedOutOfTurn
                       ? 'bg-[#C57B57]/15 text-[#9c5a38]'
                       : 'bg-[#4E5C4B] text-white'
@@ -1603,7 +2768,9 @@ export default function ModeratorPage() {
                 }`}
               >
                 <span>
-                  {roomData
+                  {isRoomModerationPaused
+                    ? 'Samtalet är pausat'
+                    : roomData
                     ? isSharedOutOfTurn
                       ? `Ordet hos: ${turnOwnerName}`
                       : `Din tur att tala (${turnOwnerName})`
@@ -1637,6 +2804,7 @@ export default function ModeratorPage() {
               <button
                 type="button"
                 onClick={() => setParticipantReady((v) => !v)}
+                disabled={isRoomModerationPaused}
                 className={`px-2 py-0.5 rounded-full text-[10px] border transition ${
                   participantReady
                     ? 'bg-[#4E5C4B]/15 border-[#4E5C4B]/30 text-[#1F241D] font-medium'
@@ -1648,11 +2816,12 @@ export default function ModeratorPage() {
               <button
                 type="button"
                 onClick={() => setShowCoreSummary((v) => !v)}
+                disabled={isRoomModerationPaused}
                 className="px-2 py-0.5 rounded-full text-[10px] bg-white/70 border border-[#1F241D]/10 text-[#1F241D]/70 hover:text-[#1F241D] transition"
               >
                 {showCoreSummary ? 'Dölj samtalskärna' : 'Samtalskärna'}
               </button>
-              {activeMeta.next_speaker && (
+              {!isRoomModerationPaused && activeMeta.next_speaker && (
                 <span className="text-[#1F241D]/70">
                   FALK leder nästa steg: <strong>{activeMeta.next_speaker}</strong>
                 </span>
@@ -1663,7 +2832,7 @@ export default function ModeratorPage() {
               <button
                 type="button"
                 onClick={handleTriggerOverlapDraw}
-                disabled={isDrawingOverlap || isSending}
+                disabled={isRoomModerationPaused || isDrawingOverlap || isSending}
                 title="Pausa samtalet och slumpa vem som talar först när ni talar i mun på varandra"
                 className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white hover:bg-[#E8DCC4]/60 text-[#1F241D] border border-[#1F241D]/15 font-medium transition disabled:opacity-40"
               >
@@ -1675,7 +2844,7 @@ export default function ModeratorPage() {
             )}
           </div>
 
-          {activeOverlapEvent && (
+          {!isRoomModerationPaused && activeOverlapEvent && (
             <div className="rounded-xl bg-white border border-[#C57B57]/45 px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ">
               <div className="space-y-0.5">
                 <p className="font-semibold text-[#1F241D]">
@@ -1861,6 +3030,7 @@ export default function ModeratorPage() {
                 <button
                   type="button"
                   onClick={() => setRoomCheckinOpen((v) => !v)}
+                  disabled={isRoomModerationPaused}
                   className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-full bg-[#F5EFE4] hover:bg-white border border-[#1F241D]/15 transition"
                 >
                   <EyeOff className="w-3 h-3 text-[#C57B57]" />
@@ -1982,7 +3152,7 @@ export default function ModeratorPage() {
           )}
 
           {/* Dold enskild incheckning i delat rum */}
-          {roomCode && roomCheckinOpen && (
+          {roomCode && roomCheckinOpen && !isRoomModerationPaused && (
             <div className="mt-1 rounded-2xl bg-white border border-[#1F241D]/15 p-4 space-y-2.5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-[#1F241D] flex items-center gap-1.5">
@@ -2148,6 +3318,7 @@ export default function ModeratorPage() {
                     <button
                       type="button"
                       onClick={() => handleToggleSpeak(msg)}
+                      disabled={isRoomModerationPaused}
                       title={isSpeakingThis ? 'Stoppa uppläsning' : 'Läs upp FALKs reflektion'}
                       className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-full bg-white/80 hover:bg-white border border-[#1F241D]/10 text-[#1F241D]/75 transition"
                     >
@@ -2180,7 +3351,7 @@ export default function ModeratorPage() {
             );
           })}
 
-          {(isSending || isGeneratingCompass) && (
+          {!isRoomModerationPaused && (isSending || isGeneratingCompass) && (
             <div className="flex flex-col items-start">
               <span className="text-[11px] font-medium text-[#1F241D]/60 mb-1 px-1">
                 FALK
@@ -2270,6 +3441,29 @@ export default function ModeratorPage() {
             </div>
           )}
 
+          {/* Bestående sessionsbunden säkerhetsinformation */}
+          {isRoomModerationPaused && (
+            <div
+              role="alert"
+              className="rounded-xl bg-[#F5EFE4] border border-[#C57B57]/45 px-4 py-3 text-xs text-[#1F241D] space-y-2"
+            >
+              <p className="text-sm font-semibold">
+                Samtalet är pausat av säkerhetsskäl
+              </p>
+              <p className="leading-relaxed">
+                FALK har pausat det gemensamma samtalet för att värna tryggheten.
+                Samtalet kan inte fortsätta i det här rummet.
+              </p>
+              <p className="leading-relaxed">
+                Prioritera din egen trygghet och sök stöd utanför samtalet vid behov.
+                Vid akut fara, ring 112.
+              </p>
+              <p className="leading-relaxed text-[#1F241D]/75">
+                Du kan fortfarande läsa samtalshistoriken och avsluta samtalsrummet.
+              </p>
+            </div>
+          )}
+
           {errorBanner && (
             <div className="rounded-xl bg-[#C57B57]/15 border border-[#C57B57]/40 px-4 py-3 text-xs text-[#1F241D] flex items-center justify-between gap-2">
               <span>{errorBanner}</span>
@@ -2293,7 +3487,7 @@ export default function ModeratorPage() {
       {/* Skrivfält & Avslut med The Final Compass™ */}
       <footer className="sticky bottom-0 bg-[#E8DCC4] border-t border-[#1F241D]/10 px-4 py-3">
         <div className="max-w-3xl mx-auto space-y-2">
-          {showCoreSummary && (
+          {!isRoomModerationPaused && showCoreSummary && (
             <div className="rounded-xl bg-[#F5EFE4] border border-[#1F241D]/12 px-3.5 py-2.5 text-xs text-[#1F241D] space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-[#4E5C4B]">
@@ -2320,7 +3514,7 @@ export default function ModeratorPage() {
             </div>
           )}
 
-          {safeSendSuggestion && (
+          {!isRoomModerationPaused && safeSendSuggestion && (
             <div className="rounded-xl bg-white/95 border border-[#C57B57]/35 px-3.5 py-2 text-xs text-[#1F241D] flex flex-col sm:flex-row sm:items-center justify-between gap-2 ">
               <div className="space-y-0.5 min-w-0">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9c5a38]">
@@ -2330,7 +3524,10 @@ export default function ModeratorPage() {
               </div>
               <button
                 type="button"
-                onClick={() => setInput(safeSendSuggestion)}
+                onClick={() => {
+                  inputRevisionRef.current += 1;
+                  setInput(safeSendSuggestion);
+                }}
                 className="shrink-0 text-[11px] font-medium px-3 py-1 rounded-full bg-[#4E5C4B] text-white hover:bg-[#3f4b3c] transition"
               >
                 Använd spegling
@@ -2338,7 +3535,7 @@ export default function ModeratorPage() {
             </div>
           )}
 
-          {(speakingMessageId || isSharedOutOfTurn) && (
+          {!isRoomModerationPaused && (speakingMessageId || isSharedOutOfTurn) && (
             <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px]">
               {speakingMessageId ? (
                 <div className="inline-flex items-center gap-2 text-[#9c5a38] font-medium">
@@ -2369,6 +3566,7 @@ export default function ModeratorPage() {
             <button
               type="button"
               onClick={handleToggleMic}
+              disabled={isRoomModerationPaused}
               title={isListening ? 'Stoppa röstinmatning' : 'Tala in ditt perspektiv'}
               className={`p-1.5 rounded-full transition shrink-0 ${
                 isListening
@@ -2387,6 +3585,7 @@ export default function ModeratorPage() {
                   stopAllSpeech();
                   setSpeakingMessageId(null);
                 }
+                inputRevisionRef.current += 1;
                 setInput(e.target.value);
                 e.currentTarget.style.height = "auto";
                 e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 180)}px`;
@@ -2394,24 +3593,27 @@ export default function ModeratorPage() {
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
-                  if (input.trim() && !isSending && !isGeneratingCompass) {
+                  if (!isCurrentRoomSafetyPaused() && input.trim() && !isSending && !isGeneratingCompass) {
                     e.currentTarget.form?.requestSubmit();
                     e.currentTarget.style.height = "auto";
                   }
                 }
               }}
               placeholder={
-                isSharedOutOfTurn
+                isRoomModerationPaused
+                  ? 'Samtalet är pausat av säkerhetsskäl.'
+                  : isSharedOutOfTurn
                   ? `Inväntar ${turnOwnerName} (eller flika in som ${activeSpeaker})...`
                   : `Dela ${activeSpeaker}s perspektiv med FALK...`
               }
-              disabled={isSending || isGeneratingCompass}
+              readOnly={isRoomModerationPaused}
+              disabled={!isRoomModerationPaused && (isSending || isGeneratingCompass)}
               className="flex-1 bg-transparent text-sm text-[#1F241D] placeholder:text-[#1F241D]/45 outline-none min-w-0 resize-none max-h-[180px] overflow-y-auto leading-relaxed py-1"
             />
 
             <button
               type="submit"
-              disabled={!input.trim() || isSending || isGeneratingCompass}
+              disabled={isRoomModerationPaused || !input.trim() || isSending || isGeneratingCompass}
               aria-label="Skicka"
               title="Skicka"
               className="shrink-0 whitespace-nowrap flex items-center justify-center gap-1.5 p-2 sm:px-4 sm:py-2 rounded-xl bg-[#C57B57] hover:bg-[#B46B48] disabled:opacity-45 text-white text-sm font-medium transition"

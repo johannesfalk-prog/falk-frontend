@@ -30,6 +30,7 @@ import {
   Users,
 } from 'lucide-react';
 import { supabase, getAuthHeaders } from '../lib/supabase';
+import FalkLiveVoice from '@/components/FalkLiveVoice';
 import {
   UserTier,
   Message,
@@ -3357,7 +3358,13 @@ const [cardContext, setCardContext] = useState<{
               )}
             </button>
 
-            {/* Ikon 2: Fokus-toggle (5 reglage) */}
+            <FalkLiveVoice
+              backendUrl={backendUrl}
+              focusSliders={focusSliders}
+              isPremium={isPremium}
+              isGuest={isGuest}
+              darkMode={darkMode}
+            />
             <button
               type="button"
               onClick={() => setIsFocusOpen((prev) => !prev)}

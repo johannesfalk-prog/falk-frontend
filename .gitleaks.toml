@@ -1,0 +1,26 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Verified FALK identifiers: app/b2b/page.tsx"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ["^app/b2b/page\\.tsx$"]
+regexes = ["^FALK\\-TRYGG\\-Q4\\-2026$", "^FALK\\-ARBM\\-Q4\\-2026$", "^FALK\\-PSYK\\-Q4\\-2026$"]
+
+[[allowlists]]
+description = "Verified FALK identifiers: lib/surveyStore.ts"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ["^lib/surveyStore\\.ts$"]
+regexes = ["^falk_b2b_published_surveys_v1$"]
+
+[[allowlists]]
+description = "Verified FALK identifiers: lib/types.ts"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+paths = ["^lib/types\\.ts$"]
+regexes = ["^b2b_self_leadership$", "^b2b_sustainable_energy$", "^b2b_direction_culture$"]
