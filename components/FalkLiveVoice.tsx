@@ -1,5 +1,6 @@
 'use client';
 
+import { getFalkVoice } from '../lib/falkVoice';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Headphones, PhoneOff, LoaderCircle } from 'lucide-react';
 import { getAuthHeaders } from '@/lib/supabase';
@@ -96,13 +97,7 @@ export default function FalkLiveVoice({
       }
 
       // Läs samma röstval som vanlig FALK TTS använder.
-      let selectedVoice = 'onyx';
-      try {
-        const storedVoice = window.localStorage.getItem('falk_tts_voice');
-        if (storedVoice) selectedVoice = storedVoice;
-      } catch {
-        // Använd standardvalet om localStorage inte är tillgängligt.
-      }
+      const selectedVoice = getFalkVoice();
 
       // 2. Skapa FALK-session med befintlig backend.
       const sessionResponse = await fetch(

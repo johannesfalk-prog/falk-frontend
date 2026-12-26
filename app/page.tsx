@@ -1,5 +1,6 @@
 'use client';
 
+import { getFalkVoice } from '../lib/falkVoice';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import {
@@ -1504,13 +1505,7 @@ const [cardContext, setCardContext] = useState<{
       return;
     }
 
-    let selectedVoice = 'onyx';
-    try {
-      const storedVoice = localStorage.getItem('falk_tts_voice');
-      if (storedVoice) selectedVoice = storedVoice;
-    } catch {
-      // Ignorera storage-fel
-    }
+    const selectedVoice = getFalkVoice();
 
     const controller = new AbortController();
     ttsAbortRef.current = controller;

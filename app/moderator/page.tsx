@@ -1,5 +1,6 @@
 'use client';
 
+import { getFalkVoice } from '../../lib/falkVoice';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -1466,7 +1467,7 @@ export default function ModeratorPage() {
       return;
     }
 
-    const chosenVoice = window.localStorage.getItem('falk_tts_voice') || 'onyx';
+    const chosenVoice = getFalkVoice();
     const controller = new AbortController();
     ttsAbortRef.current = controller;
     setSpeakingMessageId(msg.id);
