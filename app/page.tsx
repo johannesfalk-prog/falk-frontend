@@ -1,5 +1,6 @@
 'use client';
 
+import { getFalkVoice } from '../lib/falkVoice';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import {
@@ -30,6 +31,7 @@ import {
   Users,
 } from 'lucide-react';
 import { supabase, getAuthHeaders } from '../lib/supabase';
+import FalkLiveVoice from '@/components/FalkLiveVoice';
 import {
   UserTier,
   Message,
@@ -1503,13 +1505,7 @@ const [cardContext, setCardContext] = useState<{
       return;
     }
 
-    let selectedVoice = 'onyx';
-    try {
-      const storedVoice = localStorage.getItem('falk_tts_voice');
-      if (storedVoice) selectedVoice = storedVoice;
-    } catch {
-      // Ignorera storage-fel
-    }
+    const selectedVoice = getFalkVoice();
 
     const controller = new AbortController();
     ttsAbortRef.current = controller;
@@ -3357,7 +3353,13 @@ const [cardContext, setCardContext] = useState<{
               )}
             </button>
 
-            {/* Ikon 2: Fokus-toggle (5 reglage) */}
+            <FalkLiveVoice
+              backendUrl={backendUrl}
+              focusSliders={focusSliders}
+              isPremium={isPremium}
+              isGuest={isGuest}
+              darkMode={darkMode}
+            />
             <button
               type="button"
               onClick={() => setIsFocusOpen((prev) => !prev)}

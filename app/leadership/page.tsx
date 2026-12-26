@@ -1364,8 +1364,9 @@ function FeedbackCaseManagementAside({
   const [activeTab, setActiveTab] = useState<'Aktiva' | 'Avslutat'>('Aktiva');
   const [statusFilter, setStatusFilter] = useState<'Alla' | CaseStatus>('Alla');
   const [searchQuery, setSearchQuery] = useState('');
-  const [doneDraft, setDoneDraft] = useState('');
-  const [remainingDraft, setRemainingDraft] = useState('');
+  const [draftsByKey, setDraftsByKey] = useState<
+    Record<string, { doneNotes: string; remainingNotes: string }>
+  >({});
 
   useEffect(() => {
     try {
@@ -1447,15 +1448,24 @@ function FeedbackCaseManagementAside({
     );
   }, [entries, filteredEntries, tabBaseEntries, selectedTicketKey]);
 
-  useEffect(() => {
-    if (!activeEntry) {
-      setDoneDraft('');
-      setRemainingDraft('');
-      return;
-    }
-    setDoneDraft(activeEntry.doneNotes || '');
-    setRemainingDraft(activeEntry.remainingNotes || '');
-  }, [activeEntry?.key, activeEntry?.doneNotes, activeEntry?.remainingNotes]);
+  const activeDraft = activeEntry ? draftsByKey[activeEntry.key] : undefined;
+  const doneDraft = activeDraft?.doneNotes ?? activeEntry?.doneNotes ?? '';
+  const remainingDraft = activeDraft?.remainingNotes ?? activeEntry?.remainingNotes ?? '';
+
+  const handleDraftChange = (
+    key: string,
+    field: 'doneNotes' | 'remainingNotes',
+    value: string
+  ) => {
+    setDraftsByKey((prev) => ({
+      ...prev,
+      [key]: {
+        doneNotes: prev[key]?.doneNotes ?? notesMap[key]?.doneNotes ?? '',
+        remainingNotes: prev[key]?.remainingNotes ?? notesMap[key]?.remainingNotes ?? '',
+        [field]: value,
+      },
+    }));
+  };
 
   const handleSetStatus = (key: string, nextStatus: CaseStatus) => {
     setStatusMap((prev) => ({ ...prev, [key]: nextStatus }));
@@ -1467,11 +1477,16 @@ function FeedbackCaseManagementAside({
   };
 
   const handleSaveNotes = (key: string) => {
+    const draft = draftsByKey[key] || notesMap[key] || {
+      doneNotes: '',
+      remainingNotes: '',
+    };
+
     setNotesMap((prev) => ({
       ...prev,
       [key]: {
-        doneNotes: doneDraft.trim(),
-        remainingNotes: remainingDraft.trim(),
+        doneNotes: draft.doneNotes.trim(),
+        remainingNotes: draft.remainingNotes.trim(),
       },
     }));
   };
@@ -1581,7 +1596,7 @@ function FeedbackCaseManagementAside({
               <textarea
                 rows={2}
                 value={doneDraft}
-                onChange={(e) => setDoneDraft(e.target.value)}
+                onChange={(e) => handleDraftChange(activeEntry.key, 'doneNotes', e.target.value)}
                 placeholder="Dokumentera utförda åtgärder..."
                 className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-2.5 py-1.5 text-xs"
               />
@@ -1593,7 +1608,7 @@ function FeedbackCaseManagementAside({
               <textarea
                 rows={2}
                 value={remainingDraft}
-                onChange={(e) => setRemainingDraft(e.target.value)}
+                onChange={(e) => handleDraftChange(activeEntry.key, 'remainingNotes', e.target.value)}
                 placeholder="Dokumentera kvarstående punkter eller nästa steg..."
                 className="w-full rounded-lg border border-[#1F241D]/20 bg-white px-2.5 py-1.5 text-xs"
               />
@@ -1805,7 +1820,7 @@ export default function WayjsLeadershipPage() {
         } = await supabase.auth.getSession();
 
         let user = session?.user ?? null;
-        let token = session?.access_token ?? null;
+        const token = session?.access_token ?? null;
 
         if (!user) {
           const {
@@ -1946,34 +1961,13 @@ export default function WayjsLeadershipPage() {
     );
   }
 
-const activePeriodLabel = days === 365 ? '1 år' : `${days} dagar`;
   const a1 = stats?.a1_value_and_utility || {};
   const a2 = stats?.a2_flow_and_dropoff || {};
   const a3 = stats?.a3_trends_and_feedback || {};
   const series = Array.isArray(a3.daily_series) ? a3.daily_series : [];
-  const maxMsgs = Math.max(1, ...series.map((p) => Number(p.messages_count || 0)));
-  const maxOutcomes = Math.max(
-    1,
-    ...series.map(
-      (p) =>
-        Number(p.goals_created_count || 0) +
-        Number(p.insights_created_count || 0) +
-        Number(p.calibrations_count || 0)
-    )
-  );
   const activeCurr = Number(a1.active_users_period ?? 0);
   const activePrev = Number(a1.active_users_prev_period ?? 0);
-  const activeDelta = activeCurr - activePrev;
   const returningUsers = Number(a1.returning_users_period ?? 0);
-  const returnRatePct = activeCurr > 0 ? Math.min(100, Math.round((returningUsers / activeCurr) * 100)) : 0;
-  const utilitySignalsPeriod =
-    Number(a1.insights?.insights_period ?? 0) +
-    Number(a1.calibrations?.calibrations_period ?? 0) +
-    Number(a1.goals?.goals_period ?? 0);
-  const signalsPerActiveUser = activeCurr > 0 ? (utilitySignalsPeriod / activeCurr).toFixed(1) : '0.0';
-  const totalConvsPeriod = Number(a2.conversations_period ?? 0);
-  const shortConvsPeriod = Number(a2.short_conversations_le_2_msgs ?? 0);
-  const shortConvSharePct = totalConvsPeriod > 0 ? Math.round((shortConvsPeriod / totalConvsPeriod) * 100) : 0;
   return (
     <div className="w-full min-h-screen max-w-none m-0 p-0 overflow-x-clip">
       <div className="w-full min-h-screen flex flex-col lg:flex-row bg-[#F2ECE1] text-[#1D241C]">
@@ -2014,13 +2008,13 @@ const activePeriodLabel = days === 365 ? '1 år' : `${days} dagar`;
               <div className="rounded-xl bg-white/10 border border-white/10 p-3.5 text-xs space-y-1.5">
                 <div className="font-semibold text-white">Integritet &amp; Kohort (k-anonymitet)</div>
                 <div className="text-[#DCE2D6]">
-                  Tröskel (k_min): <strong>{privacyMeta?.k_min ?? 5}</strong>
+                  Tröskel (k_min): <strong>{privacyMeta?.k_min ?? 5} (konfigurerad nivå)</strong>
                 </div>
                 <div className="text-[#DCE2D6]">
-                  Kohortstorlek: <strong>{privacyMeta?.cohort_size ?? (a1.active_users_period ?? 0)}</strong>
+                  Kohortstorlek: <strong>Ej verifierad</strong>
                 </div>
                 <div className="text-[#DCE2D6]">
-                  Status: <strong>{privacyMeta?.k_anonymity_met === false ? 'Begränsad (< k_min)' : 'Aktiv / Aggregerad'}</strong>
+                  Status: <strong>Ej verifierad</strong>
                 </div>
               </div>
             </div>
@@ -2079,7 +2073,7 @@ const activePeriodLabel = days === 365 ? '1 år' : `${days} dagar`;
                     : `Jämför föregående år (${days === 365 ? '1 år' : `${days} dagar`})`}
                 </button>
                 <button
-                  type="button"
+                  type="button" disabled
                   onClick={() => {
                     const exportPayload = {
                       exported_at: new Date().toISOString(),
@@ -2107,7 +2101,7 @@ const activePeriodLabel = days === 365 ? '1 år' : `${days} dagar`;
                   Exportera JSON
                 </button>
                 <button
-                  type="button"
+                  type="button" disabled
                   onClick={() => {
                     const csvRows = [
                       ['period_days', 'active_users_current', 'active_users_previous', 'returning_users', 'goals_period', 'insights_period', 'calibrations_period', 'conversations_period', 'avg_messages_per_conversation', 'short_conversations_le_2', 'k_min', 'last_synced_at'],
@@ -2183,9 +2177,9 @@ const activePeriodLabel = days === 365 ? '1 år' : `${days} dagar`;
                       <div className="min-w-0">
                         <p className="text-[12px] font-medium text-[#1F241D]/70 truncate">Aktiva användare (A1)</p>
                         <div className="flex items-baseline gap-2 mt-0.5">
-                          <span className="text-[28px] font-bold tracking-tight leading-none">{activeCurr}</span>
+                          <span className="text-[28px] font-bold tracking-tight leading-none">{'Ej verifierat'}</span>
                           <span className="text-[11px] font-medium text-[#1F241D]/60 truncate">
-                            {activeDelta >= 0 ? `+${activeDelta}` : activeDelta} vs föreg.
+                            Ej verifierat jämfört med föregående
                           </span>
                         </div>
                       </div>
@@ -2207,9 +2201,9 @@ const activePeriodLabel = days === 365 ? '1 år' : `${days} dagar`;
                       <div className="min-w-0">
                         <p className="text-[12px] font-medium text-[#1F241D]/70 truncate">Mål &amp; Framsteg (A1)</p>
                         <div className="flex items-baseline gap-2 mt-0.5">
-                          <span className="text-[28px] font-bold tracking-tight leading-none">{a1.goals?.goals_period ?? 0} nya</span>
+                          <span className="text-[28px] font-bold tracking-tight leading-none">Ej verifierat</span>
                           <span className="text-[11px] font-medium text-[#1F241D]/60 truncate">
-                            {a1.goals?.avg_progress ?? 0}% snitt
+                            Ej verifierat – genomsnitt
                           </span>
                         </div>
                       </div>
@@ -2229,9 +2223,9 @@ const activePeriodLabel = days === 365 ? '1 år' : `${days} dagar`;
                       <div className="min-w-0">
                         <p className="text-[12px] font-medium text-[#FBF7F2]/85 truncate">Insikter &amp; Kompass (A1)</p>
                         <div className="flex items-baseline gap-2 mt-0.5">
-                          <span className="text-[28px] font-bold tracking-tight leading-none">{utilitySignalsPeriod}</span>
+                          <span className="text-[28px] font-bold tracking-tight leading-none">{'Ej verifierat'}</span>
                           <span className="text-[11px] font-medium text-[#FBF7F2]/75 truncate">
-                            {a1.insights?.insights_period ?? 0} insikter
+                            Ej verifierat
                           </span>
                         </div>
                       </div>
@@ -2251,9 +2245,9 @@ const activePeriodLabel = days === 365 ? '1 år' : `${days} dagar`;
                       <div className="min-w-0">
                         <p className="text-[12px] font-medium text-[#F2EFE9]/80 truncate">Samtal &amp; Drop-off (A2)</p>
                         <div className="flex items-baseline gap-2 mt-0.5">
-                          <span className="text-[28px] font-bold tracking-tight leading-none">{a2.conversations_period ?? 0}</span>
+                          <span className="text-[28px] font-bold tracking-tight leading-none">Ej verifierat</span>
                           <span className="text-[11px] font-medium text-[#F2EFE9]/70 truncate">
-                            {a2.avg_messages_per_conversation ?? 0} snitt
+                            Ej verifierat – genomsnitt
                           </span>
                         </div>
                       </div>
@@ -2274,27 +2268,27 @@ const activePeriodLabel = days === 365 ? '1 år' : `${days} dagar`;
                       </p>
                     </div>
                     <span className="rounded-full bg-[#4E5C4B]/15 text-[#2E3B2C] px-3 py-1 text-xs font-semibold">
-                      Återkomstgrad: {returnRatePct}%
+                      Återkomstgrad: Ej verifierad
                     </span>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                     <div className="rounded-lg border border-[#1F241D]/12 bg-[#E8DCC4]/35 p-3.5 space-y-1">
                       <p className="font-semibold opacity-75">Nyttosignaler per aktiv användare</p>
-                      <p className="text-xl font-bold">{signalsPerActiveUser}</p>
+                      <p className="text-xl font-bold">{'Ej verifierat'}</p>
                       <p className="opacity-75">Mål + insikter + kalibreringar dividerat med aktiva användare i perioden.</p>
                     </div>
                     <div className="rounded-lg border border-[#1F241D]/12 bg-[#E8DCC4]/35 p-3.5 space-y-1">
                       <p className="font-semibold opacity-75">Korta samtal / tidig drop-off (≤2 medd)</p>
-                      <p className="text-xl font-bold">{shortConvSharePct}%</p>
-                      <p className="opacity-75">{a2.short_conversations_le_2_msgs ?? 0} av {a2.conversations_period ?? 0} samtal i perioden.</p>
+                      <p className="text-xl font-bold">Ej verifierad</p>
+                      <p className="opacity-75">Samtalsvärden ej verifierade för perioden.</p>
                     </div>
                     <div className="rounded-lg border border-[#1F241D]/12 bg-[#E8DCC4]/35 p-3.5 space-y-1">
                       <p className="font-semibold opacity-75">Feedbackbalans (Positiv / Förbättring)</p>
                       <p className="text-xl font-bold">
-                        {a1.feedback?.positive_feedback ?? 0} / {a1.feedback?.negative_feedback ?? 0}
+                        Ej verifierat
                       </p>
-                      <p className="opacity-75">Totalt {a1.feedback?.feedback_period ?? 0} registrerade feedbackmarkeringar i perioden.</p>
+                      <p className="opacity-75">Feedbackstatistik ej verifierad.</p>
                     </div>
                   </div>
                 </section>
@@ -2302,18 +2296,19 @@ const activePeriodLabel = days === 365 ? '1 år' : `${days} dagar`;
                 <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                   <div className="rounded-xl border border-[#1F241D]/15 bg-white/60 p-5 space-y-3">
                     <h2 className="text-base font-semibold">Daglig samtalsaktivitet (A2 / A3)</h2>
-                    <p className="text-xs opacity-70">Antal meddelanden per dag över vald period.</p>
+                    <p className="text-xs opacity-70">Diagrammet visas inte innan integritetsskyddet verifierats.</p>
                     <div className="h-44 flex items-end gap-1 pt-3 overflow-x-auto">
                       {series.map((pt) => {
-                        const hPct = Math.max(4, Math.round((Number(pt.messages_count || 0) / maxMsgs) * 100));
+                        const hPct = 4;
+                          void hPct;
                         return (
                           <div
                             key={pt.day}
-                            title={`${pt.day}: ${pt.messages_count} meddelanden, ${pt.conversations_count} samtal`}
+                            title="Integritetsunderlag ej verifierat"
                             className="flex-1 min-w-[6px] flex flex-col items-center justify-end h-full"
                           >
                             <div
-                              style={{ height: `${hPct}%` }}
+                              style={{ height: '4%' }}
                               className="w-full rounded-t bg-[#1F241D]/80"
                             />
                           </div>
@@ -2325,23 +2320,20 @@ const activePeriodLabel = days === 365 ? '1 år' : `${days} dagar`;
                   <div className="rounded-xl border border-[#1F241D]/15 bg-white/60 p-5 space-y-3">
                     <h2 className="text-base font-semibold">Daglig nytta: Mål, Insikter &amp; Kalibrering (A1 / A3)</h2>
                     <p className="text-xs opacity-70">
-                      Nya mål + insikter + kompasskalibreringar per dag.
+                      Diagrammet visas inte innan integritetsskyddet verifierats.
                     </p>
                     <div className="h-44 flex items-end gap-1 pt-3 overflow-x-auto">
                       {series.map((pt) => {
-                        const totalOut =
-                          Number(pt.goals_created_count || 0) +
-                          Number(pt.insights_created_count || 0) +
-                          Number(pt.calibrations_count || 0);
-                        const hPct = Math.max(4, Math.round((totalOut / maxOutcomes) * 100));
+                        const hPct = 4;
+                          void hPct;
                         return (
                           <div
                             key={pt.day}
-                            title={`${pt.day}: ${totalOut} nyttosignaler (mål ${pt.goals_created_count}, insikter ${pt.insights_created_count}, kalibrering ${pt.calibrations_count})`}
+                            title="Integritetsunderlag ej verifierat"
                             className="flex-1 min-w-[6px] flex flex-col items-center justify-end h-full"
                           >
                             <div
-                              style={{ height: `${hPct}%` }}
+                              style={{ height: '4%' }}
                               className="w-full rounded-t bg-[#3B5B45]"
                             />
                           </div>
@@ -2384,27 +2376,27 @@ const activePeriodLabel = days === 365 ? '1 år' : `${days} dagar`;
                 </div>
 
                 <div className="rounded-xl border border-[#1F241D]/12 bg-[#E8DCC4]/35 p-3.5 text-xs space-y-1">
-                  <p className="font-semibold">Datakälla, GDPR &amp; k-anonymitet (k = {privacyMeta?.k_min ?? 5})</p>
+                  <p className="font-semibold">Datakälla, GDPR &amp; integritetsverifiering</p>
                   <p className="opacity-80">
-                    RPC <code className="font-mono">get_wayjs_leadership_stats</code> levererar aggregerad plattforms-/periodsstatistik (A1–A3) utan enskilda personuppgifter. Kohorter under tröskeln <code className="font-mono">k &lt; {privacyMeta?.k_min ?? 5}</code> maskeras automatiskt för att förhindra baklängesidentifiering.
+                    RPC <code className="font-mono">get_wayjs_leadership_stats</code> levererar aggregerad plattformsstatistik (A1–A3). K-anonymitet och skydd mot baklängesidentifiering är inte verifierade för denna vy. Kohortvärden visas därför inte som integritetssäkrade.
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
                   <div className="rounded-xl border border-[#1F241D]/12 bg-[#F7F3EA] p-4">
                     <p className="text-[11px] uppercase tracking-wider opacity-65">Effektsignal / Aktiv (A1)</p>
-                    <p className="text-xl font-bold mt-1">{signalsPerActiveUser}</p>
+                    <p className="text-xl font-bold mt-1">{'Ej verifierat'}</p>
                     <p className="text-xs opacity-70 mt-0.5">Mål + insikter + kalibreringar per aktiv användare</p>
                   </div>
                   <div className="rounded-xl border border-[#1F241D]/12 bg-[#F7F3EA] p-4">
                     <p className="text-[11px] uppercase tracking-wider opacity-65">Korta samtal &le; 2 medd (A2)</p>
-                    <p className="text-xl font-bold mt-1">{shortConvSharePct}%</p>
-                    <p className="text-xs opacity-70 mt-0.5">{shortConvsPeriod} av {totalConvsPeriod} samtal i vald period</p>
+                    <p className="text-xl font-bold mt-1">Ej verifierad</p>
+                    <p className="text-xs opacity-70 mt-0.5">Samtalsvärden ej verifierade</p>
                   </div>
                   <div className="rounded-xl border border-[#1F241D]/12 bg-[#F7F3EA] p-4">
                     <p className="text-[11px] uppercase tracking-wider opacity-65">Behörighets- &amp; integritetsläge</p>
-                    <p className="text-xl font-bold mt-1">k &ge; {privacyMeta?.k_min ?? 5}</p>
-                    <p className="text-xs opacity-70 mt-0.5">Endast verifierad Wayjs ledning ({userId ? 'session aktiv' : 'verifierad'})</p>
+                    <p className="text-xl font-bold mt-1">Ej verifierat</p>
+                    <p className="text-xs opacity-70 mt-0.5">K-anonymitetsunderlag saknas</p>
                   </div>
                 </div>
 
@@ -2423,24 +2415,24 @@ const activePeriodLabel = days === 365 ? '1 år' : `${days} dagar`;
                       {[
                         {
                           name: `Föregående år (${days === 365 ? '1 år' : `${days} dagar`}) — Samma tidsperiod`,
-                          kMet: activePrev >= (privacyMeta?.k_min ?? 5),
-                          activeVal: activePrev >= (privacyMeta?.k_min ?? 5) ? String(activePrev) : `Maskerad (k < ${privacyMeta?.k_min ?? 5})`,
-                          convVal: comparePrevYear ? `Jämförelse aktiv (${days === 365 ? '1 år' : `${days} dagar`})` : 'Jämförelsebas',
-                          sigVal: `${activeDelta >= 0 ? `+${activeDelta}` : activeDelta} aktiva vs bas`,
+                          kMet: false,
+                          activeVal: 'Maskerad – ej verifierad',
+                          convVal: 'Maskerad – ej verifierad',
+                          sigVal: 'Maskerad – ej verifierad',
                         },
                         {
                           name: `Aktiv period (${days === 365 ? '1 år' : `${days} dagar`}) — Aggregerad plattform`,
-                          kMet: activeCurr >= (privacyMeta?.k_min ?? 5),
-                          activeVal: activeCurr >= (privacyMeta?.k_min ?? 5) ? String(activeCurr) : `Maskerad (k < ${privacyMeta?.k_min ?? 5})`,
-                          convVal: activeCurr >= (privacyMeta?.k_min ?? 5) ? String(totalConvsPeriod) : '—',
-                          sigVal: activeCurr >= (privacyMeta?.k_min ?? 5) ? String(utilitySignalsPeriod) : '—',
+                          kMet: false,
+                          activeVal: 'Maskerad – ej verifierad',
+                          convVal: 'Maskerad – ej verifierad',
+                          sigVal: 'Maskerad – ej verifierad',
                         },
                         {
                           name: `Föregående period (${days === 365 ? '1 år' : `${days} dagar`}) — Jämförelsebas`,
-                          kMet: activePrev >= (privacyMeta?.k_min ?? 5),
-                          activeVal: activePrev >= (privacyMeta?.k_min ?? 5) ? String(activePrev) : `Maskerad (k < ${privacyMeta?.k_min ?? 5})`,
-                          convVal: 'Jämförelsebas',
-                          sigVal: `${activeDelta >= 0 ? `+${activeDelta}` : activeDelta} aktiva`,
+                          kMet: false,
+                          activeVal: 'Maskerad – ej verifierad',
+                          convVal: 'Maskerad – ej verifierad',
+                          sigVal: 'Maskerad – ej verifierad',
                         },
                         {
                           name: 'Organisationsspecifik uppdelning (per kund/skola)',
@@ -2471,7 +2463,7 @@ const activePeriodLabel = days === 365 ? '1 år' : `${days} dagar`;
                                     : 'bg-[#EEDEC9] text-[#5A4732]'
                                 }`}
                               >
-                                {row.kMet ? `k ≥ ${privacyMeta?.k_min ?? 5} OK` : `k < ${privacyMeta?.k_min ?? 5} / Avvaktar`}
+                                {row.kMet ? `k ≥ ${privacyMeta?.k_min ?? 5} OK` : 'Ej verifierad'}
                               </span>
                             </td>
                           </tr>

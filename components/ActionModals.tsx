@@ -1,5 +1,12 @@
 'use client';
 
+import {
+  FALK_VOICES,
+  FALK_DEFAULT_VOICE,
+  getFalkVoice,
+  saveFalkVoice,
+} from '../lib/falkVoice';
+
 import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
@@ -114,19 +121,9 @@ export default function ActionModals({
   const [keepLoggedIn, setKeepLoggedIn] = useState(false);
   const [hasB2bSeat, setHasB2bSeat] = useState(false);
 
-  const FALK_TTS_VOICES = [
-    { id: 'onyx', label: 'Onyx – Djup & lugn (Standard)' },
-    { id: 'sage', label: 'Sage – Eftertänksam & varm' },
-    { id: 'ash', label: 'Ash – Klar & stadig' },
-    { id: 'nova', label: 'Nova – Mjuk & närvarande' },
-    { id: 'echo', label: 'Echo – Balanserad & neutral' },
-    { id: 'coral', label: 'Coral – Vänlig & tydlig' },
-    { id: 'fable', label: 'Fable – Berättande & rofylld' },
-    { id: 'alloy', label: 'Alloy – Avskalad & saklig' },
-    { id: 'shimmer', label: 'Shimmer – Ljus & stillsam' },
-  ] as const;
+  const FALK_TTS_VOICES = FALK_VOICES;
 
-  const [selectedVoice, setSelectedVoice] = useState<string>('onyx');
+  const [selectedVoice, setSelectedVoice] = useState<string>(FALK_DEFAULT_VOICE);
   const [isPreviewingVoice, setIsPreviewingVoice] = useState(false);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const previewUrlRef = useRef<string | null>(null);
@@ -155,14 +152,7 @@ export default function ActionModals({
       setConsultOther('');
     }
     if (activeModal === 'settings') {
-      try {
-        const saved = window.localStorage.getItem('falk_tts_voice');
-        if (saved && FALK_TTS_VOICES.some((v) => v.id === saved)) {
-          setSelectedVoice(saved);
-        }
-      } catch {
-        // Ignorera storage-fel
-      }
+      setSelectedVoice(getFalkVoice());
     } else {
       stopVoicePreview();
     }
@@ -172,13 +162,8 @@ export default function ActionModals({
   }, [activeModal]);
 
   const handleVoiceChange = (voiceId: string) => {
-    setSelectedVoice(voiceId);
+    setSelectedVoice(saveFalkVoice(voiceId));
     stopVoicePreview();
-    try {
-      window.localStorage.setItem('falk_tts_voice', voiceId);
-    } catch {
-      // Ignorera storage-fel
-    }
   };
 
   const handlePreviewVoice = async () => {
@@ -1786,7 +1771,7 @@ export default function ActionModals({
               {isPremium && !isGuest ? (
                 <>
                   <p className={`text-xs ${subText}`}>
-                    Välj vilken röst FALK använder vid högläsning i chatten och moderatorn.
+                    Välj vilken röst FALK använder vid högläsning i chatten, moderatorn och i Live Voice.
                   </p>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <select
